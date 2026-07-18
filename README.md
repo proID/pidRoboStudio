@@ -1,0 +1,119 @@
+# Yaskawa/Motoman INFORM for Visual Studio Code
+
+Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
+
+## Features
+
+- Syntax highlighting generated from the supplied `motoman_INFORM.xml` UDL.
+- Nested folding for `IFTHEN`/`IFTHENEXP`, `SWITCH`, `FOR`, `WHILE` and `WHILEEXP` blocks.
+- Highlighting for instructions, structured control words, comments, strings, numbers, operators, job headers, labels, signals, controller values and INFORM variables.
+- Direct, local, `$`, negative and indexed variable forms such as `I090`, `LI001`, `$B[1]`, `LPX001` and `-D001`.
+- Snippets for IF/ELSE, SWITCH, FOR and WHILE blocks.
+- Completion for all imported instructions, local labels and `JOB:` targets in the workspace.
+- Hover help for structured language and common instructions.
+- Live diagnostics for block pairing, branch placement, labels, NEXT variables and documented length limits.
+- Go to Definition, Find References and Rename for local labels; Go to Definition for workspace jobs.
+- Document symbols and an INFORM-aware formatter (`Format Document`).
+- Virtual variable names from `.inform-symbols.json`: inlay hints, hover text and alias completion without changing the JBI file.
+
+## Install
+
+Open the generated `.vsix` in VS Code with **Extensions: Install from VSIX...**, or run:
+
+```powershell
+code --install-extension yaskawa-inform-0.6.0.vsix
+```
+
+Restart/reload VS Code if an already-open `.JBI` file does not switch automatically. The language shown in the status bar should be **Yaskawa INFORM**.
+
+## Virtual variable names
+
+Place `.inform-symbols.json` in the root of the opened VS Code folder:
+
+```json
+{
+  "globals": {
+    "I090": {
+      "name": "teileZaehler",
+      "description": "Anzahl der fertig bearbeiteten Teile"
+    },
+    "B001": "greiferGeschlossen"
+  },
+  "jobs": {
+    "HANDLING": {
+      "LI001": "schleifenIndex"
+    }
+  }
+}
+```
+
+The JBI still contains `I090`; VS Code displays `teileZaehler` after it as an inlay hint. Typing the alias in completion inserts the real variable. Job names are resolved from `//NAME`, falling back to the JBI filename. Job mappings override global mappings for that job.
+
+Use the Command Palette commands **INFORM: Variablennamen öffnen** and **INFORM: Anzeigename für Variable setzen**. The latter is also available in the JBI editor context menu and automatically suggests job scope for `L...` local variables.
+
+### Import from a Yaskawa controller backup
+
+Run **INFORM: Yaskawa VARNAME.DAT importieren** and select the controller's `VARNAME.DAT`. Sections `B`, `I`, `D`, `R`, `S`, `P`, `BP`, and `EX` are imported into the global mapping. Before writing, choose whether existing manual names must be preserved or controller names should overwrite them. Existing descriptions are retained in both cases.
+
+The importer detects UTF-8, UTF-16LE/BE and Shift-JIS, preserves commas and spaces in controller names, ignores empty entries and reports malformed or duplicate records. It scans all workspace JBI files to retain the most frequently used zero-padding, while matching `D090` and `D0090` as the same numeric variable identity.
+
+For a complete controller backup, run **INFORM: Yaskawa-Namensdateien importieren** and select any combination of:
+
+- `VARNAME.DAT` for B/I/D/R/S/P/BP/EX variables;
+- `TMNAME.DAT` for TM and TF variables;
+- `IONAME.DAT` for `IN#(n)` and `OT#(n)` signals;
+- `EXIONAME.DAT` for `EXIN#(n)` and `EXOUT#(n)` names;
+- `IOMNAME.DAT` for zero-based `MREG#(n)` register names.
+- `FLNAME.DAT` for zero-based `FL000` through `FL1023` flag-variable names.
+
+To import a complete backup in one operation, run **INFORM: Vollständigen Storage-Card-Ordner importieren** and select the card root. The extension recursively inventories supported DAT and JBI files, detects encodings, duplicate job names, duplicate name files, and missing name files, then shows an exact dry-run summary. `.inform-symbols.json` is only changed after explicit confirmation. A machine-readable inventory and result report is written to `.inform-reports/`.
+
+Signal and register names are stored under `signals` in `.inform-symbols.json` and appear as inlay hints, hover information, and completion entries whenever a statically numbered address occurs in JBI. Indirect forms such as `IN#(I010)` and `MREG#(B000)` cannot be resolved statically and therefore remain unchanged. Legacy `IOM#(n)` entries created by version 0.5.0 are read as `MREG#(n)` and migrated on the next import.
+
+### Export back to Yaskawa name files
+
+Run **INFORM: Yaskawa-Namensdateien exportieren**. Select an original Storage-Card folder as the structural template and a different destination folder. The extension prepares every supported file, shows a change count, asks for explicit confirmation, and asks again before overwriting existing destination files.
+
+The template approach preserves section layout, empty slot numbering, VARNAME status fields, line endings, and supported source encoding. New VARNAME mappings are inserted into free section slots. Before any file is written, every prepared file is encoded, decoded, parsed, and checked against its named source slots. The original source folder is never accepted as the destination. UTF-8 and UTF-16 are written losslessly; ASCII-only Shift-JIS files are supported, while non-ASCII Shift-JIS export is rejected rather than silently corrupting names.
+
+Each successful export also creates `inform-export-manifest.json` and `inform-export-report.json`. The manifest records source and output SHA-256 checksums, encoding, change count, and the number of verified named slots for every exported file.
+
+The shared project index classifies jobs, calls, labels, variables, signals/registers, spelling variants, and read/write usages for the explorer, reference search, and job graph.
+
+### Project explorer, references, and job graph
+
+Open the **INFORM** activity-bar container for the project explorer and caller/callee tree. Jobs, variables, positions, I/O signals, and MREG registers are grouped separately; mapped display names and every indexed occurrence are navigable. Set `inform.project.accessFilter` to show all, unused, read-only, write-only, or read/write entries. Open-document edits refresh the shared index after a short debounce.
+
+VS Code **Find All References** works across the workspace for static variables, numeric signals/registers, and job callers. CodeLens shows project usage counts on the first occurrence of each symbol in a job and caller/callee totals above the job. Comments, quoted strings, and indirect runtime signal addresses are excluded by the scanner.
+
+Use **INFORM: Job-Abhängigkeitsgraph öffnen** for the interactive node graph. The caller/callee tree and graph include every static `CALL JOB:` and `JUMP JOB:` edge. Missing targets, unreachable jobs, and recursive cycles are reported as project diagnostics; configure intentional roots with `inform.project.entryJobs`.
+
+## Development
+
+```powershell
+node tools/generate-grammar.js C:\path\to\motoman_INFORM.xml
+npm test
+npx @vscode/vsce package --allow-missing-repository
+```
+
+Press `F5` in VS Code to launch an Extension Development Host when working from the source directory.
+
+## Language details verified against 181276-1CD
+
+The supplied YRC1000micro INFORM manual describes the structured forms `SWITCH`–`ENDSWITCH`, `WHILE`–`ENDWHILE`, `FOR`–`NEXT`, and `IFTHEN`–`ENDIF`. It also shows that external-device `.JBI` files serialize expression forms as `IFTHENEXP`, `ELSEIFEXP`, and `WHILEEXP`, with `ANDEXP`/`OREXP` for multiple conditions. The folding provider therefore supports both pendant-facing and external-file forms.
+
+The manual specifies apostrophe line comments (up to 32 characters in the documented COMMENT instruction) and `*label` targets (documented as up to eight characters). The grammar highlights eight label characters and treats the remainder independently, making overlong labels visible instead of silently accepting them.
+
+The variable patterns follow both the supplied UDL and the manual's documented byte, integer, double-precision, real, character, timer, flag, local and array forms. Controller/option-specific variables present in the UDL remain supported even where the supplied YRC1000micro options manual does not define their complete semantics.
+
+## Scope
+
+This is lexical editor support, not a compiler or controller validator. It does not prove that a command is enabled by the selected controller language level, hardware options, or safety configuration.
+
+## References
+
+- Microsoft, VS Code Language Extensions: https://code.visualstudio.com/api/language-extensions/overview
+- Microsoft, Syntax Highlight Guide: https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide
+- Microsoft, Programmatic Language Features: https://code.visualstudio.com/api/language-extensions/programmatic-language-features
+- Microsoft, Publishing Extensions / VSIX: https://code.visualstudio.com/api/working-with-extensions/publishing-extension
+- Yaskawa, *YRC1000micro Options Instructions for INFORM Language*, document 181276-1CD (November 2021), supplied by the user.

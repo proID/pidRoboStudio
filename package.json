@@ -1,0 +1,107 @@
+{
+  "name": "yaskawa-inform",
+  "displayName": "Yaskawa/Motoman INFORM",
+  "description": "Syntax highlighting, snippets and nested folding for Yaskawa/Motoman INFORM .JBI files.",
+  "version": "0.8.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "keywords": ["Yaskawa", "Motoman", "INFORM", "JBI", "robot"],
+  "activationEvents": ["onLanguage:yaskawa-inform", "onView:inform.projectExplorer", "onView:inform.jobGraph"],
+  "main": "./src/extension.js",
+  "contributes": {
+    "languages": [{
+      "id": "yaskawa-inform",
+      "aliases": ["Yaskawa INFORM", "Motoman INFORM", "INFORM"],
+      "extensions": [".jbi", ".JBI"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "yaskawa-inform",
+      "scopeName": "source.yaskawa-inform",
+      "path": "./syntaxes/yaskawa-inform.tmLanguage.json"
+    }],
+    "snippets": [{
+      "language": "yaskawa-inform",
+      "path": "./snippets/inform.json"
+    }],
+    "configuration": {
+      "title": "Yaskawa/Motoman INFORM",
+      "properties": {
+        "inform.diagnostics.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Struktur-, Label- und Kommentarprüfungen aktivieren."
+        },
+        "inform.diagnostics.maxLabelLength": {
+          "type": "integer",
+          "default": 8,
+          "minimum": 1,
+          "description": "Maximale Label-Länge; Yaskawa 181276-1CD dokumentiert acht Zeichen."
+        },
+        "inform.diagnostics.maxCommentLength": {
+          "type": "integer",
+          "default": 32,
+          "minimum": 1,
+          "description": "Warnschwelle für Apostroph-Kommentare; Yaskawa 181276-1CD dokumentiert 32 Zeichen."
+        },
+        "inform.variableNames.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Virtuelle Variablennamen aus .inform-symbols.json als Inlay Hints anzeigen."
+        },
+        "inform.project.entryJobs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Absichtlich konfigurierte Einstiegjobs für Erreichbarkeits- und Abhängigkeitsanalyse. Ohne Eintrag werden Jobs ohne Aufrufer verwendet."
+        },
+        "inform.project.accessFilter": {
+          "type": "string",
+          "enum": ["all", "unused", "read-only", "write-only", "read-write"],
+          "enumDescriptions": ["Alle Einträge", "Keine statische Verwendung", "Nur lesende Verwendungen", "Nur schreibende Verwendungen", "Lesende und schreibende Verwendungen"],
+          "default": "all",
+          "description": "Zugriffsfilter für Variablen, Positionen, Signale und Register im INFORM-Projekt-Explorer."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [{ "id": "inform", "title": "INFORM", "icon": "resources/inform.svg" }]
+    },
+    "views": {
+      "inform": [
+        { "id": "inform.projectExplorer", "name": "Projekt" },
+        { "id": "inform.jobGraph", "name": "Job-Abhängigkeiten" }
+      ]
+    },
+    "commands": [
+      { "command": "inform.openSymbolMap", "title": "INFORM: Variablennamen öffnen" },
+      { "command": "inform.setVariableAlias", "title": "INFORM: Anzeigename für Variable setzen" },
+      { "command": "inform.importVarname", "title": "INFORM: Yaskawa VARNAME.DAT importieren" },
+      { "command": "inform.importNameFiles", "title": "INFORM: Yaskawa-Namensdateien importieren" },
+      { "command": "inform.importStorageCard", "title": "INFORM: Vollständigen Storage-Card-Ordner importieren" },
+      { "command": "inform.showJobGraph", "title": "INFORM: Job-Abhängigkeitsgraph öffnen" },
+      { "command": "inform.exportNameFiles", "title": "INFORM: Yaskawa-Namensdateien exportieren" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "inform.showJobGraph", "when": "view == inform.jobGraph", "group": "navigation" }
+      ],
+      "editor/context": [
+        { "command": "inform.setVariableAlias", "when": "editorLangId == yaskawa-inform", "group": "navigation@20" },
+        { "command": "inform.openSymbolMap", "when": "editorLangId == yaskawa-inform", "group": "navigation@21" },
+        { "command": "inform.importNameFiles", "when": "editorLangId == yaskawa-inform", "group": "navigation@22" },
+        { "command": "inform.importStorageCard", "when": "editorLangId == yaskawa-inform", "group": "navigation@23" },
+        { "command": "inform.exportNameFiles", "when": "editorLangId == yaskawa-inform", "group": "navigation@24" }
+      ]
+    },
+    "jsonValidation": [
+      { "fileMatch": ".inform-symbols.json", "url": "./schemas/inform-symbols.schema.json" }
+    ]
+  },
+  "scripts": {
+    "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js",
+    "package": "npx --yes @vscode/vsce package --allow-missing-repository"
+  }
+}

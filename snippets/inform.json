@@ -1,0 +1,27 @@
+{
+  "IFTHENEXP block": {
+    "prefix": "ifthenexp",
+    "body": ["IFTHENEXP ${1:I000=1}", "\t$0", "ENDIF"],
+    "description": "INFORM conditional block"
+  },
+  "IF/ELSE block": {
+    "prefix": "ifelse",
+    "body": ["IFTHENEXP ${1:I000=1}", "\t${2}", "ELSE", "\t$0", "ENDIF"],
+    "description": "INFORM conditional with ELSE"
+  },
+  "SWITCH block": {
+    "prefix": "switch",
+    "body": ["SWITCH ${1:I000}", "CASE ${2:1}", "\t$0", "DEFAULT", "ENDSWITCH"],
+    "description": "INFORM SWITCH block"
+  },
+  "FOR block": {
+    "prefix": "for",
+    "body": ["FOR ${1:I000}=${2:1} TO ${3:10}", "\t$0", "NEXT ${1:I000}"],
+    "description": "INFORM FOR loop"
+  },
+  "WHILEEXP block": {
+    "prefix": "whileexp",
+    "body": ["WHILEEXP ${1:B000=ON}", "\t$0", "ENDWHILE"],
+    "description": "INFORM WHILE loop"
+  }
+}

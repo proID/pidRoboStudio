@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Yaskawa/Motoman INFORM variable display names",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "globals": { "$ref": "#/definitions/variableMap" },
+    "signals": { "$ref": "#/definitions/signalMap" },
+    "jobs": {
+      "type": "object",
+      "description": "Job-local variable names, keyed by //NAME or JBI filename.",
+      "additionalProperties": { "$ref": "#/definitions/variableMap" }
+    }
+  },
+  "definitions": {
+    "variableMap": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[-+]?\\$?(?:LBP|LPX|LEX|PX|BP|EX|LB|LI|LD|LR|LS|LP|TM|TF|FL|B|I|D|R|S|P)(?:\\d+|\\[[^\\]\\r\\n]+\\])$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "description": { "type": "string" }
+            }
+          }
+        ]
+      }
+    },
+    "signalMap": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(?:EXIN|EXOUT|IN|OT|IG|OG|IGH|OGH|IGU|OGU|MREG|IOM)#\\(\\d+\\)$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "description": { "type": "string" }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

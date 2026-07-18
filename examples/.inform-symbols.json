@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/inform-symbols.schema.json",
+  "globals": {
+    "I090": {
+      "name": "teileZaehler",
+      "description": "Anzahl der fertig bearbeiteten Teile"
+    },
+    "B001": {
+      "name": "greiferGeschlossen",
+      "description": "Status des Greifersensors"
+    },
+    "P001": "ablagePosition"
+  },
+  "signals": {
+    "IN#(4)": "automatikStart",
+    "OT#(1)": {
+      "name": "produktMangel",
+      "description": "Ausgang aus IONAME.DAT"
+    }
+  },
+  "jobs": {
+    "INFORM_TEST": {
+      "LI001": "schleifenIndex",
+      "LPX001": "lokaleAblagePosition"
+    }
+  }
+}

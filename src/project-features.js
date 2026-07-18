@@ -1,0 +1,230 @@
+'use strict';
+
+const path = require('node:path');
+const vscode = require('vscode');
+const { analyzeJobGraph, buildProjectIndex } = require('./project-index');
+const symbols = require('./symbol-map');
+
+const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
+
+class ProjectModel {
+  constructor() {
+    this.changed = new vscode.EventEmitter();
+    this.index = buildProjectIndex([]);
+    this.graph = analyzeJobGraph(this.index);
+    this.aliases = new Map();
+    this.pending = undefined;
+  }
+  async refresh() {
+    if (this.pending) return this.pending;
+    this.pending = (async () => {
+      const uris = await vscode.workspace.findFiles('**/*.{jbi,JBI}', '**/{node_modules,.git}/**');
+      const files = [];
+      for (const uri of uris) files.push({ path: uri.fsPath, text: (await vscode.workspace.openTextDocument(uri)).getText() });
+      this.index = buildProjectIndex(files);
+      this.aliases = new Map();
+      for (const folder of vscode.workspace.workspaceFolders || []) {
+        try {
+          const data = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder.uri, '.inform-symbols.json'))).toString('utf8'));
+          for (const [key, value] of Object.entries(data.globals || {})) this.addMappedSymbol(this.index.variables, symbols.canonicalVariable(key), key, value);
+          for (const entries of Object.values(data.jobs || {})) for (const [key, value] of Object.entries(entries || {})) this.addMappedSymbol(this.index.variables, symbols.canonicalVariable(key), key, value);
+          for (const [key, value] of Object.entries(data.signals || {})) this.addMappedSymbol(this.index.signals, symbols.canonicalSignal(key), key, value);
+        } catch { /* Missing or invalid maps are already surfaced by the language features. */ }
+      }
+      const entries = vscode.workspace.getConfiguration('inform').get('project.entryJobs', []);
+      this.graph = analyzeJobGraph(this.index, entries);
+      this.changed.fire();
+    })().finally(() => { this.pending = undefined; });
+    return this.pending;
+  }
+  addMappedSymbol(map, canonical, spelling, value) {
+    if (!map.has(canonical)) map.set(canonical, { key: canonical, spellings: new Set(), usages: [] });
+    map.get(canonical).spellings.add(spelling);
+    const name = typeof value === 'string' ? value : value?.name;
+    if (name) this.aliases.set(canonical, name);
+  }
+}
+
+function locationCommand(usage) {
+  return { command: 'inform.openIndexedLocation', title: 'Öffnen', arguments: [usage.path, usage.line, usage.start] };
+}
+
+function accessSummary(usages) {
+  if (!usages.length) return 'unbenutzt';
+  const kinds = [...new Set(usages.map(usage => usage.access))];
+  return `${usages.length} Verwendung(en) · ${kinds.join('/')}`;
+}
+
+class ProjectTreeProvider {
+  constructor(model) { this.model = model; this.onDidChangeTreeData = model.changed.event; }
+  getTreeItem(node) {
+    const item = new vscode.TreeItem(node.label, node.children ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+    item.description = node.description;
+    item.contextValue = node.contextValue;
+    item.command = node.command;
+    item.tooltip = node.tooltip;
+    return item;
+  }
+  getChildren(node) {
+    const index = this.model.index;
+    if (!node) return [
+      { label: `Jobs (${index.jobs.size})`, children: 'jobs' },
+      { label: `Variablen (${[...index.variables.keys()].filter(key => !POSITION.test(key)).length})`, children: 'variables' },
+      { label: `Positionen (${[...index.variables.keys()].filter(key => POSITION.test(key)).length})`, children: 'positions' },
+      { label: `I/O-Signale (${[...index.signals.keys()].filter(key => !key.startsWith('MREG#')).length})`, children: 'signals' },
+      { label: `MREG (${[...index.signals.keys()].filter(key => key.startsWith('MREG#')).length})`, children: 'mreg' }
+    ];
+    if (node.children === 'jobs') return [...index.jobs.values()].sort((a, b) => a.name.localeCompare(b.name)).map(job => ({ label: job.name, description: `${job.calls.length} Aufruf(e)`, command: locationCommand({ path: job.path, line: 0, start: 0 }) }));
+    const source = node.children === 'signals' || node.children === 'mreg' ? index.signals : index.variables;
+    if (['variables', 'positions', 'signals', 'mreg'].includes(node.children)) {
+      const filter = vscode.workspace.getConfiguration('inform').get('project.accessFilter', 'all');
+      return [...source.values()].filter(entry => {
+        if (node.children === 'positions') return POSITION.test(entry.key);
+        if (node.children === 'variables') return !POSITION.test(entry.key);
+        if (node.children === 'mreg') return entry.key.startsWith('MREG#');
+        return !entry.key.startsWith('MREG#');
+      }).filter(entry => {
+        if (filter === 'unused') return entry.usages.length === 0;
+        if (filter === 'read-only') return entry.usages.length > 0 && entry.usages.every(usage => usage.access === 'read');
+        if (filter === 'write-only') return entry.usages.length > 0 && entry.usages.every(usage => usage.access === 'write');
+        if (filter === 'read-write') return entry.usages.some(usage => usage.access === 'readwrite') || new Set(entry.usages.map(usage => usage.access)).size > 1;
+        return true;
+      }).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true })).map(entry => ({ label: this.model.aliases.has(entry.key) ? `${this.model.aliases.get(entry.key)} (${[...entry.spellings][0] || entry.key})` : [...entry.spellings][0] || entry.key, description: accessSummary(entry.usages), children: entry.usages }));
+    }
+    if (Array.isArray(node.children)) return node.children.map(usage => ({ label: `${usage.job}:${usage.line + 1}`, description: usage.access, command: locationCommand(usage) }));
+    return [];
+  }
+}
+
+class JobGraphProvider {
+  constructor(model) { this.model = model; this.onDidChangeTreeData = model.changed.event; }
+  getTreeItem(node) {
+    const item = new vscode.TreeItem(node.label, node.expandable ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+    item.description = node.description;
+    item.command = node.command;
+    item.iconPath = node.cycle ? new vscode.ThemeIcon('warning') : new vscode.ThemeIcon(node.kind === 'JUMP' ? 'debug-step-over' : 'references');
+    return item;
+  }
+  getChildren(node) {
+    const index = this.model.index;
+    if (!node) {
+      const roots = this.model.graph.entries.length ? this.model.graph.entries : [...index.jobs.keys()];
+      return roots.map(name => this.jobNode(name, []));
+    }
+    if (!node.expandable || node.cycle) return [];
+    return (index.jobs.get(node.name)?.calls || []).map(call => {
+      if (!index.jobs.has(call.target)) return { label: `${call.kind} ${call.target}`, description: 'fehlt', command: locationCommand({ path: index.jobs.get(node.name).path, ...call }) };
+      return this.jobNode(call.target, [...node.ancestry, node.name], call.kind);
+    });
+  }
+  jobNode(name, ancestry, kind) {
+    const cycle = ancestry.includes(name);
+    const job = this.model.index.jobs.get(name);
+    return { name, label: kind ? `${kind} ${name}` : name, description: cycle ? 'Zyklus' : `${this.model.graph.callers.get(name)?.length || 0} Aufrufer`, ancestry, cycle, kind, expandable: !cycle && Boolean(job?.calls.length), command: job ? locationCommand({ path: job.path, line: 0, start: 0 }) : undefined };
+  }
+}
+
+function usageLocations(usages) {
+  return usages.map(usage => new vscode.Location(vscode.Uri.file(usage.path), new vscode.Range(usage.line, usage.start, usage.line, usage.end)));
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+}
+
+function graphHtml(index, graph, nonce) {
+  const jobs = [...index.jobs.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const width = 1000; const height = Math.max(600, Math.ceil(jobs.length / 5) * 130 + 80);
+  const positions = new Map(jobs.map((job, i) => [job.name, { x: 30 + (i % 5) * 195, y: 40 + Math.floor(i / 5) * 130 }]));
+  const cycleEdges = new Set(graph.cycles.flatMap(cycle => cycle.slice(0, -1).map((name, i) => `${name}|${cycle[i + 1]}`)));
+  const edges = jobs.flatMap(job => job.calls.filter(call => positions.has(call.target)).map(call => {
+    const from = positions.get(job.name); const to = positions.get(call.target); const cycle = cycleEdges.has(`${job.name}|${call.target}`);
+    return `<line x1="${from.x + 75}" y1="${from.y + 24}" x2="${to.x + 75}" y2="${to.y + 24}" class="edge${cycle ? ' cycle' : ''}"/><text x="${(from.x + to.x) / 2 + 75}" y="${(from.y + to.y) / 2 + 18}" class="edge-label">${call.kind}</text>`;
+  })).join('');
+  const nodes = jobs.map(job => { const position = positions.get(job.name); const safeName = escapeHtml(job.name); return `<g class="node" data-name="${safeName}" transform="translate(${position.x} ${position.y})"><rect width="150" height="48" rx="6"/><text x="75" y="21">${safeName}</text><text x="75" y="38" class="sub">${graph.callers.get(job.name)?.length || 0} ↑ · ${job.calls.length} ↓</text></g>`; }).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><style>body{color:var(--vscode-foreground);background:var(--vscode-editor-background);font-family:var(--vscode-font-family)}svg{width:100%;height:auto}.edge{stroke:var(--vscode-descriptionForeground);stroke-width:1.5}.cycle{stroke:var(--vscode-errorForeground);stroke-width:2.5}.edge-label{fill:var(--vscode-descriptionForeground);font-size:9px}.node{cursor:pointer}.node rect{fill:var(--vscode-editorWidget-background);stroke:var(--vscode-focusBorder)}.node:hover rect{stroke-width:3}.node text{fill:var(--vscode-foreground);font-size:12px;text-anchor:middle}.node .sub{fill:var(--vscode-descriptionForeground);font-size:10px}</style></head><body><h2>INFORM Job-Abhängigkeitsgraph</h2><p>${jobs.length} Jobs · ${jobs.reduce((sum, job) => sum + job.calls.length, 0)} statische Kanten · ${graph.cycles.length} Zyklen</p><svg viewBox="0 0 ${width} ${height}">${edges}${nodes}</svg><script nonce="${nonce}">const vscode=acquireVsCodeApi();document.querySelectorAll('.node').forEach(node=>node.addEventListener('click',()=>vscode.postMessage({name:node.dataset.name})));</script></body></html>`;
+}
+
+function registerProjectFeatures(context, selector) {
+  const model = new ProjectModel();
+  const projectDiagnostics = vscode.languages.createDiagnosticCollection('yaskawa-inform-project');
+  const projectTree = new ProjectTreeProvider(model);
+  const graphTree = new JobGraphProvider(model);
+  context.subscriptions.push(model.changed, projectDiagnostics, vscode.window.registerTreeDataProvider('inform.projectExplorer', projectTree), vscode.window.registerTreeDataProvider('inform.jobGraph', graphTree));
+  context.subscriptions.push(vscode.commands.registerCommand('inform.openIndexedLocation', async (filePath, line, character) => {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
+    const editor = await vscode.window.showTextDocument(document);
+    editor.selection = new vscode.Selection(line, character, line, character);
+    editor.revealRange(new vscode.Range(line, character, line, character));
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('inform.showJobGraph', async () => {
+    await model.refresh();
+    const panel = vscode.window.createWebviewPanel('informJobGraph', 'INFORM Job-Abhängigkeitsgraph', vscode.ViewColumn.Beside, { enableScripts: true });
+    const nonce = Math.random().toString(36).slice(2);
+    panel.webview.html = graphHtml(model.index, model.graph, nonce);
+    panel.webview.onDidReceiveMessage(async message => {
+      const job = model.index.jobs.get(String(message?.name || '').toUpperCase());
+      if (job) await vscode.commands.executeCommand('inform.openIndexedLocation', job.path, 0, 0);
+    }, undefined, context.subscriptions);
+  }));
+
+  const updateDiagnostics = () => {
+    projectDiagnostics.clear();
+    const grouped = new Map();
+    const add = (job, line, start, end, message, severity, code) => {
+      const target = model.index.jobs.get(job); if (!target) return;
+      const uri = vscode.Uri.file(target.path); const list = grouped.get(uri.toString()) || { uri, diagnostics: [] };
+      const diagnostic = new vscode.Diagnostic(new vscode.Range(line, start, line, end), message, severity); diagnostic.source = 'INFORM Project'; diagnostic.code = code; list.diagnostics.push(diagnostic); grouped.set(uri.toString(), list);
+    };
+    for (const missing of model.index.missingJobs) add(missing.source, missing.line, missing.start, missing.end, `Zieljob ${missing.target} fehlt.`, vscode.DiagnosticSeverity.Error, 'missing-job');
+    for (const name of model.graph.unreachable) add(name, 0, 0, 1, `Job ${name} ist von keinem konfigurierten Einstieg erreichbar.`, vscode.DiagnosticSeverity.Warning, 'unreachable-job');
+    for (const cycle of model.graph.cycles) add(cycle[0], 0, 0, 1, `Rekursiver Jobzyklus: ${cycle.join(' → ')}.`, vscode.DiagnosticSeverity.Warning, 'recursive-job');
+    for (const entry of grouped.values()) projectDiagnostics.set(entry.uri, entry.diagnostics);
+  };
+  context.subscriptions.push(model.changed.event(updateDiagnostics));
+
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*.{jbi,JBI}');
+  const refresh = () => model.refresh();
+  let editTimer;
+  context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh), vscode.workspace.onDidChangeTextDocument(event => {
+    if (event.document.languageId !== 'yaskawa-inform') return;
+    clearTimeout(editTimer); editTimer = setTimeout(refresh, 200);
+  }), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('inform.project')) refresh(); }));
+
+  context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
+    async provideReferences(document, position) {
+      await model.refresh();
+      const line = document.lineAt(position.line).text;
+      const signal = symbols.findSignalAt(line, position.character);
+      if (signal) return usageLocations(model.index.signals.get(signal.signal)?.usages || []);
+      const variable = symbols.findVariableAt(line, position.character);
+      if (variable) return usageLocations(model.index.variables.get(variable.variable)?.usages || []);
+      const range = document.getWordRangeAtPosition(position, /[A-Za-z0-9_$-]+/);
+      const name = range && document.getText(range).toUpperCase();
+      if (name && model.index.jobs.has(name)) return (model.graph.callers.get(name) || []).map(call => {
+        const source = model.index.jobs.get(call.source); return new vscode.Location(vscode.Uri.file(source.path), new vscode.Range(call.line, call.start, call.line, call.end));
+      });
+      return [];
+    }
+  }));
+
+  context.subscriptions.push(vscode.languages.registerCodeLensProvider(selector, {
+    onDidChangeCodeLenses: model.changed.event,
+    async provideCodeLenses(document) {
+      await model.refresh();
+      const name = symbols.jobNameFromText(document.getText(), document.uri.fsPath).toUpperCase();
+      const job = model.index.jobs.get(name); if (!job) return [];
+      const lenses = [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: `${model.graph.callers.get(name)?.length || 0} Aufrufer · ${job.calls.length} Aufrufe`, command: 'inform.showJobGraph' })];
+      const seen = new Set();
+      for (const usage of [...job.variableUsages, ...job.signalUsages]) {
+        if (seen.has(usage.key)) continue; seen.add(usage.key);
+        const all = model.index.variables.get(usage.key)?.usages || model.index.signals.get(usage.key)?.usages || [];
+        lenses.push(new vscode.CodeLens(new vscode.Range(usage.line, usage.start, usage.line, usage.end), { title: `${all.length} Verwendung(en)`, command: 'editor.action.referenceSearch.trigger' }));
+      }
+      return lenses;
+    }
+  }));
+  model.refresh();
+}
+
+module.exports = { registerProjectFeatures };

@@ -1,0 +1,154 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Yaskawa/Motoman INFORM",
+  "scopeName": "source.yaskawa-inform",
+  "fileTypes": [
+    "jbi",
+    "JBI"
+  ],
+  "patterns": [
+    {
+      "include": "#jobHeaders"
+    },
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#labels"
+    },
+    {
+      "include": "#variables"
+    },
+    {
+      "include": "#controls"
+    },
+    {
+      "include": "#specialInstructions"
+    },
+    {
+      "include": "#instructions"
+    },
+    {
+      "include": "#controllerValues"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#operators"
+    }
+  ],
+  "repository": {
+    "jobHeaders": {
+      "patterns": [
+        {
+          "name": "meta.preprocessor.yaskawa-inform",
+          "match": "^\\s*/{1,3}[A-Za-z][A-Za-z0-9_-]*(?:\\s.*)?$"
+        },
+        {
+          "name": "entity.name.section.job.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$#])(?:JOB|LABEL):[A-Za-z0-9_$-]+"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.apostrophe.yaskawa-inform",
+          "begin": "'",
+          "end": "$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.yaskawa-inform",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.yaskawa-inform",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "labels": {
+      "patterns": [
+        {
+          "name": "entity.name.label.yaskawa-inform",
+          "match": "\\*[A-Za-z0-9_$-]{1,8}"
+        }
+      ]
+    },
+    "variables": {
+      "patterns": [
+        {
+          "name": "variable.other.array.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$])[-+]?\\$?(?:LBP|LPX|LEX|PX|BP|EX|LB|LI|LD|LR|LS|LP|TM|TF|FL|B|I|D|R|S|P)\\[[^\\]\\r\\n]+\\]"
+        },
+        {
+          "name": "variable.other.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$])[-+]?\\$?(?:LBP|LPX|LEX|PX|BP|EX|LB|LI|LD|LR|LS|LP|TM|TF|FL|B|I|D|R|S|P)\\d+(?![A-Za-z0-9_$])"
+        },
+        {
+          "name": "variable.language.signal.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$])(?:EXIN|EXOUT|IN|OT|IG|OG|IGH|OGH|IGU|OGU|UF|UUF|UDC|VF|GUN|WEV|SCH|SCF|TCH|STEP|OUTPUT|PRESS|SSL|SPR|MREG|ORRIN|IARG|AEF|ASF|CAF|FCF|MPF|PSF)#[^\\s,)]*(?:\\([^)]*\\))?"
+        }
+      ]
+    },
+    "controls": {
+      "patterns": [
+        {
+          "name": "keyword.control.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$#])(?:ELSEIFEXP|ENDSWITCH|IFTHENEXP|ENDWHILE|WHILEEXP|DEFAULT|ANDEXP|ELSEIF|IFTHEN|SWITCH|ANDIF|ENDIF|OREXP|WHILE|CASE|ELSE|NEXT|ORIF|FOR|TO)(?![A-Za-z0-9_$#])"
+        }
+      ]
+    },
+    "specialInstructions": {
+      "patterns": [
+        {
+          "name": "support.function.special.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$#])(?:SCOMARCOF|SCOMARCON|COMARCOF|COMARCON|ADVINIT|ADVSTOP|ARATIOF|ARATION|FLOATOF|FLOATON|LASEROF|LASERON|NSRCHOF|NSRCHON|SACOROF|SACORON|SFTOF3D|SFTON3D|SHCKRST|SHCKSET|SPEEDOF|SPEEDON|SVOPTOF|SVOPTON|ACOROF|ACORON|AOVROF|AOVRON|SENSOF|SENSON|SSFTOF|SSFTON|TOOLOF|TOOLON|ARCOF|ARCON|CLOSE|MEMOF|MEMON|OPTOF|OPTON|SFTOF|SFTON|SPYOF|SPYON|SWVOF|SWVON|TCPOF|TCPON|OPEN|WVOF|WVON)(?![A-Za-z0-9_$#])"
+        }
+      ]
+    },
+    "instructions": {
+      "patterns": [
+        {
+          "name": "support.function.instruction.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$#])(?:FOREXPRESS|TWC-ATWC-B|IFEXPRESS|SCOMARCST|SVSPOTMOV|ACKUEVNT|GETSHIFT|GETTOOLW|LOGICEXP|PAINTEND|PAINTSET|PRESSCL#|SKILLRCV|SKILLSND|CLEAREX|CLRSENS|CONVSFT|DELETEJ|DELEVNT|EV\\$TIME|EXPRESS|FOREVER|FORMAPR|FORMCUT|GENEVNT|GETFILE|GETNAME|GETTOOL|INIEVNT|INPUTB#|MAKEPOS|NEWEVNT|OUTPUT#|PMTDATA|RCVEVNT|SACORCH|SETFILE|SETTOOL|SETUALM|STRWAIT|SVGUNCL|SYSTART|TBSTART|VAL2STR|ACORCH|ANTDIS|ANTOUT|ANTSTK|ARCCTE|ARCCTS|ARCOUT|ARCSET|AXIS10|COMARC|DIALOG|DIALSB|EIMOVC|EIMOVJ|EIMOVL|EIMOVS|ENWAIT|GETARG|GETPOS|GETPRM|GETREG|GETSFT|GRPCHG|GUNCHG|HPSRCH|INVERT|INVMAT|MACRO1|MACRO2|MFRAME|MRESET|MSHIFT|MULMAT|ORRIN#|PRESET|PRESS#|PSTART|REPLAY|SCALIB|SETPRM|SETREG|STROKE|STRSTR|SVSPOT|SWVADJ|SYMOVC|SYMOVJ|SYMOVL|SYMOVS|TRESET|TSTART|TWC-AE|TWC-BE|UNLOCK|VSTART|\\+IMOV|\\+MOVC|\\+MOVJ|\\+MOVL|\\+MOVS|\\+REFP|ABORT|ADJMD|ASRCH|AWELD|AXIS1|AXIS2|AXIS3|AXIS4|AXIS5|AXIS6|AXIS7|AXIS8|AXIS9|CLEAR|CNVRT|COORD|CVQUE|CWAIT|DELAY|ENTRY|EV\\$IO|EVQUE|GUNCL|HSNO:|IARG#|INPUT|LABEL|LEVEL|LOADJ|LOADV|MREG#|NSRCH|NWAIT|PAUSE|PLACE|PLOUT|PRMNO|PULSE|PWAIT|REFP1|REFP2|REFP3|REFP4|REFP5|REFP6|REFP7|REFP8|RETRY|SAVEJ|SAVEV|SETTM|SHORT|SMODE|SMOVC|SMOVJ|SMOVL|SMOVS|SOUT#|SPEED|SREFP|STACK|START|STEP#|SWAIT|SYEND|TBGET|TIMER|TSTOP|TSYNC|TWC-C|UNTIL|VWAIT|VWELD|WELD1|WELD2|WELD3|WELD4|WVADJ|ADJD|ADJT|AEF#|AMF#|ANGL|AOUT|ARGF|ASF#|ATAN|ATTR|CAF#|CALL|CAT\\$|CHR\\$|CLF#|CONT|DOUT|FALL|FCF#|FILE|FIND|FINE|FREQ|FUNC|GETE|GETS|GRPN|GUN#|HAND|HNO:|HSEN|IGH#|IGU#|IMOV|JET#|JUMP|KIND|LFL#|LOCK|LONG|MID\\$|MODE|MOVC|MOVJ|MOVL|MOVS|MPF#|OGH#|OGU#|PAGE|PICK|PLIN|PRM1|PRM2|PRM3|PRM4|PRM5|REFP|RIN#|RISE|SCF#|SCH#|SETE|SIN#|SPDL|SPOT|SPR#|SQRT|SRCH|SSL#|STEP|SUB1|SUB2|SUB3|SUB4|SUB5|SUB6|SUB7|SUB8|SYNC|TCH#|TRAP|UDC#|UNIT|UUF#|VADJ|VSIN|WAIT|WEV#|\\$RV|ACC|ADD|AEF|AG#|ALL|AMP|AN1|AN2|AN3|AN4|AND|ANT|AO#|ASC|ASF|AT#|ATT|AVP|BWS|CAF|COS|CTP|CV#|DEC|DIN|DIR|DIS|DIV|END|FCF|FCR|FL#|FPT|IG#|IN#|INC|JBI|JOB|L/R|LEN|MJ#|MPF|MSG|MTE|MTF|MUL|NOP|NOT|OFF|OFV|OG#|OPF|OT#|PLY|PMT|PSF|QUE|RB1|RB2|RB3|RB4|REC|RET|RND|ROT|SET|SIN|ST1|ST2|ST3|ST4|ST5|ST6|ST7|ST8|STD|STP|SUB|TL#|U/D|UF#|VAL|VF#|WGO|WST|WTM|XOR|AC|AO|AT|AV|BF|BV|CR|DI|EI|FT|IF|Ix|Iy|Iz|MD|MT|OL|ON|OR|PL|RB|RF|ST|TF|TN|TV|VE|VJ|VR|WG|Xg|Yg|Zg|H|R|T|V|W)(?![A-Za-z0-9_$#])"
+        }
+      ]
+    },
+    "controllerValues": {
+      "patterns": [
+        {
+          "name": "constant.language.controller.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$#])(?:BC0|EC0|C0|T0)(?![A-Za-z0-9_$#])"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.yaskawa-inform",
+          "match": "(?<![A-Za-z0-9_$])[-+]?(?:\\d+\\.\\d*|\\.\\d+|\\d+)(?:[Ee][-+]?\\d+)?(?![A-Za-z0-9_$])"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.yaskawa-inform",
+          "match": "<>|>=|<=|=|>|<|[-+*/(),]"
+        }
+      ]
+    }
+  }
+}

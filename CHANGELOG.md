@@ -1,0 +1,68 @@
+# Changelog
+
+## 0.8.0
+
+- Added an incrementally refreshed INFORM activity-bar explorer for jobs, variables, positions, I/O signals, and MREG registers, including virtual names and access filters.
+- Added workspace references for static variables, signals/registers, and job callers plus CodeLens usage/caller counts.
+- Added caller/callee navigation, an interactive SVG job graph, configurable entry jobs, and diagnostics for missing, unreachable, and recursive jobs.
+
+## 0.7.0
+
+- Added one-command recursive Storage-Card folder import with encoding detection, JBI inventory, duplicate-job and incomplete-backup diagnostics.
+- Added a modal dry-run summary before `.inform-symbols.json` is changed and machine-readable import reports under `.inform-reports`.
+- Added mandatory in-memory roundtrip validation before name-file export, SHA-256 source/output checksums, an export manifest, and an operation report.
+- Verified the supplied Storage Card end to end: all six supported DAT files roundtrip byte-identically when mappings are unchanged.
+
+## 0.6.0
+
+- Added template-based export of VARNAME, IONAME, EXIONAME, TMNAME, IOMNAME and FLNAME files with preview counts and overwrite protection.
+- Added free-slot insertion, line-ending/encoding preservation, and loss-preventing Shift-JIS checks.
+- Added the tested project-index foundation for jobs, calls, labels, variables, signals/registers and initial read/write classification.
+
+## 0.5.3
+
+- Added individual folding ranges for ELSEIF, ELSEIFEXP, ELSE, CASE and DEFAULT branches.
+- Added regression tests for repeated IF and SWITCH branches with nested content.
+
+## 0.5.2
+
+- Added FLNAME.DAT import for zero-based FL flag-variable names.
+- Empty controller slots are preserved for numbering and skipped during import.
+
+## 0.5.1
+
+- Corrected IOMNAME.DAT semantics: entries are zero-based `MREG#(n)` register names, not `IOM#(n)` signals.
+- Added transparent reading and import-time migration of legacy `IOM#(n)` mappings from version 0.5.0.
+
+## 0.5.0
+
+- Added multi-file import for IONAME.DAT, EXIONAME.DAT, TMNAME.DAT and IOMNAME.DAT alongside VARNAME.DAT.
+- Added named signal mappings, inlay hints, hover and completion for statically numbered I/O signals.
+- Added separate metadata import for I/O-monitor names and safe multi-file conflict handling.
+
+## 0.4.0
+
+- Added safe import of controller `VARNAME.DAT` files for B/I/D/R/S/P/BP/EX variable names.
+- Added UTF-8, UTF-16 and Shift-JIS decoding, conflict strategies, import summaries and preservation of existing descriptions.
+- Added zero-padding-independent matching and workspace-aware preferred JBI spelling.
+
+## 0.3.0
+
+- Added non-destructive virtual variable names stored in `.inform-symbols.json`.
+- Added inlay hints and variable hover information without modifying JBI text.
+- Added alias completion that inserts the real controller variable.
+- Added project-global and job-local scopes, JSON schema validation, file watching, an example map and commands to open or edit mappings.
+
+## 0.2.0
+
+- Added completion for all UDL keywords, local labels and workspace jobs.
+- Added hover documentation for structured language and common instructions.
+- Added live diagnostics for malformed blocks, invalid branches, duplicate/unknown/overlong labels, mismatched NEXT variables and long comments.
+- Added go-to-definition for labels and job files, label references and safe label rename.
+- Added document symbols and an INFORM-aware document formatter.
+
+## 0.1.0
+
+- Initial Yaskawa/Motoman INFORM syntax grammar generated from the supplied Notepad++ UDL.
+- Added nested folding, language configuration, snippets and example `.JBI` program.
+- Cross-checked structured syntax, comments, labels and variable families against Yaskawa document 181276-1CD.

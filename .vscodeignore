@@ -1,0 +1,5 @@
+.vscode/**
+test/**
+tools/**
+*.vsix
+motoman_INFORM.xml
