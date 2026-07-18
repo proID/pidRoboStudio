@@ -2,7 +2,7 @@
 
 The roadmap is ordered around one shared semantic project index. Controller/JBI files remain read-only unless the user explicitly confirms an export or refactoring preview.
 
-## Foundation - completed through 0.8.0
+## Foundation - completed through 0.10.0
 
 - TextMate highlighting, structured folding, formatting, snippets and language diagnostics.
 - Label/job navigation and safe local-label rename.
@@ -39,14 +39,14 @@ The roadmap is ordered around one shared semantic project index. Controller/JBI 
 - Entry-job configuration for intentional roots.
 - Acceptance: every static CALL/JUMP JOB edge is represented once and cycles are reported with their path.
 
-## Phase 5 - controller profiles and diagnostics
+## Phase 5 - controller profiles and diagnostics - completed in 0.9.0
 
 - Profiles for YRC1000micro/YRC1000 and configured language level/options.
 - Range/type checks for variables, signals, registers and instruction parameters.
 - Motion, block and controller-option diagnostics derived from manuals.
 - Acceptance: every diagnostic includes controller/profile context and can be individually configured.
 
-## Phase 6 - documentation
+## Phase 6 - documentation - completed in 0.10.0
 
 - Generate Markdown and HTML first, followed by PDF.
 - Job summaries, call graph, names, I/O, variables, registers, positions and diagnostics.

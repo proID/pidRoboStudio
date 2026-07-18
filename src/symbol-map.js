@@ -129,4 +129,4 @@ function findSignalAt(line, character) {
   return findSignals(line).find(item => character >= item.start && character <= item.end);
 }
 
-module.exports = { canonicalSignal, canonicalVariable, findSignalAt, findSignals, findVariableAt, findVariables, isSignal, isVariable, jobNameFromText, resolveSymbols };
+module.exports = { canonicalSignal, canonicalVariable, findSignalAt, findSignals, findVariableAt, findVariables, isSignal, isVariable, jobNameFromText, maskStringsAndComment, resolveSymbols };

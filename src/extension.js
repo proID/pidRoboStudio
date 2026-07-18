@@ -11,6 +11,7 @@ const nameFileImport = require('./name-file-import');
 const nameFileExport = require('./name-file-export');
 const storageCard = require('./storage-card');
 const { registerProjectFeatures } = require('./project-features');
+const controllerDiagnostics = require('./controller-diagnostics');
 
 const reference = {
   IFTHEN: ['Bedingter Block', 'Teach-Pendant-Form eines IF-Blocks. Gespeicherte externe JBI-Dateien verwenden für Ausdrücke häufig `IFTHENEXP`.'],
@@ -50,7 +51,11 @@ function optionsFromConfig(document) {
   const config = vscode.workspace.getConfiguration('inform', document.uri);
   return {
     maxLabelLength: config.get('diagnostics.maxLabelLength', 8),
-    maxCommentLength: config.get('diagnostics.maxCommentLength', 32)
+    maxCommentLength: config.get('diagnostics.maxCommentLength', 32),
+    profile: config.get('controller.profile', 'yrc1000micro'),
+    languageLevel: config.get('controller.languageLevel', 'expanded'),
+    installedOptions: config.get('controller.installedOptions', []),
+    diagnosticRules: config.get('diagnostics.rules', {})
   };
 }
 
@@ -157,10 +162,17 @@ function activate(context) {
     if (document.languageId !== 'yaskawa-inform') return;
     const config = vscode.workspace.getConfiguration('inform', document.uri);
     if (!config.get('diagnostics.enable', true)) { diagnostics.delete(document.uri); return; }
-    const result = service.analyze(document.getText(), optionsFromConfig(document));
-    diagnostics.set(document.uri, result.diagnostics.map(item => {
-      const severity = item.severity === 'warning' ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error;
-      const diagnostic = new vscode.Diagnostic(new vscode.Range(item.line, item.start, item.line, item.end), item.message, severity);
+    const options = optionsFromConfig(document);
+    const result = service.analyze(document.getText(), options);
+    const controllerResult = controllerDiagnostics.analyzeController(document.getText(), options);
+    const severityMap = { error: vscode.DiagnosticSeverity.Error, warning: vscode.DiagnosticSeverity.Warning, info: vscode.DiagnosticSeverity.Information };
+    const items = [...result.diagnostics, ...controllerResult.diagnostics].filter(item => options.diagnosticRules?.[item.code] !== 'off');
+    diagnostics.set(document.uri, items.map(item => {
+      const configured = options.diagnosticRules?.[item.code];
+      const severity = severityMap[configured] ?? severityMap[item.severity] ?? vscode.DiagnosticSeverity.Error;
+      const contextLabel = `[${controllerResult.profile.label}/${controllerResult.languageLevel.toUpperCase()}]`;
+      const message = item.profile ? item.message : `${contextLabel} ${item.message}`;
+      const diagnostic = new vscode.Diagnostic(new vscode.Range(item.line, item.start, item.line, item.end), message, severity);
       diagnostic.source = 'INFORM';
       diagnostic.code = item.code;
       return diagnostic;

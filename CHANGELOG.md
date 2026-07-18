@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0
+
+- Added deterministic Markdown, print-ready HTML, and paginated A4 PDF project documentation.
+- Added indexed job summaries, call edges, virtual names, variables, positions, I/O, MREG registers, occurrence locations, and diagnostics to every format.
+- Added explicit preview/overwrite confirmation through **INFORM: Projektdokumentation erzeugen**.
+
+## 0.9.0
+
+- Added YRC1000micro and YRC1000 controller profiles with SUBSET, STANDARD, and EXPANDED language-level context on every visible diagnostic.
+- Added manual-derived checks for TM, MREG, tool and position ranges; SETTM/SETREG/GETREG operand types; and VJ, PL, ACC, and DEC motion parameters.
+- Added diagnostics for documented optional motion tags and configurable installed controller options.
+- Added per-code `off`/`info`/`warning`/`error` severity overrides through `inform.diagnostics.rules`.
+
 ## 0.8.0
 
 - Added an incrementally refreshed INFORM activity-bar explorer for jobs, variables, positions, I/O signals, and MREG registers, including virtual names and access filters.

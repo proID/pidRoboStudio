@@ -4,6 +4,8 @@ const path = require('node:path');
 const vscode = require('vscode');
 const { analyzeJobGraph, buildProjectIndex } = require('./project-index');
 const symbols = require('./symbol-map');
+const controllerDiagnostics = require('./controller-diagnostics');
+const documentation = require('./documentation');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
 
@@ -13,6 +15,7 @@ class ProjectModel {
     this.index = buildProjectIndex([]);
     this.graph = analyzeJobGraph(this.index);
     this.aliases = new Map();
+    this.documentationDiagnostics = [];
     this.pending = undefined;
   }
   async refresh() {
@@ -22,6 +25,7 @@ class ProjectModel {
       const files = [];
       for (const uri of uris) files.push({ path: uri.fsPath, text: (await vscode.workspace.openTextDocument(uri)).getText() });
       this.index = buildProjectIndex(files);
+      this.documentationDiagnostics = [];
       this.aliases = new Map();
       for (const folder of vscode.workspace.workspaceFolders || []) {
         try {
@@ -33,6 +37,16 @@ class ProjectModel {
       }
       const entries = vscode.workspace.getConfiguration('inform').get('project.entryJobs', []);
       this.graph = analyzeJobGraph(this.index, entries);
+      const config = vscode.workspace.getConfiguration('inform');
+      const controllerOptions = { profile: config.get('controller.profile', 'yrc1000micro'), languageLevel: config.get('controller.languageLevel', 'expanded'), installedOptions: config.get('controller.installedOptions', []) };
+      for (const file of files) {
+        const job = symbols.jobNameFromText(file.text, file.path).toUpperCase();
+        for (const item of this.index.jobs.get(job)?.diagnostics || []) this.documentationDiagnostics.push({ job, ...item });
+        for (const item of controllerDiagnostics.analyzeController(file.text, controllerOptions).diagnostics) this.documentationDiagnostics.push({ job, ...item });
+      }
+      for (const item of this.index.missingJobs) this.documentationDiagnostics.push({ job: item.source, line: item.line, severity: 'error', code: 'missing-job', message: `Zieljob ${item.target} fehlt.` });
+      for (const name of this.graph.unreachable) this.documentationDiagnostics.push({ job: name, line: 0, severity: 'warning', code: 'unreachable-job', message: `Job ${name} ist von keinem konfigurierten Einstieg erreichbar.` });
+      for (const cycle of this.graph.cycles) this.documentationDiagnostics.push({ job: cycle[0], line: 0, severity: 'warning', code: 'recursive-job', message: `Rekursiver Jobzyklus: ${cycle.join(' -> ')}.` });
       this.changed.fire();
     })().finally(() => { this.pending = undefined; });
     return this.pending;
@@ -167,14 +181,45 @@ function registerProjectFeatures(context, selector) {
       if (job) await vscode.commands.executeCommand('inform.openIndexedLocation', job.path, 0, 0);
     }, undefined, context.subscriptions);
   }));
+  context.subscriptions.push(vscode.commands.registerCommand('inform.generateDocumentation', async () => {
+    await model.refresh();
+    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+    if (!workspaceFolder) { vscode.window.showWarningMessage('Öffne zuerst ein INFORM-Projekt.'); return; }
+    const selected = await vscode.window.showOpenDialog({ title: 'Zielordner für INFORM-Projektdokumentation', defaultUri: workspaceFolder.uri, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
+    if (!selected?.[0]) return;
+    const target = selected[0];
+    const modelData = documentation.documentationModel(model.index, model.aliases, model.documentationDiagnostics);
+    const outputs = [
+      { name: 'inform-project.md', bytes: Buffer.from(documentation.generateMarkdown(modelData) + '\n', 'utf8') },
+      { name: 'inform-project.html', bytes: Buffer.from(documentation.generateHtml(modelData), 'utf8') },
+      { name: 'inform-project.pdf', bytes: documentation.generatePdf(documentation.generateMarkdown(modelData)) }
+    ];
+    const existing = [];
+    for (const output of outputs) try { await vscode.workspace.fs.stat(vscode.Uri.joinPath(target, output.name)); existing.push(output.name); } catch (error) { if (error?.code !== 'FileNotFound') { vscode.window.showErrorMessage(`Dokumentationsziel konnte nicht geprüft werden: ${error.message}`); return; } }
+    const summary = `${modelData.jobs.length} Jobs, ${modelData.variables.length} Variablen, ${modelData.positions.length} Positionen, ${modelData.diagnostics.length} Diagnosen`;
+    const action = existing.length ? await vscode.window.showWarningMessage(`${summary}. ${existing.join(', ')} existieren bereits. Dokumentation überschreiben?`, { modal: true }, 'Überschreiben') : await vscode.window.showInformationMessage(`${summary}. Markdown, HTML und PDF erzeugen?`, { modal: true }, 'Erzeugen');
+    if (!['Überschreiben', 'Erzeugen'].includes(action)) return;
+    try {
+      await vscode.workspace.fs.createDirectory(target);
+      for (const output of outputs) await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(target, output.name), output.bytes);
+    } catch (error) { vscode.window.showErrorMessage(`Dokumentation konnte nicht vollständig geschrieben werden: ${error.message}`); return; }
+    vscode.window.showInformationMessage(`INFORM-Projektdokumentation erzeugt: ${outputs.map(output => output.name).join(', ')}.`);
+  }));
 
   const updateDiagnostics = () => {
     projectDiagnostics.clear();
     const grouped = new Map();
+    const controllerConfig = vscode.workspace.getConfiguration('inform').get('controller', {});
+    const profileLabel = String(controllerConfig.profile || 'yrc1000micro').toLowerCase() === 'yrc1000' ? 'YRC1000' : 'YRC1000micro';
+    const contextLabel = `[${profileLabel}/${String(controllerConfig.languageLevel || 'expanded').toUpperCase()}]`;
+    const ruleConfig = vscode.workspace.getConfiguration('inform').get('diagnostics.rules', {});
+    const severityMap = { error: vscode.DiagnosticSeverity.Error, warning: vscode.DiagnosticSeverity.Warning, info: vscode.DiagnosticSeverity.Information };
     const add = (job, line, start, end, message, severity, code) => {
+      if (ruleConfig?.[code] === 'off') return;
       const target = model.index.jobs.get(job); if (!target) return;
       const uri = vscode.Uri.file(target.path); const list = grouped.get(uri.toString()) || { uri, diagnostics: [] };
-      const diagnostic = new vscode.Diagnostic(new vscode.Range(line, start, line, end), message, severity); diagnostic.source = 'INFORM Project'; diagnostic.code = code; list.diagnostics.push(diagnostic); grouped.set(uri.toString(), list);
+      const configuredSeverity = severityMap[ruleConfig?.[code]] ?? severity;
+      const diagnostic = new vscode.Diagnostic(new vscode.Range(line, start, line, end), `${contextLabel} ${message}`, configuredSeverity); diagnostic.source = 'INFORM Project'; diagnostic.code = code; list.diagnostics.push(diagnostic); grouped.set(uri.toString(), list);
     };
     for (const missing of model.index.missingJobs) add(missing.source, missing.line, missing.start, missing.end, `Zieljob ${missing.target} fehlt.`, vscode.DiagnosticSeverity.Error, 'missing-job');
     for (const name of model.graph.unreachable) add(name, 0, 0, 1, `Job ${name} ist von keinem konfigurierten Einstieg erreichbar.`, vscode.DiagnosticSeverity.Warning, 'unreachable-job');
@@ -189,7 +234,7 @@ function registerProjectFeatures(context, selector) {
   context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh), vscode.workspace.onDidChangeTextDocument(event => {
     if (event.document.languageId !== 'yaskawa-inform') return;
     clearTimeout(editTimer); editTimer = setTimeout(refresh, 200);
-  }), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('inform.project')) refresh(); }));
+  }), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('inform.project') || event.affectsConfiguration('inform.controller') || event.affectsConfiguration('inform.diagnostics.rules')) refresh(); }));
 
   context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     async provideReferences(document, position) {

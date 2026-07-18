@@ -3,3 +3,5 @@ test/**
 tools/**
 *.vsix
 motoman_INFORM.xml
+.gitignore
+tmp/**

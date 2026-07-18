@@ -2,7 +2,7 @@
   "name": "yaskawa-inform",
   "displayName": "Yaskawa/Motoman INFORM",
   "description": "Syntax highlighting, snippets and nested folding for Yaskawa/Motoman INFORM .JBI files.",
-  "version": "0.8.0",
+  "version": "0.10.0",
   "publisher": "local",
   "license": "MIT",
   "engines": { "vscode": "^1.85.0" },
@@ -46,6 +46,39 @@
           "minimum": 1,
           "description": "Warnschwelle für Apostroph-Kommentare; Yaskawa 181276-1CD dokumentiert 32 Zeichen."
         },
+        "inform.diagnostics.rules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["off", "info", "warning", "error"]
+          },
+          "default": {},
+          "description": "Individuelle Schweregrade je Diagnosecode, z. B. { \"controller-mreg-range\": \"warning\", \"unreachable-job\": \"off\" }."
+        },
+        "inform.controller.profile": {
+          "type": "string",
+          "enum": ["yrc1000micro", "yrc1000"],
+          "enumDescriptions": ["YRC1000micro", "YRC1000"],
+          "default": "yrc1000micro",
+          "description": "Controllerprofil für kontextbezogene INFORM-Diagnosen."
+        },
+        "inform.controller.languageLevel": {
+          "type": "string",
+          "enum": ["subset", "standard", "expanded"],
+          "enumDescriptions": ["Eingeschränkter Instruktionssatz", "Standard-Instruktionssatz", "Erweiterter Instruktionssatz"],
+          "default": "expanded",
+          "description": "Konfigurierter INFORM-Sprachumfang des Controllers."
+        },
+        "inform.controller.installedOptions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["servo-float", "axis-endless", "conditional-nwait", "search-in-motion", "coordinated-control", "point-variable"]
+          },
+          "default": [],
+          "description": "Explizit installierte Controlleroptionen für optionsabhängige INFORM-Tags."
+        },
         "inform.variableNames.enabled": {
           "type": "boolean",
           "default": true,
@@ -82,6 +115,7 @@
       { "command": "inform.importNameFiles", "title": "INFORM: Yaskawa-Namensdateien importieren" },
       { "command": "inform.importStorageCard", "title": "INFORM: Vollständigen Storage-Card-Ordner importieren" },
       { "command": "inform.showJobGraph", "title": "INFORM: Job-Abhängigkeitsgraph öffnen" },
+      { "command": "inform.generateDocumentation", "title": "INFORM: Projektdokumentation erzeugen" },
       { "command": "inform.exportNameFiles", "title": "INFORM: Yaskawa-Namensdateien exportieren" }
     ],
     "menus": {
@@ -101,7 +135,7 @@
     ]
   },
   "scripts": {
-    "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js",
+    "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/controller-diagnostics.test.js && node ./test/documentation.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js",
     "package": "npx --yes @vscode/vsce package --allow-missing-repository"
   }
 }

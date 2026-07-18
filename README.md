@@ -88,6 +88,20 @@ VS Code **Find All References** works across the workspace for static variables,
 
 Use **INFORM: Job-Abhängigkeitsgraph öffnen** for the interactive node graph. The caller/callee tree and graph include every static `CALL JOB:` and `JUMP JOB:` edge. Missing targets, unreachable jobs, and recursive cycles are reported as project diagnostics; configure intentional roots with `inform.project.entryJobs`.
 
+### Controller profiles and diagnostics
+
+Select `yrc1000micro` or `yrc1000` with `inform.controller.profile` and configure the controller language level through `inform.controller.languageLevel`. The default is `expanded`, matching Storage Cards that use local or array variables. Every editor and project diagnostic shows the active profile and language level.
+
+The manual-derived checks cover TM, MREG, tool and P/BP/EX ranges; SETTM/SETREG/GETREG operand types; VJ, PL, ACC and DEC constants; language-level restrictions; and optional motion tags. Configure installed options with `inform.controller.installedOptions`. Supported option identifiers are `servo-float`, `axis-endless`, `conditional-nwait`, `search-in-motion`, `coordinated-control`, and `point-variable`.
+
+Any diagnostic can be disabled or assigned a different severity through `inform.diagnostics.rules`, keyed by its diagnostic code. For example: `{ "controller-option-required": "info", "unreachable-job": "off" }`.
+
+### Project documentation
+
+Run **INFORM: Projektdokumentation erzeugen** and select a destination folder. After an explicit summary and overwrite confirmation, the extension writes deterministic `inform-project.md`, `inform-project.html`, and `inform-project.pdf` files.
+
+All formats contain job summaries, static call edges, variables, positions, I/O signals, MREG registers, virtual display names, access classification, indexed locations, and current diagnostics. The HTML includes print styles; the PDF uses fixed A4 margins, wrapped lines, stable headers, and page numbers without requiring an external PDF runtime.
+
 ## Development
 
 ```powershell
