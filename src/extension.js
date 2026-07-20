@@ -383,7 +383,10 @@ function activate(context) {
       const formatted = service.format(document.getText(), formattingOptions);
       if (formatted === document.getText()) return [];
       const lastLine = document.lineAt(document.lineCount - 1);
-      return [vscode.TextEdit.replace(new vscode.Range(0, 0, lastLine.lineNumber, lastLine.text.length), formatted)];
+      return [
+        vscode.TextEdit.replace(new vscode.Range(0, 0, lastLine.lineNumber, lastLine.text.length), formatted),
+        vscode.TextEdit.setEndOfLine(vscode.EndOfLine.CRLF)
+      ];
     }
   }));
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { analyze, format, stripComment } = require('../src/language-service');
+const { analyze, format, formatControllerVariables, stripComment } = require('../src/language-service');
 
 assert.equal(stripComment('SET S001 "apostrophe \' remains" \' comment'), 'SET S001 "apostrophe \' remains" ');
 assert.deepEqual(analyze('SET S001 "This apostrophe \' is inside a long string"').diagnostics, []);
@@ -59,16 +59,21 @@ const expected = [
   '/JOB',
   '//NAME TEST',
   'SWITCH I000',
-  '    CASE 1',
-  '        IFTHENEXP I001=1',
-  '            NOP',
-  '        ELSE',
-  '            NOP',
-  '        ENDIF',
-  '    DEFAULT',
-  '        NOP',
+  'CASE 1',
+  '\t IFTHENEXP I001=1',
+  '\t\t NOP',
+  '\t ELSE',
+  '\t\t NOP',
+  '\t ENDIF',
+  'DEFAULT',
+  '\t NOP',
   'ENDSWITCH',
   'END'
-].join('\n');
+].join('\r\n') + '\r\n';
 assert.equal(format(messy, { insertSpaces: true, tabSize: 4 }), expected);
+assert.equal(formatControllerVariables('SET B90 I2 D90'), 'SET B090 I002 D0090');
+assert.equal(formatControllerVariables('CALL JOB:B90 ARG B90'), 'CALL JOB:B90 ARG B090');
+assert.equal(formatControllerVariables('MSG "B90" \' B90'), 'MSG "B90" \' B90');
+assert.equal(formatControllerVariables('SET R[D72] P00001'), 'SET R[D0072] P00001');
+assert.equal(format("' \nEND"), "' \r\nEND\r\n");
 console.log('language-service tests passed');

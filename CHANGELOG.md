@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.3
+
+- Changed **Format Document** to reproduce the YRC1000micro controller's external JBI representation.
+- Added controller-compatible tab-plus-space indentation, top-level CASE/DEFAULT alignment, CRLF output, a final line ending, and preservation of blank controller comment lines.
+- Added safe minimum-width formatting for direct INFORM variables (`B090`, `I092`, `D0090`) without changing strings, comments, job names, labels, indirect syntax, or already-correct longer identifiers.
+- Verified byte-identical output for the supplied SYS_CNTRL before/controller pair and idempotence across all 33 supplied controller-exported jobs.
+
 ## 0.10.2
 
 - Fixed usage CodeLens clicks searching for the instruction under the editor cursor instead of the indexed variable or signal.

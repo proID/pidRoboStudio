@@ -13,7 +13,7 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
 - Hover help for structured language and common instructions.
 - Live diagnostics for block pairing, branch placement, labels, NEXT variables and documented length limits.
 - Go to Definition, Find References and Rename for local labels; Go to Definition for workspace jobs.
-- Document symbols and an INFORM-aware formatter (`Format Document`).
+- Document symbols and a controller-compatible INFORM formatter (`Format Document`) using YRC1000micro JBI indentation, identifier padding, CRLF, and final-line conventions.
 - Virtual variable names from `.inform-symbols.json`: inlay hints, hover text and alias completion without changing the JBI file.
 
 ## Install

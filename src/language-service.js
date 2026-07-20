@@ -8,6 +8,7 @@ const OPENERS = new Map([
 const CLOSERS = new Set(['ENDIF', 'ENDSWITCH', 'NEXT', 'ENDWHILE']);
 const IF_BRANCHES = new Set(['ELSEIF', 'ELSEIFEXP', 'ELSE']);
 const SWITCH_BRANCHES = new Set(['CASE', 'DEFAULT']);
+const DIRECT_VARIABLE = /(?<![A-Za-z0-9_$])(\$?(?:LBP|LPX|LEX|PX|BP|EX|LB|LI|LD|LR|LS|LP|TM|TF|FL|B|I|D|R|S|P))(\d+)(?![A-Za-z0-9_$])/gi;
 
 function commentStart(line) {
   let quoted = false;
@@ -26,6 +27,30 @@ function stripComment(line) {
 function firstToken(line) {
   const match = /^\s*([A-Za-z][A-Za-z0-9]*)\b/.exec(stripComment(line));
   return match ? match[1].toUpperCase() : '';
+}
+
+function formatControllerVariables(line) {
+  let quoted = false; let masked = '';
+  for (let index = 0; index < line.length; index++) {
+    const character = line[index];
+    if (character === '"' && line[index - 1] !== '\\') { quoted = !quoted; masked += ' '; continue; }
+    if (character === "'" && !quoted) { masked += ' '.repeat(line.length - index); break; }
+    masked += quoted ? ' ' : character;
+  }
+  masked = masked.padEnd(line.length, ' ');
+  const replacements = [];
+  DIRECT_VARIABLE.lastIndex = 0;
+  for (const match of masked.matchAll(DIRECT_VARIABLE)) {
+    const start = match.index;
+    const prefix = match[1];
+    if (masked.slice(Math.max(0, start - 4), start).toUpperCase() === 'JOB:' || masked[start - 1] === '*') continue;
+    const width = prefix.replace(/^\$/, '').toUpperCase() === 'D' ? 4 : 3;
+    if (match[2].length >= width) continue;
+    replacements.push({ start, end: start + match[0].length, value: `${line.slice(start, start + prefix.length)}${match[2].padStart(width, '0')}` });
+  }
+  let result = line;
+  for (const replacement of replacements.reverse()) result = result.slice(0, replacement.start) + replacement.value + result.slice(replacement.end);
+  return result;
 }
 
 function rangeOf(line, value, from = 0) {
@@ -126,40 +151,37 @@ function analyze(text, options = {}) {
 }
 
 function format(text, options = {}) {
-  const indentText = options.insertSpaces === false ? '\t' : ' '.repeat(options.tabSize || 4);
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const hadFinalEol = /\r?\n$/.test(text);
+  const eol = '\r\n';
   const stack = [];
   const formatted = [];
-  const activeCaseCount = () => stack.filter(entry => entry.token === 'SWITCH' && entry.caseActive).length;
   const sourceLines = text.split(/\r?\n/);
-  if (hadFinalEol && sourceLines.at(-1) === '') sourceLines.pop();
+  if (sourceLines.at(-1) === '') sourceLines.pop();
 
   for (const original of sourceLines) {
-    const content = original.trim();
+    const trimmedStart = original.trimStart();
+    const content = /^'\s*$/.test(trimmedStart) ? "' " : original.trim();
     if (!content) { formatted.push(''); continue; }
     if (/^\/{1,3}[A-Za-z]/.test(content)) { formatted.push(content); continue; }
     const token = firstToken(content);
     let depth;
     if (CLOSERS.has(token)) {
       if (stack.length) stack.pop();
-      depth = stack.length + activeCaseCount();
+      depth = stack.length;
     } else if (IF_BRANCHES.has(token)) {
-      depth = Math.max(0, stack.length - 1 + activeCaseCount());
+      depth = Math.max(0, stack.length - 1);
     } else if (SWITCH_BRANCHES.has(token)) {
       const ownSwitch = stack.at(-1)?.token === 'SWITCH' ? stack.at(-1) : null;
-      const outerCases = activeCaseCount() - (ownSwitch?.caseActive ? 1 : 0);
-      depth = stack.length + Math.max(0, outerCases);
+      depth = Math.max(0, stack.length - 1);
       if (ownSwitch) ownSwitch.caseActive = true;
     } else {
-      depth = stack.length + activeCaseCount();
+      depth = stack.length;
     }
-    formatted.push(indentText.repeat(Math.max(0, depth)) + content);
+    const indentation = '\t'.repeat(Math.max(0, depth));
+    const instructionSpace = depth > 0 && !content.startsWith("'") ? ' ' : '';
+    formatted.push(indentation + instructionSpace + formatControllerVariables(content));
     if (OPENERS.has(token)) stack.push({ token, caseActive: false });
   }
-  let result = formatted.join(eol);
-  if (hadFinalEol && !result.endsWith(eol)) result += eol;
-  return result;
+  return formatted.join(eol) + eol;
 }
 
-module.exports = { analyze, commentStart, firstToken, format, stripComment };
+module.exports = { analyze, commentStart, firstToken, format, formatControllerVariables, stripComment };
