@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+- Replaced the raw Markdown-to-PDF dump with a structured, human-readable A4 layout.
+- Added wrapped table cells, repeated table headers, alternating row colors, section page breaks, and consistent headers and page numbers.
+- Kept large occurrence lists inside their table cells with an explicit continuation count instead of clipping content.
+
 ## 0.10.0
 
 - Added deterministic Markdown, print-ready HTML, and paginated A4 PDF project documentation.

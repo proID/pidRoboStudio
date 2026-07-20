@@ -51,6 +51,7 @@ The roadmap is ordered around one shared semantic project index. Controller/JBI 
 - Generate Markdown and HTML first, followed by PDF.
 - Job summaries, call graph, names, I/O, variables, registers, positions and diagnostics.
 - Acceptance: deterministic output suitable for source control and printable PDF without clipped tables.
+- Readability follow-up completed in 0.10.1: the PDF uses structured tables, wrapping, repeated headers and controlled page breaks instead of rendering Markdown source literally.
 
 ## Phase 7 - semantic backup comparison
 

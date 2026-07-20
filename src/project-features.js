@@ -192,7 +192,7 @@ function registerProjectFeatures(context, selector) {
     const outputs = [
       { name: 'inform-project.md', bytes: Buffer.from(documentation.generateMarkdown(modelData) + '\n', 'utf8') },
       { name: 'inform-project.html', bytes: Buffer.from(documentation.generateHtml(modelData), 'utf8') },
-      { name: 'inform-project.pdf', bytes: documentation.generatePdf(documentation.generateMarkdown(modelData)) }
+      { name: 'inform-project.pdf', bytes: documentation.generatePdf(modelData) }
     ];
     const existing = [];
     for (const output of outputs) try { await vscode.workspace.fs.stat(vscode.Uri.joinPath(target, output.name)); existing.push(output.name); } catch (error) { if (error?.code !== 'FileNotFound') { vscode.window.showErrorMessage(`Dokumentationsziel konnte nicht geprüft werden: ${error.message}`); return; } }
