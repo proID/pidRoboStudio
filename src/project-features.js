@@ -142,6 +142,21 @@ function usageLocations(usages) {
   return usages.map(usage => new vscode.Location(vscode.Uri.file(usage.path), new vscode.Range(usage.line, usage.start, usage.line, usage.end)));
 }
 
+function liveSymbolReferences(model, document, position) {
+  const line = document.lineAt(position.line).text;
+  const signal = symbols.findSignalAt(line, position.character);
+  const variable = signal ? undefined : symbols.findVariableAt(line, position.character);
+  const found = signal || variable;
+  if (!found) return undefined;
+  const currentIndex = buildProjectIndex([{ path: document.uri.fsPath, text: document.getText() }]);
+  const currentMap = signal ? currentIndex.signals : currentIndex.variables;
+  const indexedMap = signal ? model.index.signals : model.index.variables;
+  const key = signal ? signal.signal : variable.variable;
+  const current = currentMap.get(key)?.usages || [];
+  const usages = currentProjectUsages(indexedMap.get(key)?.usages, current, document.uri.fsPath);
+  return { usages, range: new vscode.Range(position.line, found.start, position.line, found.end) };
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 }
@@ -168,6 +183,16 @@ function registerProjectFeatures(context, selector) {
   context.subscriptions.push(vscode.commands.registerCommand('inform.refreshProjectIndex', async () => {
     await model.refresh();
     vscode.window.showInformationMessage(`INFORM-Projektindex aktualisiert: ${model.index.jobs.size} Jobs, ${model.index.variables.size} Variablen/Positionen und ${model.index.signals.size} Signale/Register.`);
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('inform.showSymbolReferences', async (uriValue, line, character) => {
+    const uri = vscode.Uri.parse(String(uriValue));
+    const document = await vscode.workspace.openTextDocument(uri);
+    await model.ensureReady();
+    const position = new vscode.Position(Number(line), Number(character));
+    const references = liveSymbolReferences(model, document, position);
+    if (!references) return;
+    const command = referenceSearchCommand(uri, references.range.start, usageLocations(references.usages));
+    await vscode.commands.executeCommand(command.command, ...command.arguments);
   }));
   context.subscriptions.push(vscode.commands.registerCommand('inform.openIndexedLocation', async (filePath, line, character) => {
     const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
@@ -239,11 +264,8 @@ function registerProjectFeatures(context, selector) {
   context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     async provideReferences(document, position) {
       await model.ensureReady();
-      const line = document.lineAt(position.line).text;
-      const signal = symbols.findSignalAt(line, position.character);
-      if (signal) return usageLocations(model.index.signals.get(signal.signal)?.usages || []);
-      const variable = symbols.findVariableAt(line, position.character);
-      if (variable) return usageLocations(model.index.variables.get(variable.variable)?.usages || []);
+      const references = liveSymbolReferences(model, document, position);
+      if (references) return usageLocations(references.usages);
       const range = document.getWordRangeAtPosition(position, /[A-Za-z0-9_$-]+/);
       const name = range && document.getText(range).toUpperCase();
       if (name && model.index.jobs.has(name)) return (model.graph.callers.get(name) || []).map(call => {
@@ -263,44 +285,19 @@ function registerProjectFeatures(context, selector) {
     }
   }));
 
-  context.subscriptions.push(vscode.languages.registerInlayHintsProvider(selector, {
-    onDidChangeInlayHints: model.changed.event,
-    async provideInlayHints(document, requestedRange) {
+  context.subscriptions.push(vscode.languages.registerHoverProvider(selector, {
+    async provideHover(document, position) {
       await model.ensureReady();
-      const name = symbols.jobNameFromText(document.getText(), document.uri.fsPath).toUpperCase();
-      const currentIndex = buildProjectIndex([{ path: document.uri.fsPath, text: document.getText() }]);
-      const job = currentIndex.jobs.get(name); if (!job) return [];
-      const lines = new Map();
-      const collect = (usages, currentMap, indexedMap) => {
-        const byKey = new Map();
-        for (const usage of usages) {
-          const entries = byKey.get(usage.key) || [];
-          entries.push(usage); byKey.set(usage.key, entries);
-        }
-        const seen = new Set();
-        for (const usage of usages) {
-          if (usage.line < requestedRange.start.line || usage.line > requestedRange.end.line) continue;
-          const occurrence = `${usage.line}|${usage.key}`;
-          if (seen.has(occurrence)) continue; seen.add(occurrence);
-          const current = currentMap.get(usage.key)?.usages || byKey.get(usage.key) || [];
-          const all = currentProjectUsages(indexedMap.get(usage.key)?.usages, current, document.uri.fsPath);
-          const part = new vscode.InlayHintLabelPart(`${all.length} Verweis${all.length === 1 ? '' : 'e'}`);
-          part.command = referenceSearchCommand(document.uri, new vscode.Position(usage.line, usage.start), usageLocations(all));
-          const parts = lines.get(usage.line) || [];
-          if (parts.length) parts.push(new vscode.InlayHintLabelPart('  ·  '));
-          parts.push(part); lines.set(usage.line, parts);
-        }
-      };
-      collect(job.variableUsages, currentIndex.variables, model.index.variables);
-      collect(job.signalUsages, currentIndex.signals, model.index.signals);
-      const hints = [];
-      for (const [line, parts] of [...lines].sort((a, b) => a[0] - b[0])) {
-        const hint = new vscode.InlayHint(new vscode.Position(line, document.lineAt(line).text.length), parts);
-        hint.paddingLeft = true; hints.push(hint);
-      }
-      return hints;
+      const references = liveSymbolReferences(model, document, position);
+      if (!references) return undefined;
+      const count = references.usages.length;
+      const argumentsJson = encodeURIComponent(JSON.stringify([document.uri.toString(), position.line, references.range.start.character]));
+      const markdown = new vscode.MarkdownString(`**Projektverweise:** [${count} Verweis${count === 1 ? '' : 'e'} anzeigen](command:inform.showSymbolReferences?${argumentsJson})`);
+      markdown.isTrusted = true;
+      return new vscode.Hover(markdown, references.range);
     }
   }));
+
   model.refresh();
 }
 

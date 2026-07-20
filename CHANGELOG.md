@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10
+
+- Replaced persistent inline reference counts with an on-demand hover entry for variables, positions, signals, and registers.
+- Hover now shows the live project-wide reference count and an **anzeigen** link that opens the reference list.
+- Reference hover and Find All References both use current unsaved positions while keeping all other project files indexed.
+
 ## 0.1.9
 
 - Removed the repeated variable or signal identifier from inline reference hints; hints now show only the clickable reference count.
