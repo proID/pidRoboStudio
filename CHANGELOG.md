@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6
+
+- Stopped rebuilding and invalidating all usage CodeLens entries 200 ms after every keystroke, which caused the editor viewport to jump while typing.
+- Project references now refresh after saved/external JBI file changes, file creation/deletion, relevant configuration changes, or an explicit manual refresh.
+- Added **INFORM: Projektindex und Verweise aktualisieren** to rebuild every project reference on demand.
+
 ## 0.1.5
 
 - Show usage CodeLens entries at every indexed variable, position, signal, and register occurrence instead of only the first occurrence of each symbol per job.

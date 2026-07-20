@@ -2,7 +2,7 @@
   "name": "yaskawa-inform",
   "displayName": "Yaskawa/Motoman INFORM",
   "description": "Syntax highlighting, snippets and nested folding for Yaskawa/Motoman INFORM .JBI files.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publisher": "local",
   "license": "MIT",
   "engines": { "vscode": "^1.85.0" },
@@ -109,6 +109,7 @@
       ]
     },
     "commands": [
+      { "command": "inform.refreshProjectIndex", "title": "INFORM: Projektindex und Verweise aktualisieren" },
       { "command": "inform.openSymbolMap", "title": "INFORM: Variablennamen öffnen" },
       { "command": "inform.setVariableAlias", "title": "INFORM: Anzeigename für Variable setzen" },
       { "command": "inform.importVarname", "title": "INFORM: Yaskawa VARNAME.DAT importieren" },

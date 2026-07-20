@@ -165,6 +165,10 @@ function registerProjectFeatures(context, selector) {
   const projectTree = new ProjectTreeProvider(model);
   const graphTree = new JobGraphProvider(model);
   context.subscriptions.push(model.changed, projectDiagnostics, vscode.window.registerTreeDataProvider('inform.projectExplorer', projectTree), vscode.window.registerTreeDataProvider('inform.jobGraph', graphTree));
+  context.subscriptions.push(vscode.commands.registerCommand('inform.refreshProjectIndex', async () => {
+    await model.refresh();
+    vscode.window.showInformationMessage(`INFORM-Projektindex aktualisiert: ${model.index.jobs.size} Jobs, ${model.index.variables.size} Variablen/Positionen und ${model.index.signals.size} Signale/Register.`);
+  }));
   context.subscriptions.push(vscode.commands.registerCommand('inform.openIndexedLocation', async (filePath, line, character) => {
     const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
     const editor = await vscode.window.showTextDocument(document);
@@ -230,11 +234,7 @@ function registerProjectFeatures(context, selector) {
 
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.{jbi,JBI}');
   const refresh = () => model.refresh();
-  let editTimer;
-  context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh), vscode.workspace.onDidChangeTextDocument(event => {
-    if (event.document.languageId !== 'yaskawa-inform') return;
-    clearTimeout(editTimer); editTimer = setTimeout(refresh, 200);
-  }), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('inform.project') || event.affectsConfiguration('inform.controller') || event.affectsConfiguration('inform.diagnostics.rules')) refresh(); }));
+  context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('inform.project') || event.affectsConfiguration('inform.controller') || event.affectsConfiguration('inform.diagnostics.rules')) refresh(); }));
 
   context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     async provideReferences(document, position) {
