@@ -7,6 +7,7 @@ const symbols = require('./symbol-map');
 const controllerDiagnostics = require('./controller-diagnostics');
 const documentation = require('./documentation');
 const { referenceSearchCommand } = require('./reference-command');
+const { RefreshState } = require('./refresh-state');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
 
@@ -17,11 +18,11 @@ class ProjectModel {
     this.graph = analyzeJobGraph(this.index);
     this.aliases = new Map();
     this.documentationDiagnostics = [];
-    this.pending = undefined;
+    this.refreshState = new RefreshState();
   }
-  async refresh() {
-    if (this.pending) return this.pending;
-    this.pending = (async () => {
+  refresh() { return this.refreshState.refresh(() => this.load()); }
+  ensureReady() { return this.refreshState.ensureReady(() => this.load()); }
+  async load() {
       const uris = await vscode.workspace.findFiles('**/*.{jbi,JBI}', '**/{node_modules,.git}/**');
       const files = [];
       for (const uri of uris) files.push({ path: uri.fsPath, text: (await vscode.workspace.openTextDocument(uri)).getText() });
@@ -49,8 +50,6 @@ class ProjectModel {
       for (const name of this.graph.unreachable) this.documentationDiagnostics.push({ job: name, line: 0, severity: 'warning', code: 'unreachable-job', message: `Job ${name} ist von keinem konfigurierten Einstieg erreichbar.` });
       for (const cycle of this.graph.cycles) this.documentationDiagnostics.push({ job: cycle[0], line: 0, severity: 'warning', code: 'recursive-job', message: `Rekursiver Jobzyklus: ${cycle.join(' -> ')}.` });
       this.changed.fire();
-    })().finally(() => { this.pending = undefined; });
-    return this.pending;
   }
   addMappedSymbol(map, canonical, spelling, value) {
     if (!map.has(canonical)) map.set(canonical, { key: canonical, spellings: new Set(), usages: [] });
@@ -239,7 +238,7 @@ function registerProjectFeatures(context, selector) {
 
   context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     async provideReferences(document, position) {
-      await model.refresh();
+      await model.ensureReady();
       const line = document.lineAt(position.line).text;
       const signal = symbols.findSignalAt(line, position.character);
       if (signal) return usageLocations(model.index.signals.get(signal.signal)?.usages || []);
@@ -257,7 +256,7 @@ function registerProjectFeatures(context, selector) {
   context.subscriptions.push(vscode.languages.registerCodeLensProvider(selector, {
     onDidChangeCodeLenses: model.changed.event,
     async provideCodeLenses(document) {
-      await model.refresh();
+      await model.ensureReady();
       const name = symbols.jobNameFromText(document.getText(), document.uri.fsPath).toUpperCase();
       const job = model.index.jobs.get(name); if (!job) return [];
       const lenses = [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: `${model.graph.callers.get(name)?.length || 0} Aufrufer · ${job.calls.length} Aufrufe`, command: 'inform.showJobGraph' })];

@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { analyzeJobGraph, buildProjectIndex, classifyLine, serializableIndex } = require('../src/project-index');
 const { referenceSearchCommand } = require('../src/reference-command');
+const { RefreshState } = require('../src/refresh-state');
 
 const uri = { fsPath: 'MAIN.JBI' }; const position = { line: 1, character: 11 }; const locations = [{ uri, range: {} }];
 assert.deepEqual(referenceSearchCommand(uri, position, locations), {
@@ -10,6 +11,21 @@ assert.deepEqual(referenceSearchCommand(uri, position, locations), {
   command: 'editor.action.showReferences',
   arguments: [uri, position, locations]
 });
+
+async function testRefreshState() {
+  const state = new RefreshState(); let refreshes = 0;
+  await state.ensureReady(async () => { refreshes++; });
+  await state.ensureReady(async () => { refreshes++; });
+  assert.equal(refreshes, 1, 'read-only queries must not refresh an initialized model');
+  await state.refresh(async () => { refreshes++; });
+  assert.equal(refreshes, 2, 'an explicit invalidation must refresh the model');
+  let release;
+  const blocked = state.refresh(() => new Promise(resolve => { release = resolve; }));
+  const joined = state.ensureReady(async () => { refreshes++; });
+  assert.strictEqual(joined, blocked, 'queries must join an in-flight refresh');
+  await Promise.resolve();
+  release(); await blocked;
+}
 
 assert.equal(classifyLine('SET I090 1').variables[0].access, 'write');
 assert.equal(classifyLine('IFTHENEXP I090=1').variables[0].access, 'read');
@@ -43,4 +59,4 @@ const cyclic = buildProjectIndex([
 const cyclicGraph = analyzeJobGraph(cyclic, ['ORPHAN']);
 assert.deepEqual(cyclicGraph.cycles[0], ['A', 'B', 'A']);
 assert.deepEqual(cyclicGraph.unreachable.sort(), ['A', 'B']);
-console.log('project-index tests passed');
+testRefreshState().then(() => console.log('project-index tests passed')).catch(error => { console.error(error); process.exitCode = 1; });

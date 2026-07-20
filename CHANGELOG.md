@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.4
+
+- Fixed project usage CodeLens entries disappearing and reappearing because their own read request triggered another project refresh.
+- Added a shared refresh state so CodeLens and reference queries reuse the initialized index or join an in-flight refresh without firing change events.
+- Project index change events are now limited to initial loading and real file or configuration invalidations.
+
 ## 0.10.3
 
 - Changed **Format Document** to reproduce the YRC1000micro controller's external JBI representation.
