@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7
+
+- Replaced per-occurrence usage CodeLens rows with clickable inline reference hints, preventing VS Code's automatic CodeLens recalculation from changing editor line heights while typing.
+- Every indexed variable, position, signal, and register occurrence still displays its project-wide reference count and opens the same reference list when clicked.
+- Kept only the stable caller/callee CodeLens at the top of each job.
+
 ## 0.1.6
 
 - Stopped rebuilding and invalidating all usage CodeLens entries 200 ms after every keystroke, which caused the editor viewport to jump while typing.

@@ -6,7 +6,7 @@ const { analyzeJobGraph, buildProjectIndex } = require('./project-index');
 const symbols = require('./symbol-map');
 const controllerDiagnostics = require('./controller-diagnostics');
 const documentation = require('./documentation');
-const { codeLensUsages, referenceSearchCommand } = require('./reference-command');
+const { indexedUsages, referenceSearchCommand } = require('./reference-command');
 const { RefreshState } = require('./refresh-state');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
@@ -259,13 +259,29 @@ function registerProjectFeatures(context, selector) {
       await model.ensureReady();
       const name = symbols.jobNameFromText(document.getText(), document.uri.fsPath).toUpperCase();
       const job = model.index.jobs.get(name); if (!job) return [];
-      const lenses = [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: `${model.graph.callers.get(name)?.length || 0} Aufrufer · ${job.calls.length} Aufrufe`, command: 'inform.showJobGraph' })];
-      for (const usage of codeLensUsages(job)) {
+      return [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: `${model.graph.callers.get(name)?.length || 0} Aufrufer · ${job.calls.length} Aufrufe`, command: 'inform.showJobGraph' })];
+    }
+  }));
+
+  context.subscriptions.push(vscode.languages.registerInlayHintsProvider(selector, {
+    onDidChangeInlayHints: model.changed.event,
+    async provideInlayHints(document, requestedRange) {
+      await model.ensureReady();
+      const name = symbols.jobNameFromText(document.getText(), document.uri.fsPath).toUpperCase();
+      const job = model.index.jobs.get(name); if (!job) return [];
+      const hints = [];
+      for (const usage of indexedUsages(job)) {
+        const position = new vscode.Position(usage.line, usage.end);
+        if (!requestedRange.contains(position)) continue;
         const all = model.index.variables.get(usage.key)?.usages || model.index.signals.get(usage.key)?.usages || [];
         const range = new vscode.Range(usage.line, usage.start, usage.line, usage.end);
-        lenses.push(new vscode.CodeLens(range, referenceSearchCommand(document.uri, range.start, usageLocations(all))));
+        const label = new vscode.InlayHintLabelPart(`${all.length} Verweis${all.length === 1 ? '' : 'e'}`);
+        label.command = referenceSearchCommand(document.uri, range.start, usageLocations(all));
+        const hint = new vscode.InlayHint(position, [label]);
+        hint.paddingLeft = true;
+        hints.push(hint);
       }
-      return lenses;
+      return hints;
     }
   }));
   model.refresh();
