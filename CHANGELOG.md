@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.4
+## 0.1.4
 
 - Fixed project usage CodeLens entries disappearing and reappearing because their own read request triggered another project refresh.
 - Added a shared refresh state so CodeLens and reference queries reuse the initialized index or join an in-flight refresh without firing change events.
