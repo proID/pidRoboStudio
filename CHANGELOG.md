@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9
+
+- Removed the repeated variable or signal identifier from inline reference hints; hints now show only the clickable reference count.
+
 ## 0.1.8
 
 - Calculate inline reference positions from the current unsaved editor text instead of stale line and column offsets from the last project-index refresh.

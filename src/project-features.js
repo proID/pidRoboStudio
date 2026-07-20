@@ -284,8 +284,7 @@ function registerProjectFeatures(context, selector) {
           if (seen.has(occurrence)) continue; seen.add(occurrence);
           const current = currentMap.get(usage.key)?.usages || byKey.get(usage.key) || [];
           const all = currentProjectUsages(indexedMap.get(usage.key)?.usages, current, document.uri.fsPath);
-          const spelling = document.lineAt(usage.line).text.slice(usage.start, usage.end);
-          const part = new vscode.InlayHintLabelPart(`${spelling}: ${all.length} Verweis${all.length === 1 ? '' : 'e'}`);
+          const part = new vscode.InlayHintLabelPart(`${all.length} Verweis${all.length === 1 ? '' : 'e'}`);
           part.command = referenceSearchCommand(document.uri, new vscode.Position(usage.line, usage.start), usageLocations(all));
           const parts = lines.get(usage.line) || [];
           if (parts.length) parts.push(new vscode.InlayHintLabelPart('  ·  '));
