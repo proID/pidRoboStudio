@@ -2,6 +2,14 @@
 
 const assert = require('node:assert/strict');
 const { analyzeJobGraph, buildProjectIndex, classifyLine, serializableIndex } = require('../src/project-index');
+const { referenceSearchCommand } = require('../src/reference-command');
+
+const uri = { fsPath: 'MAIN.JBI' }; const position = { line: 1, character: 11 }; const locations = [{ uri, range: {} }];
+assert.deepEqual(referenceSearchCommand(uri, position, locations), {
+  title: '1 Verwendung(en)',
+  command: 'editor.action.showReferences',
+  arguments: [uri, position, locations]
+});
 
 assert.equal(classifyLine('SET I090 1').variables[0].access, 'write');
 assert.equal(classifyLine('IFTHENEXP I090=1').variables[0].access, 'read');

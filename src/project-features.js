@@ -6,6 +6,7 @@ const { analyzeJobGraph, buildProjectIndex } = require('./project-index');
 const symbols = require('./symbol-map');
 const controllerDiagnostics = require('./controller-diagnostics');
 const documentation = require('./documentation');
+const { referenceSearchCommand } = require('./reference-command');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
 
@@ -264,7 +265,8 @@ function registerProjectFeatures(context, selector) {
       for (const usage of [...job.variableUsages, ...job.signalUsages]) {
         if (seen.has(usage.key)) continue; seen.add(usage.key);
         const all = model.index.variables.get(usage.key)?.usages || model.index.signals.get(usage.key)?.usages || [];
-        lenses.push(new vscode.CodeLens(new vscode.Range(usage.line, usage.start, usage.line, usage.end), { title: `${all.length} Verwendung(en)`, command: 'editor.action.referenceSearch.trigger' }));
+        const range = new vscode.Range(usage.line, usage.start, usage.line, usage.end);
+        lenses.push(new vscode.CodeLens(range, referenceSearchCommand(document.uri, range.start, usageLocations(all))));
       }
       return lenses;
     }

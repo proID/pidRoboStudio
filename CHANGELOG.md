@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2
+
+- Fixed usage CodeLens clicks searching for the instruction under the editor cursor instead of the indexed variable or signal.
+- Usage CodeLens now opens the precomputed project-wide reference locations at the exact symbol position.
+
 ## 0.10.1
 
 - Replaced the raw Markdown-to-PDF dump with a structured, human-readable A4 layout.
