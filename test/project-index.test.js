@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { analyzeJobGraph, buildProjectIndex, classifyLine, serializableIndex } = require('../src/project-index');
-const { indexedUsages, referenceSearchCommand } = require('../src/reference-command');
+const { currentProjectUsages, indexedUsages, referenceSearchCommand } = require('../src/reference-command');
 const { RefreshState } = require('../src/refresh-state');
 
 const uri = { fsPath: 'MAIN.JBI' }; const position = { line: 1, character: 11 }; const locations = [{ uri, range: {} }];
@@ -13,6 +13,9 @@ assert.deepEqual(referenceSearchCommand(uri, position, locations), {
 });
 const repeatedUsages = [{ key: 'B54', line: 1 }, { key: 'B54', line: 4 }];
 assert.deepEqual(indexedUsages({ variableUsages: repeatedUsages, signalUsages: [{ key: 'IN#(1)', line: 2 }] }), [...repeatedUsages, { key: 'IN#(1)', line: 2 }]);
+const indexedLocations = [{ path: 'C:\\Jobs\\MAIN.JBI', line: 1 }, { path: 'C:\\Jobs\\OTHER.JBI', line: 2 }];
+const currentLocations = [{ path: 'c:/jobs/main.jbi', line: 9 }];
+assert.deepEqual(currentProjectUsages(indexedLocations, currentLocations, 'C:/JOBS/MAIN.JBI'), [indexedLocations[1], currentLocations[0]]);
 
 async function testRefreshState() {
   const state = new RefreshState(); let refreshes = 0;

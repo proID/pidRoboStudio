@@ -6,7 +6,7 @@ const { analyzeJobGraph, buildProjectIndex } = require('./project-index');
 const symbols = require('./symbol-map');
 const controllerDiagnostics = require('./controller-diagnostics');
 const documentation = require('./documentation');
-const { indexedUsages, referenceSearchCommand } = require('./reference-command');
+const { currentProjectUsages, referenceSearchCommand } = require('./reference-command');
 const { RefreshState } = require('./refresh-state');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
@@ -268,18 +268,36 @@ function registerProjectFeatures(context, selector) {
     async provideInlayHints(document, requestedRange) {
       await model.ensureReady();
       const name = symbols.jobNameFromText(document.getText(), document.uri.fsPath).toUpperCase();
-      const job = model.index.jobs.get(name); if (!job) return [];
+      const currentIndex = buildProjectIndex([{ path: document.uri.fsPath, text: document.getText() }]);
+      const job = currentIndex.jobs.get(name); if (!job) return [];
+      const lines = new Map();
+      const collect = (usages, currentMap, indexedMap) => {
+        const byKey = new Map();
+        for (const usage of usages) {
+          const entries = byKey.get(usage.key) || [];
+          entries.push(usage); byKey.set(usage.key, entries);
+        }
+        const seen = new Set();
+        for (const usage of usages) {
+          if (usage.line < requestedRange.start.line || usage.line > requestedRange.end.line) continue;
+          const occurrence = `${usage.line}|${usage.key}`;
+          if (seen.has(occurrence)) continue; seen.add(occurrence);
+          const current = currentMap.get(usage.key)?.usages || byKey.get(usage.key) || [];
+          const all = currentProjectUsages(indexedMap.get(usage.key)?.usages, current, document.uri.fsPath);
+          const spelling = document.lineAt(usage.line).text.slice(usage.start, usage.end);
+          const part = new vscode.InlayHintLabelPart(`${spelling}: ${all.length} Verweis${all.length === 1 ? '' : 'e'}`);
+          part.command = referenceSearchCommand(document.uri, new vscode.Position(usage.line, usage.start), usageLocations(all));
+          const parts = lines.get(usage.line) || [];
+          if (parts.length) parts.push(new vscode.InlayHintLabelPart('  ·  '));
+          parts.push(part); lines.set(usage.line, parts);
+        }
+      };
+      collect(job.variableUsages, currentIndex.variables, model.index.variables);
+      collect(job.signalUsages, currentIndex.signals, model.index.signals);
       const hints = [];
-      for (const usage of indexedUsages(job)) {
-        const position = new vscode.Position(usage.line, usage.end);
-        if (!requestedRange.contains(position)) continue;
-        const all = model.index.variables.get(usage.key)?.usages || model.index.signals.get(usage.key)?.usages || [];
-        const range = new vscode.Range(usage.line, usage.start, usage.line, usage.end);
-        const label = new vscode.InlayHintLabelPart(`${all.length} Verweis${all.length === 1 ? '' : 'e'}`);
-        label.command = referenceSearchCommand(document.uri, range.start, usageLocations(all));
-        const hint = new vscode.InlayHint(position, [label]);
-        hint.paddingLeft = true;
-        hints.push(hint);
+      for (const [line, parts] of [...lines].sort((a, b) => a[0] - b[0])) {
+        const hint = new vscode.InlayHint(new vscode.Position(line, document.lineAt(line).text.length), parts);
+        hint.paddingLeft = true; hints.push(hint);
       }
       return hints;
     }

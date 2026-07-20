@@ -12,4 +12,10 @@ function indexedUsages(job) {
   return [...(job?.variableUsages || []), ...(job?.signalUsages || [])];
 }
 
-module.exports = { indexedUsages, referenceSearchCommand };
+function currentProjectUsages(indexed, current, documentPath) {
+  const normalized = value => String(value || '').replace(/\\/g, '/').toLocaleLowerCase();
+  const currentPath = normalized(documentPath);
+  return [...(indexed || []).filter(usage => normalized(usage.path) !== currentPath), ...(current || [])];
+}
+
+module.exports = { currentProjectUsages, indexedUsages, referenceSearchCommand };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+- Calculate inline reference positions from the current unsaved editor text instead of stale line and column offsets from the last project-index refresh.
+- Place reference hints at the end of each code line and include the relevant identifier, keeping operators and expressions visually intact.
+- Replace saved occurrences from the active document with its live occurrences so counts and clickable locations remain correct without double counting.
+
 ## 0.1.7
 
 - Replaced per-occurrence usage CodeLens rows with clickable inline reference hints, preventing VS Code's automatic CodeLens recalculation from changing editor line heights while typing.
