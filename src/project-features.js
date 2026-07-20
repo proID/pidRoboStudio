@@ -6,7 +6,7 @@ const { analyzeJobGraph, buildProjectIndex } = require('./project-index');
 const symbols = require('./symbol-map');
 const controllerDiagnostics = require('./controller-diagnostics');
 const documentation = require('./documentation');
-const { referenceSearchCommand } = require('./reference-command');
+const { codeLensUsages, referenceSearchCommand } = require('./reference-command');
 const { RefreshState } = require('./refresh-state');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
@@ -260,9 +260,7 @@ function registerProjectFeatures(context, selector) {
       const name = symbols.jobNameFromText(document.getText(), document.uri.fsPath).toUpperCase();
       const job = model.index.jobs.get(name); if (!job) return [];
       const lenses = [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: `${model.graph.callers.get(name)?.length || 0} Aufrufer · ${job.calls.length} Aufrufe`, command: 'inform.showJobGraph' })];
-      const seen = new Set();
-      for (const usage of [...job.variableUsages, ...job.signalUsages]) {
-        if (seen.has(usage.key)) continue; seen.add(usage.key);
+      for (const usage of codeLensUsages(job)) {
         const all = model.index.variables.get(usage.key)?.usages || model.index.signals.get(usage.key)?.usages || [];
         const range = new vscode.Range(usage.line, usage.start, usage.line, usage.end);
         lenses.push(new vscode.CodeLens(range, referenceSearchCommand(document.uri, range.start, usageLocations(all))));

@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { analyzeJobGraph, buildProjectIndex, classifyLine, serializableIndex } = require('../src/project-index');
-const { referenceSearchCommand } = require('../src/reference-command');
+const { codeLensUsages, referenceSearchCommand } = require('../src/reference-command');
 const { RefreshState } = require('../src/refresh-state');
 
 const uri = { fsPath: 'MAIN.JBI' }; const position = { line: 1, character: 11 }; const locations = [{ uri, range: {} }];
@@ -11,6 +11,8 @@ assert.deepEqual(referenceSearchCommand(uri, position, locations), {
   command: 'editor.action.showReferences',
   arguments: [uri, position, locations]
 });
+const repeatedUsages = [{ key: 'B54', line: 1 }, { key: 'B54', line: 4 }];
+assert.deepEqual(codeLensUsages({ variableUsages: repeatedUsages, signalUsages: [{ key: 'IN#(1)', line: 2 }] }), [...repeatedUsages, { key: 'IN#(1)', line: 2 }]);
 
 async function testRefreshState() {
   const state = new RefreshState(); let refreshes = 0;

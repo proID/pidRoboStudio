@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Show usage CodeLens entries at every indexed variable, position, signal, and register occurrence instead of only the first occurrence of each symbol per job.
+- Added regression coverage ensuring repeated uses of the same symbol remain visible.
+
 ## 0.1.4
 
 - Fixed project usage CodeLens entries disappearing and reappearing because their own read request triggered another project refresh.

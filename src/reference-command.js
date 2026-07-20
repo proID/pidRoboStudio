@@ -8,4 +8,8 @@ function referenceSearchCommand(uri, position, locations) {
   };
 }
 
-module.exports = { referenceSearchCommand };
+function codeLensUsages(job) {
+  return [...(job?.variableUsages || []), ...(job?.signalUsages || [])];
+}
+
+module.exports = { codeLensUsages, referenceSearchCommand };
