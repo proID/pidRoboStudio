@@ -1,7 +1,7 @@
 'use strict';
 
 const { TextDecoder } = require('node:util');
-const { canonicalVariable } = require('./symbol-map');
+const { canonicalVariable, standardVariableSpelling } = require('./symbol-map');
 
 const SECTIONS = new Set(['B', 'I', 'D', 'R', 'S', 'P', 'BP', 'EX']);
 
@@ -69,7 +69,7 @@ function importVarname(target, entries, options = {}) {
   for (const entry of entries) {
     const existingKey = Object.keys(globals).find(key => canonicalVariable(key) === entry.canonical);
     if (existingKey && !overwrite) { skipped++; continue; }
-    const key = existingKey || preferredSpellings.get(entry.canonical) || entry.sourceVariable;
+    const key = existingKey || preferredSpellings.get(entry.canonical) || standardVariableSpelling(entry.canonical);
     const old = existingKey ? globals[existingKey] : undefined;
     if (existingKey && existingKey !== key) delete globals[existingKey];
     globals[key] = old && typeof old === 'object' ? { ...old, name: entry.name } : { name: entry.name };

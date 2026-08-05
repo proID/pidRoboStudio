@@ -15,6 +15,15 @@ function canonicalVariable(value) {
   return unsigned;
 }
 
+function standardVariableSpelling(value) {
+  const unsigned = value.replace(/^[-+]/, '').toUpperCase();
+  const direct = /^(\$?(?:LBP|LPX|LEX|PX|BP|EX|LB|LI|LD|LR|LS|LP|TM|TF|FL|B|I|D|R|S|P))(\d+)$/.exec(unsigned);
+  if (!direct) return unsigned;
+  if (direct[1] === 'P' && direct[2].length === 5) return unsigned;
+  const number = String(Number.parseInt(direct[2], 10));
+  return `${direct[1]}${number.padStart(3, '0')}`;
+}
+
 function isVariable(value) {
   return VARIABLE_EXACT.test(value);
 }
@@ -129,4 +138,4 @@ function findSignalAt(line, character) {
   return findSignals(line).find(item => character >= item.start && character <= item.end);
 }
 
-module.exports = { canonicalSignal, canonicalVariable, findSignalAt, findSignals, findVariableAt, findVariables, isSignal, isVariable, jobNameFromText, maskStringsAndComment, resolveSymbols };
+module.exports = { canonicalSignal, canonicalVariable, findSignalAt, findSignals, findVariableAt, findVariables, isSignal, isVariable, jobNameFromText, maskStringsAndComment, resolveSymbols, standardVariableSpelling };

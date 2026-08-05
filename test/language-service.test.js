@@ -71,9 +71,11 @@ const expected = [
   'END'
 ].join('\r\n') + '\r\n';
 assert.equal(format(messy, { insertSpaces: true, tabSize: 4 }), expected);
-assert.equal(formatControllerVariables('SET B90 I2 D90'), 'SET B090 I002 D0090');
+assert.equal(formatControllerVariables('SET B90 I2 D90'), 'SET B090 I002 D090');
+assert.equal(formatControllerVariables('SET B0001 D0090 D1000'), 'SET B001 D090 D1000');
 assert.equal(formatControllerVariables('CALL JOB:B90 ARG B90'), 'CALL JOB:B90 ARG B090');
 assert.equal(formatControllerVariables('MSG "B90" \' B90'), 'MSG "B90" \' B90');
-assert.equal(formatControllerVariables('SET R[D72] P00001'), 'SET R[D0072] P00001');
+assert.equal(formatControllerVariables('SET R[D72] P00001'), 'SET R[D072] P001');
+assert.equal(formatControllerVariables('P00001=0.000,0.000,0.000'), 'P00001=0.000,0.000,0.000');
 assert.equal(format("' \nEND"), "' \r\nEND\r\n");
 console.log('language-service tests passed');

@@ -1,13 +1,16 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { canonicalSignal, canonicalVariable, findSignalAt, findSignals, findVariableAt, findVariables, isVariable, jobNameFromText, resolveSymbols } = require('../src/symbol-map');
+const { canonicalSignal, canonicalVariable, findSignalAt, findSignals, findVariableAt, findVariables, isVariable, jobNameFromText, resolveSymbols, standardVariableSpelling } = require('../src/symbol-map');
 
 assert.equal(isVariable('I090'), true);
 assert.equal(isVariable('$B[1]'), true);
 assert.equal(isVariable('LPX001'), true);
 assert.equal(isVariable('MOVJ'), false);
 assert.equal(canonicalVariable('-i090'), 'I90');
+assert.equal(standardVariableSpelling('D0'), 'D000');
+assert.equal(standardVariableSpelling('D0090'), 'D090');
+assert.equal(standardVariableSpelling('P00001'), 'P00001');
 assert.equal(jobNameFromText('/JOB\n//NAME HANDLING\n', 'OTHER.JBI'), 'HANDLING');
 
 const variables = findVariables('SET I090 $B[1] "I091" \' P001');

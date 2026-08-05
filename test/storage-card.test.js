@@ -31,7 +31,7 @@ assert.equal(analysis.inventory[0].sha256, sha256(files[0].bytes));
 const imported = { globals: {}, signals: {}, jobs: {} };
 const { importParsedFiles } = require('../src/name-file-import');
 importParsedFiles(imported, analysis.nameFiles.map(file => file.parsed), { overwrite: true });
-assert.equal(imported.globals.B0001.name, 'Start');
+assert.equal(imported.globals.B001.name, 'Start');
 assert.equal(imported.globals.TM001.name, 'CycleTimer');
 assert.equal(imported.signals['MREG#(1)'].name, 'Torque');
 

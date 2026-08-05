@@ -13,7 +13,7 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
 - Hover help for structured language and common instructions.
 - Live diagnostics for block pairing, branch placement, labels, NEXT variables and documented length limits.
 - Go to Definition, Find References and Rename for local labels; Go to Definition for workspace jobs.
-- Document symbols and a controller-compatible INFORM formatter (`Format Document`) using YRC1000micro JBI indentation, identifier padding, CRLF, and final-line conventions.
+- Document symbols and an INFORM formatter (`Format Document`) using YRC1000micro indentation, three-digit direct variables such as `D000`, CRLF, and final-line conventions.
 - Project-wide reference counts appear only when hovering a variable, position, signal, or register; the hover link opens all live locations without adding permanent editor decorations. Rebuild the remaining project index on demand with **INFORM: Projektindex und Verweise aktualisieren**.
 - Virtual variable names from `.inform-symbols.json`: inlay hints, hover text and alias completion without changing the JBI file.
 
@@ -22,7 +22,7 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
 Open the generated `.vsix` in VS Code with **Extensions: Install from VSIX...**, or run:
 
 ```powershell
-code --install-extension yaskawa-inform-0.6.0.vsix
+code --install-extension yaskawa-inform-0.1.11.vsix
 ```
 
 Restart/reload VS Code if an already-open `.JBI` file does not switch automatically. The language shown in the status bar should be **Yaskawa INFORM**.

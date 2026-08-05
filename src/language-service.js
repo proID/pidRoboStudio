@@ -44,9 +44,12 @@ function formatControllerVariables(line) {
     const start = match.index;
     const prefix = match[1];
     if (masked.slice(Math.max(0, start - 4), start).toUpperCase() === 'JOB:' || masked[start - 1] === '*') continue;
-    const width = prefix.replace(/^\$/, '').toUpperCase() === 'D' ? 4 : 3;
-    if (match[2].length >= width) continue;
-    replacements.push({ start, end: start + match[0].length, value: `${line.slice(start, start + prefix.length)}${match[2].padStart(width, '0')}` });
+    const width = 3;
+    const positionRecord = prefix.toUpperCase() === 'P' && start === 0 && match[2].length === 5 && line[start + match[0].length] === '=';
+    if (positionRecord) continue;
+    const digits = String(Number.parseInt(match[2], 10)).padStart(width, '0');
+    if (digits === match[2]) continue;
+    replacements.push({ start, end: start + match[0].length, value: `${line.slice(start, start + prefix.length)}${digits}` });
   }
   let result = line;
   for (const replacement of replacements.reverse()) result = result.slice(0, replacement.start) + replacement.value + result.slice(replacement.end);

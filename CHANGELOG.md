@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11
+
+- Standardized direct numeric INFORM variables to three digits, including `D000` instead of the previous four-digit D-variable spelling.
+- Normalize excess leading zeros such as `D0090` to `D090` while preserving values above 999 and five-digit `P00001` position records.
+- Use the same three-digit default when importing VARNAME entries without an existing project spelling.
+
 ## 0.1.10
 
 - Replaced persistent inline reference counts with an on-demand hover entry for variables, positions, signals, and registers.
