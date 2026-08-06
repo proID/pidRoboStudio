@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { analyzeJobGraph, buildProjectIndex, classifyLine, serializableIndex } = require('../src/project-index');
 const { currentProjectUsages, indexedUsages, referenceSearchCommand } = require('../src/reference-command');
 const { RefreshState } = require('../src/refresh-state');
+const { unnamedSymbolGroups } = require('../src/unnamed-symbols');
 
 const uri = { fsPath: 'MAIN.JBI' }; const position = { line: 1, character: 11 }; const locations = [{ uri, range: {} }];
 assert.deepEqual(referenceSearchCommand(uri, position, locations), {
@@ -52,6 +53,21 @@ assert.equal(index.signals.get('OT#(1)').usages[0].access, 'write');
 assert.equal(index.missingJobs[0].target, 'MISSING');
 assert.deepEqual(index.roots, ['MAIN']);
 assert.equal(serializableIndex(index).variables[0].spellings[0], 'I090');
+
+const unnamedIndex = buildProjectIndex([
+  { path: 'MAIN.JBI', text: '//NAME MAIN\nSET I001 1\nSET D000 1\nSET P001 P002\nDOUT OT#(1) ON\nSETREG MREG#(2) I001\n' },
+  { path: 'SUB.JBI', text: '//NAME SUB\nSET D000 2\nDIN B000 OT#(1)\n' }
+]);
+const unnamedGroups = unnamedSymbolGroups(unnamedIndex, {
+  globalVariables: new Set(['I1']),
+  jobVariables: new Map([['MAIN', new Set(['D0'])]]),
+  signals: new Set(['MREG#(2)'])
+});
+assert.deepEqual(unnamedGroups.find(group => group.id === 'variables').entries.map(entry => entry.key), ['B0', 'D0']);
+assert.deepEqual(unnamedGroups.find(group => group.id === 'variables').entries.find(entry => entry.key === 'D0').usages.map(usage => usage.job), ['SUB']);
+assert.deepEqual(unnamedGroups.find(group => group.id === 'positions').entries.map(entry => entry.key), ['P1', 'P2']);
+assert.deepEqual(unnamedGroups.find(group => group.id === 'signals').entries.map(entry => entry.key), ['OT#(1)']);
+assert.deepEqual(unnamedGroups.find(group => group.id === 'mreg').entries, []);
 
 const graph = analyzeJobGraph(index, ['MAIN']);
 assert.equal(graph.callers.get('SUB')[0].source, 'MAIN');

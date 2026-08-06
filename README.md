@@ -22,7 +22,7 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
 Open the generated `.vsix` in VS Code with **Extensions: Install from VSIX...**, or run:
 
 ```powershell
-code --install-extension yaskawa-inform-0.1.11.vsix
+code --install-extension yaskawa-inform-0.1.13.vsix
 ```
 
 Restart/reload VS Code if an already-open `.JBI` file does not switch automatically. The language shown in the status bar should be **Yaskawa INFORM**.
@@ -84,6 +84,8 @@ The shared project index classifies jobs, calls, labels, variables, signals/regi
 ### Project explorer, references, and job graph
 
 Open the **INFORM** activity-bar container for the project explorer and caller/callee tree. Jobs, variables, positions, I/O signals, and MREG registers are grouped separately; mapped display names and every indexed occurrence are navigable. Set `inform.project.accessFilter` to show all, unused, read-only, write-only, or read/write entries. Open-document edits refresh the shared index after a short debounce.
+
+The **Unbenannte Variablen und I/Os** view lists only symbols without a valid display name, grouped into variables, positions, I/O signals, and MREG registers. Expand a symbol to see every unnamed usage by job and line and select a usage to open its exact location. Job-scoped variable names suppress only usages in that job; global variable and signal names apply project-wide. The same view can be opened from the Command Palette with **INFORM: Unbenannte Variablen und I/Os anzeigen**.
 
 VS Code **Find All References** works across the workspace for static variables, numeric signals/registers, and job callers. CodeLens shows project usage counts on the first occurrence of each symbol in a job and caller/callee totals above the job. Comments, quoted strings, and indirect runtime signal addresses are excluded by the scanner.
 

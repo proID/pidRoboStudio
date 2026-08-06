@@ -9,8 +9,14 @@ const documentation = require('./documentation');
 const { buildDocumentationProject } = require('./documentation-project');
 const { currentProjectUsages, referenceSearchCommand } = require('./reference-command');
 const { RefreshState } = require('./refresh-state');
+const { unnamedSymbolGroups } = require('./unnamed-symbols');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
+
+function mappedName(value) {
+  const name = typeof value === 'string' ? value : value?.name;
+  return typeof name === 'string' ? name.trim() : '';
+}
 
 class ProjectModel {
   constructor() {
@@ -18,6 +24,7 @@ class ProjectModel {
     this.index = buildProjectIndex([]);
     this.graph = analyzeJobGraph(this.index);
     this.aliases = new Map();
+    this.nameCoverage = { globalVariables: new Set(), jobVariables: new Map(), signals: new Set() };
     this.documentationDiagnostics = [];
     this.refreshState = new RefreshState();
   }
@@ -30,12 +37,29 @@ class ProjectModel {
       this.index = buildProjectIndex(files);
       this.documentationDiagnostics = [];
       this.aliases = new Map();
+      this.nameCoverage = { globalVariables: new Set(), jobVariables: new Map(), signals: new Set() };
       for (const folder of vscode.workspace.workspaceFolders || []) {
         try {
           const data = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder.uri, '.inform-symbols.json'))).toString('utf8'));
-          for (const [key, value] of Object.entries(data.globals || {})) this.addMappedSymbol(this.index.variables, symbols.canonicalVariable(key), key, value);
-          for (const entries of Object.values(data.jobs || {})) for (const [key, value] of Object.entries(entries || {})) this.addMappedSymbol(this.index.variables, symbols.canonicalVariable(key), key, value);
-          for (const [key, value] of Object.entries(data.signals || {})) this.addMappedSymbol(this.index.signals, symbols.canonicalSignal(key), key, value);
+          for (const [key, value] of Object.entries(data.globals || {})) {
+            const canonical = symbols.canonicalVariable(key);
+            this.addMappedSymbol(this.index.variables, canonical, key, value);
+            if (mappedName(value)) this.nameCoverage.globalVariables.add(canonical);
+          }
+          for (const [jobName, entries] of Object.entries(data.jobs || {})) {
+            const named = this.nameCoverage.jobVariables.get(jobName.toUpperCase()) || new Set();
+            for (const [key, value] of Object.entries(entries || {})) {
+              const canonical = symbols.canonicalVariable(key);
+              this.addMappedSymbol(this.index.variables, canonical, key, value);
+              if (mappedName(value)) named.add(canonical);
+            }
+            this.nameCoverage.jobVariables.set(jobName.toUpperCase(), named);
+          }
+          for (const [key, value] of Object.entries(data.signals || {})) {
+            const canonical = symbols.canonicalSignal(key);
+            this.addMappedSymbol(this.index.signals, canonical, key, value);
+            if (mappedName(value)) this.nameCoverage.signals.add(canonical);
+          }
         } catch { /* Missing or invalid maps are already surfaced by the language features. */ }
       }
       const entries = vscode.workspace.getConfiguration('inform').get('project.entryJobs', []);
@@ -55,7 +79,7 @@ class ProjectModel {
   addMappedSymbol(map, canonical, spelling, value) {
     if (!map.has(canonical)) map.set(canonical, { key: canonical, spellings: new Set(), usages: [] });
     map.get(canonical).spellings.add(spelling);
-    const name = typeof value === 'string' ? value : value?.name;
+    const name = mappedName(value);
     if (name) this.aliases.set(canonical, name);
   }
 }
@@ -107,6 +131,43 @@ class ProjectTreeProvider {
       }).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true })).map(entry => ({ label: this.model.aliases.has(entry.key) ? `${this.model.aliases.get(entry.key)} (${[...entry.spellings][0] || entry.key})` : [...entry.spellings][0] || entry.key, description: accessSummary(entry.usages), children: entry.usages }));
     }
     if (Array.isArray(node.children)) return node.children.map(usage => ({ label: `${usage.job}:${usage.line + 1}`, description: usage.access, command: locationCommand(usage) }));
+    return [];
+  }
+}
+
+class UnnamedSymbolsProvider {
+  constructor(model) { this.model = model; this.onDidChangeTreeData = model.changed.event; }
+  getTreeItem(node) {
+    const hasChildren = node.kind === 'group' ? node.entries.length > 0 : node.kind === 'symbol' && node.usages.length > 0;
+    const collapsibleState = hasChildren ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None;
+    const item = new vscode.TreeItem(node.label, collapsibleState);
+    item.description = node.description;
+    item.command = node.command;
+    item.tooltip = node.tooltip;
+    item.contextValue = node.kind;
+    if (node.kind === 'group') item.iconPath = new vscode.ThemeIcon(node.id === 'signals' || node.id === 'mreg' ? 'circuit-board' : 'symbol-variable');
+    if (node.kind === 'symbol') item.iconPath = new vscode.ThemeIcon('warning');
+    if (node.kind === 'usage') item.iconPath = new vscode.ThemeIcon('references');
+    return item;
+  }
+  getChildren(node) {
+    if (!node) return unnamedSymbolGroups(this.model.index, this.model.nameCoverage).map(group => ({
+      kind: 'group', id: group.id, label: `${group.label} (${group.entries.length})`, entries: group.entries
+    }));
+    if (node.kind === 'group') return node.entries.map(entry => ({
+      kind: 'symbol',
+      label: [...entry.spellings][0] || entry.key,
+      description: accessSummary(entry.usages),
+      tooltip: `Kein Anzeigename in .inform-symbols.json · ${entry.usages.length} Verwendung(en)`,
+      usages: entry.usages
+    }));
+    if (node.kind === 'symbol') return node.usages.map(usage => ({
+      kind: 'usage',
+      label: `${usage.job}:${usage.line + 1}`,
+      description: usage.access,
+      tooltip: usage.path,
+      command: locationCommand(usage)
+    }));
     return [];
   }
 }
@@ -198,10 +259,16 @@ function registerProjectFeatures(context, selector) {
   const projectDiagnostics = vscode.languages.createDiagnosticCollection('yaskawa-inform-project');
   const projectTree = new ProjectTreeProvider(model);
   const graphTree = new JobGraphProvider(model);
-  context.subscriptions.push(model.changed, projectDiagnostics, vscode.window.registerTreeDataProvider('inform.projectExplorer', projectTree), vscode.window.registerTreeDataProvider('inform.jobGraph', graphTree));
+  const unnamedSymbolsTree = new UnnamedSymbolsProvider(model);
+  context.subscriptions.push(model.changed, projectDiagnostics, vscode.window.registerTreeDataProvider('inform.projectExplorer', projectTree), vscode.window.registerTreeDataProvider('inform.unnamedSymbols', unnamedSymbolsTree), vscode.window.registerTreeDataProvider('inform.jobGraph', graphTree));
   context.subscriptions.push(vscode.commands.registerCommand('inform.refreshProjectIndex', async () => {
     await model.refresh();
     vscode.window.showInformationMessage(`INFORM-Projektindex aktualisiert: ${model.index.jobs.size} Jobs, ${model.index.variables.size} Variablen/Positionen und ${model.index.signals.size} Signale/Register.`);
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('inform.showUnnamedSymbols', async () => {
+    await model.ensureReady();
+    await vscode.commands.executeCommand('workbench.view.extension.inform');
+    await vscode.commands.executeCommand('inform.unnamedSymbols.focus');
   }));
   context.subscriptions.push(vscode.commands.registerCommand('inform.showSymbolReferences', async (uriValue, line, character) => {
     const uri = vscode.Uri.parse(String(uriValue));
@@ -291,8 +358,9 @@ function registerProjectFeatures(context, selector) {
   context.subscriptions.push(model.changed.event(updateDiagnostics));
 
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.{jbi,JBI}');
+  const symbolMapWatcher = vscode.workspace.createFileSystemWatcher('**/.inform-symbols.json');
   const refresh = () => model.refresh();
-  context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('inform.project') || event.affectsConfiguration('inform.controller') || event.affectsConfiguration('inform.diagnostics.rules')) refresh(); }));
+  context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh), symbolMapWatcher, symbolMapWatcher.onDidCreate(refresh), symbolMapWatcher.onDidChange(refresh), symbolMapWatcher.onDidDelete(refresh), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('inform.project') || event.affectsConfiguration('inform.controller') || event.affectsConfiguration('inform.diagnostics.rules')) refresh(); }));
 
   context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     async provideReferences(document, position) {

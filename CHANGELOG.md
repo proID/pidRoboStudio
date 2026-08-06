@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13
+
+- Added an **Unbenannte Variablen und I/Os** project view with separate groups for variables, positions, I/O signals, and MREG registers.
+- List every unnamed symbol with its access summary and expandable job/line usage locations.
+- Respect global names, project-wide signal names, and job-scoped variable names when identifying unnamed usages.
+
 ## 0.1.12
 
 - Added a dedicated source-folder picker before project documentation is generated.

@@ -2,13 +2,13 @@
   "name": "yaskawa-inform",
   "displayName": "Yaskawa/Motoman INFORM",
   "description": "Syntax highlighting, snippets and nested folding for Yaskawa/Motoman INFORM .JBI files.",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "publisher": "local",
   "license": "MIT",
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Programming Languages"],
   "keywords": ["Yaskawa", "Motoman", "INFORM", "JBI", "robot"],
-  "activationEvents": ["onLanguage:yaskawa-inform", "onView:inform.projectExplorer", "onView:inform.jobGraph"],
+  "activationEvents": ["onLanguage:yaskawa-inform", "onView:inform.projectExplorer", "onView:inform.unnamedSymbols", "onView:inform.jobGraph"],
   "main": "./src/extension.js",
   "contributes": {
     "languages": [{
@@ -105,11 +105,13 @@
     "views": {
       "inform": [
         { "id": "inform.projectExplorer", "name": "Projekt" },
+        { "id": "inform.unnamedSymbols", "name": "Unbenannte Variablen und I/Os" },
         { "id": "inform.jobGraph", "name": "Job-Abhängigkeiten" }
       ]
     },
     "commands": [
       { "command": "inform.refreshProjectIndex", "title": "INFORM: Projektindex und Verweise aktualisieren" },
+      { "command": "inform.showUnnamedSymbols", "title": "INFORM: Unbenannte Variablen und I/Os anzeigen" },
       { "command": "inform.openSymbolMap", "title": "INFORM: Variablennamen öffnen" },
       { "command": "inform.setVariableAlias", "title": "INFORM: Anzeigename für Variable setzen" },
       { "command": "inform.importVarname", "title": "INFORM: Yaskawa VARNAME.DAT importieren" },
@@ -121,7 +123,8 @@
     ],
     "menus": {
       "view/title": [
-        { "command": "inform.showJobGraph", "when": "view == inform.jobGraph", "group": "navigation" }
+        { "command": "inform.showJobGraph", "when": "view == inform.jobGraph", "group": "navigation" },
+        { "command": "inform.refreshProjectIndex", "when": "view == inform.unnamedSymbols", "group": "navigation" }
       ],
       "editor/context": [
         { "command": "inform.setVariableAlias", "when": "editorLangId == yaskawa-inform", "group": "navigation@20" },
