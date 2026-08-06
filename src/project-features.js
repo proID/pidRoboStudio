@@ -241,7 +241,7 @@ async function readJbiFiles(rootUri) {
   return files;
 }
 
-function graphHtml(index, graph, nonce) {
+function graphHtml(index, graph, nonce, sourceLabel = '') {
   const jobs = [...index.jobs.values()].sort((a, b) => a.name.localeCompare(b.name));
   const width = 1000; const height = Math.max(600, Math.ceil(jobs.length / 5) * 130 + 80);
   const positions = new Map(jobs.map((job, i) => [job.name, { x: 30 + (i % 5) * 195, y: 40 + Math.floor(i / 5) * 130 }]));
@@ -251,7 +251,7 @@ function graphHtml(index, graph, nonce) {
     return `<line x1="${from.x + 75}" y1="${from.y + 24}" x2="${to.x + 75}" y2="${to.y + 24}" class="edge${cycle ? ' cycle' : ''}"/><text x="${(from.x + to.x) / 2 + 75}" y="${(from.y + to.y) / 2 + 18}" class="edge-label">${call.kind}</text>`;
   })).join('');
   const nodes = jobs.map(job => { const position = positions.get(job.name); const safeName = escapeHtml(job.name); return `<g class="node" data-name="${safeName}" transform="translate(${position.x} ${position.y})"><rect width="150" height="48" rx="6"/><text x="75" y="21">${safeName}</text><text x="75" y="38" class="sub">${graph.callers.get(job.name)?.length || 0} ↑ · ${job.calls.length} ↓</text></g>`; }).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>body{color:var(--vscode-foreground);background:var(--vscode-editor-background);font-family:var(--vscode-font-family)}svg{width:100%;height:auto}.edge{stroke:var(--vscode-descriptionForeground);stroke-width:1.5}.cycle{stroke:var(--vscode-errorForeground);stroke-width:2.5}.edge-label{fill:var(--vscode-descriptionForeground);font-size:9px}.node{cursor:pointer}.node rect{fill:var(--vscode-editorWidget-background);stroke:var(--vscode-focusBorder)}.node:hover rect{stroke-width:3}.node text{fill:var(--vscode-foreground);font-size:12px;text-anchor:middle}.node .sub{fill:var(--vscode-descriptionForeground);font-size:10px}</style></head><body><h2>INFORM Job-Abhängigkeitsgraph</h2><p>${jobs.length} Jobs · ${jobs.reduce((sum, job) => sum + job.calls.length, 0)} statische Kanten · ${graph.cycles.length} Zyklen</p><svg viewBox="0 0 ${width} ${height}">${edges}${nodes}</svg><script nonce="${nonce}">const vscode=acquireVsCodeApi();document.querySelectorAll('.node').forEach(node=>node.addEventListener('click',()=>vscode.postMessage({name:node.dataset.name})));</script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>body{color:var(--vscode-foreground);background:var(--vscode-editor-background);font-family:var(--vscode-font-family)}svg{width:100%;height:auto}.edge{stroke:var(--vscode-descriptionForeground);stroke-width:1.5}.cycle{stroke:var(--vscode-errorForeground);stroke-width:2.5}.edge-label{fill:var(--vscode-descriptionForeground);font-size:9px}.node{cursor:pointer}.node rect{fill:var(--vscode-editorWidget-background);stroke:var(--vscode-focusBorder)}.node:hover rect{stroke-width:3}.node text{fill:var(--vscode-foreground);font-size:12px;text-anchor:middle}.node .sub{fill:var(--vscode-descriptionForeground);font-size:10px}</style></head><body><h2>INFORM Job-Abhängigkeitsgraph</h2>${sourceLabel ? `<p>Quellordner: ${escapeHtml(sourceLabel)}</p>` : ''}<p>${jobs.length} Jobs · ${jobs.reduce((sum, job) => sum + job.calls.length, 0)} statische Kanten · ${graph.cycles.length} Zyklen</p><svg viewBox="0 0 ${width} ${height}">${edges}${nodes}</svg><script nonce="${nonce}">const vscode=acquireVsCodeApi();document.querySelectorAll('.node').forEach(node=>node.addEventListener('click',()=>vscode.postMessage({name:node.dataset.name})));</script></body></html>`;
 }
 
 function registerProjectFeatures(context, selector) {
@@ -287,12 +287,22 @@ function registerProjectFeatures(context, selector) {
     editor.revealRange(new vscode.Range(line, character, line, character));
   }));
   context.subscriptions.push(vscode.commands.registerCommand('inform.showJobGraph', async () => {
-    await model.refresh();
-    const panel = vscode.window.createWebviewPanel('informJobGraph', 'INFORM Job-Abhängigkeitsgraph', vscode.ViewColumn.Beside, { enableScripts: true });
+    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+    if (!workspaceFolder) { vscode.window.showWarningMessage('Öffne zuerst ein INFORM-Projekt.'); return; }
+    const sourceSelection = await vscode.window.showOpenDialog({ title: 'Quellordner für den INFORM Job-Abhängigkeitsgraph', defaultUri: workspaceFolder.uri, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
+    if (!sourceSelection?.[0]) return;
+    const source = sourceSelection[0];
+    let files;
+    try { files = await readJbiFiles(source); }
+    catch (error) { vscode.window.showErrorMessage(`INFORM-Quellordner konnte nicht gelesen werden: ${error.message}`); return; }
+    if (!files.length) { vscode.window.showWarningMessage('Im gewählten Quellordner wurden keine JBI-Dateien gefunden.'); return; }
+    const index = buildProjectIndex(files);
+    const graph = analyzeJobGraph(index, vscode.workspace.getConfiguration('inform').get('project.entryJobs', []));
+    const panel = vscode.window.createWebviewPanel('informJobGraph', `INFORM Jobgraph · ${path.basename(source.fsPath)}`, vscode.ViewColumn.Beside, { enableScripts: true });
     const nonce = Math.random().toString(36).slice(2);
-    panel.webview.html = graphHtml(model.index, model.graph, nonce);
+    panel.webview.html = graphHtml(index, graph, nonce, source.fsPath);
     panel.webview.onDidReceiveMessage(async message => {
-      const job = model.index.jobs.get(String(message?.name || '').toUpperCase());
+      const job = index.jobs.get(String(message?.name || '').toUpperCase());
       if (job) await vscode.commands.executeCommand('inform.openIndexedLocation', job.path, 0, 0);
     }, undefined, context.subscriptions);
   }));
@@ -312,7 +322,8 @@ function registerProjectFeatures(context, selector) {
       entryJobs: config.get('project.entryJobs', []),
       profile: config.get('controller.profile', 'yrc1000micro'),
       languageLevel: config.get('controller.languageLevel', 'expanded'),
-      installedOptions: config.get('controller.installedOptions', [])
+      installedOptions: config.get('controller.installedOptions', []),
+      nameCoverage: model.nameCoverage
     });
     const targetSelection = await vscode.window.showOpenDialog({ title: 'Zielordner für INFORM-Projektdokumentation', defaultUri: source, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
     if (!targetSelection?.[0]) return;

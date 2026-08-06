@@ -22,7 +22,7 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
 Open the generated `.vsix` in VS Code with **Extensions: Install from VSIX...**, or run:
 
 ```powershell
-code --install-extension yaskawa-inform-0.1.13.vsix
+code --install-extension yaskawa-inform-0.1.14.vsix
 ```
 
 Restart/reload VS Code if an already-open `.JBI` file does not switch automatically. The language shown in the status bar should be **Yaskawa INFORM**.
@@ -89,7 +89,7 @@ The **Unbenannte Variablen und I/Os** view lists only symbols without a valid di
 
 VS Code **Find All References** works across the workspace for static variables, numeric signals/registers, and job callers. CodeLens shows project usage counts on the first occurrence of each symbol in a job and caller/callee totals above the job. Comments, quoted strings, and indirect runtime signal addresses are excluded by the scanner.
 
-Use **INFORM: Job-Abhängigkeitsgraph öffnen** for the interactive node graph. The caller/callee tree and graph include every static `CALL JOB:` and `JUMP JOB:` edge. Missing targets, unreachable jobs, and recursive cycles are reported as project diagnostics; configure intentional roots with `inform.project.entryJobs`.
+Use **INFORM: Job-Abhängigkeitsgraph öffnen** for the interactive node graph and select the source folder to analyze. Only JBI files below that folder contribute nodes, static `CALL JOB:` and `JUMP JOB:` edges, missing targets, reachability, and cycles. The caller/callee tree continues to represent the complete workspace index; configure intentional roots with `inform.project.entryJobs`.
 
 ### Controller profiles and diagnostics
 
@@ -103,7 +103,7 @@ Any diagnostic can be disabled or assigned a different severity through `inform.
 
 Run **INFORM: Projektdokumentation erzeugen**, first select the source folder containing the jobs to document, and then select a destination folder. Only JBI files found recursively below the selected source folder are indexed, so backups elsewhere in the workspace are excluded. After an explicit summary and overwrite confirmation, the extension writes deterministic `inform-project.md`, `inform-project.html`, and `inform-project.pdf` files.
 
-All formats contain job summaries, static call edges, variables, positions, I/O signals, MREG registers, virtual display names, access classification, indexed locations, and current diagnostics. The HTML includes print styles; the PDF uses fixed A4 margins, wrapped lines, stable headers, and page numbers without requiring an external PDF runtime.
+All formats contain job summaries, static call edges, variables, positions, I/O signals, MREG registers, virtual display names, access classification, indexed locations, and current diagnostics. The diagnostics section also lists every unnamed variable and position with its first location, usage count, and affected jobs. The HTML includes print styles; the PDF uses fixed A4 margins, wrapped lines, stable headers, and page numbers without requiring an external PDF runtime.
 
 ## Development
 

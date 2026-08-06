@@ -2,7 +2,7 @@
   "name": "yaskawa-inform",
   "displayName": "Yaskawa/Motoman INFORM",
   "description": "Syntax highlighting, snippets and nested folding for Yaskawa/Motoman INFORM .JBI files.",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "publisher": "local",
   "license": "MIT",
   "engines": { "vscode": "^1.85.0" },

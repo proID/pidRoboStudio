@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.14
+
+- Added a source-folder picker for the interactive job dependency graph and scope all graph nodes, edges, cycles, and navigation to that folder.
+- Show the selected graph source folder in the panel to make the active scope explicit.
+- Add every unnamed variable and position to the project documentation diagnostics with its first location, usage count, and affected jobs.
+
 ## 0.1.13
 
 - Added an **Unbenannte Variablen und I/Os** project view with separate groups for variables, positions, I/O signals, and MREG registers.
