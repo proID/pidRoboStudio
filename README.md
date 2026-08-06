@@ -99,7 +99,7 @@ Any diagnostic can be disabled or assigned a different severity through `inform.
 
 ### Project documentation
 
-Run **INFORM: Projektdokumentation erzeugen** and select a destination folder. After an explicit summary and overwrite confirmation, the extension writes deterministic `inform-project.md`, `inform-project.html`, and `inform-project.pdf` files.
+Run **INFORM: Projektdokumentation erzeugen**, first select the source folder containing the jobs to document, and then select a destination folder. Only JBI files found recursively below the selected source folder are indexed, so backups elsewhere in the workspace are excluded. After an explicit summary and overwrite confirmation, the extension writes deterministic `inform-project.md`, `inform-project.html`, and `inform-project.pdf` files.
 
 All formats contain job summaries, static call edges, variables, positions, I/O signals, MREG registers, virtual display names, access classification, indexed locations, and current diagnostics. The HTML includes print styles; the PDF uses fixed A4 margins, wrapped lines, stable headers, and page numbers without requiring an external PDF runtime.
 

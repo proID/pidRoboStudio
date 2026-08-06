@@ -6,6 +6,7 @@ const { analyzeJobGraph, buildProjectIndex } = require('./project-index');
 const symbols = require('./symbol-map');
 const controllerDiagnostics = require('./controller-diagnostics');
 const documentation = require('./documentation');
+const { buildDocumentationProject } = require('./documentation-project');
 const { currentProjectUsages, referenceSearchCommand } = require('./reference-command');
 const { RefreshState } = require('./refresh-state');
 
@@ -161,6 +162,24 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 }
 
+async function readJbiFiles(rootUri) {
+  const files = [];
+  async function visit(directory) {
+    const entries = await vscode.workspace.fs.readDirectory(directory);
+    entries.sort(([left], [right]) => left.localeCompare(right, undefined, { numeric: true }));
+    for (const [name, type] of entries) {
+      if (type === vscode.FileType.Directory) {
+        if (!['.git', 'node_modules'].includes(name.toLowerCase())) await visit(vscode.Uri.joinPath(directory, name));
+      } else if (type === vscode.FileType.File && /\.jbi$/i.test(name)) {
+        const uri = vscode.Uri.joinPath(directory, name);
+        files.push({ path: uri.fsPath, text: (await vscode.workspace.openTextDocument(uri)).getText() });
+      }
+    }
+  }
+  await visit(rootUri);
+  return files;
+}
+
 function graphHtml(index, graph, nonce) {
   const jobs = [...index.jobs.values()].sort((a, b) => a.name.localeCompare(b.name));
   const width = 1000; const height = Math.max(600, Math.ceil(jobs.length / 5) * 130 + 80);
@@ -211,13 +230,27 @@ function registerProjectFeatures(context, selector) {
     }, undefined, context.subscriptions);
   }));
   context.subscriptions.push(vscode.commands.registerCommand('inform.generateDocumentation', async () => {
-    await model.refresh();
     const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
     if (!workspaceFolder) { vscode.window.showWarningMessage('Öffne zuerst ein INFORM-Projekt.'); return; }
-    const selected = await vscode.window.showOpenDialog({ title: 'Zielordner für INFORM-Projektdokumentation', defaultUri: workspaceFolder.uri, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
-    if (!selected?.[0]) return;
-    const target = selected[0];
-    const modelData = documentation.documentationModel(model.index, model.aliases, model.documentationDiagnostics);
+    const sourceSelection = await vscode.window.showOpenDialog({ title: 'Quellordner mit den zu dokumentierenden INFORM-Jobs', defaultUri: workspaceFolder.uri, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
+    if (!sourceSelection?.[0]) return;
+    const source = sourceSelection[0];
+    let files;
+    try { files = await readJbiFiles(source); }
+    catch (error) { vscode.window.showErrorMessage(`INFORM-Quellordner konnte nicht gelesen werden: ${error.message}`); return; }
+    if (!files.length) { vscode.window.showWarningMessage('Im gewählten Quellordner wurden keine JBI-Dateien gefunden.'); return; }
+    await model.refresh();
+    const config = vscode.workspace.getConfiguration('inform');
+    const project = buildDocumentationProject(files, model.aliases, {
+      entryJobs: config.get('project.entryJobs', []),
+      profile: config.get('controller.profile', 'yrc1000micro'),
+      languageLevel: config.get('controller.languageLevel', 'expanded'),
+      installedOptions: config.get('controller.installedOptions', [])
+    });
+    const targetSelection = await vscode.window.showOpenDialog({ title: 'Zielordner für INFORM-Projektdokumentation', defaultUri: source, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
+    if (!targetSelection?.[0]) return;
+    const target = targetSelection[0];
+    const modelData = project.model;
     const outputs = [
       { name: 'inform-project.md', bytes: Buffer.from(documentation.generateMarkdown(modelData) + '\n', 'utf8') },
       { name: 'inform-project.html', bytes: Buffer.from(documentation.generateHtml(modelData), 'utf8') },
@@ -225,7 +258,7 @@ function registerProjectFeatures(context, selector) {
     ];
     const existing = [];
     for (const output of outputs) try { await vscode.workspace.fs.stat(vscode.Uri.joinPath(target, output.name)); existing.push(output.name); } catch (error) { if (error?.code !== 'FileNotFound') { vscode.window.showErrorMessage(`Dokumentationsziel konnte nicht geprüft werden: ${error.message}`); return; } }
-    const summary = `${modelData.jobs.length} Jobs, ${modelData.variables.length} Variablen, ${modelData.positions.length} Positionen, ${modelData.diagnostics.length} Diagnosen`;
+    const summary = `${files.length} JBI-Dateien aus ${source.fsPath}: ${modelData.jobs.length} Jobs, ${modelData.variables.length} Variablen, ${modelData.positions.length} Positionen, ${modelData.diagnostics.length} Diagnosen`;
     const action = existing.length ? await vscode.window.showWarningMessage(`${summary}. ${existing.join(', ')} existieren bereits. Dokumentation überschreiben?`, { modal: true }, 'Überschreiben') : await vscode.window.showInformationMessage(`${summary}. Markdown, HTML und PDF erzeugen?`, { modal: true }, 'Erzeugen');
     if (!['Überschreiben', 'Erzeugen'].includes(action)) return;
     try {

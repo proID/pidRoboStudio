@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.12
+
+- Added a dedicated source-folder picker before project documentation is generated.
+- Build the documentation index, references, diagnostics, and call graph only from JBI files below the selected source folder, excluding backups elsewhere in the workspace.
+- Keep the output-folder selection separate and show the selected source and JBI file count in the confirmation.
+
 ## 0.1.11
 
 - Standardized direct numeric INFORM variables to three digits, including `D000` instead of the previous four-digit D-variable spelling.
