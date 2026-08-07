@@ -22,7 +22,7 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
 Open the generated `.vsix` in VS Code with **Extensions: Install from VSIX...**, or run:
 
 ```powershell
-code --install-extension yaskawa-inform-0.1.14.vsix
+code --install-extension yaskawa-inform-0.1.15.vsix
 ```
 
 Restart/reload VS Code if an already-open `.JBI` file does not switch automatically. The language shown in the status bar should be **Yaskawa INFORM**.
@@ -89,7 +89,7 @@ The **Unbenannte Variablen und I/Os** view lists only symbols without a valid di
 
 VS Code **Find All References** works across the workspace for static variables, numeric signals/registers, and job callers. CodeLens shows project usage counts on the first occurrence of each symbol in a job and caller/callee totals above the job. Comments, quoted strings, and indirect runtime signal addresses are excluded by the scanner.
 
-Use **INFORM: Job-Abhängigkeitsgraph öffnen** for the interactive node graph and select the source folder to analyze. Only JBI files below that folder contribute nodes, static `CALL JOB:` and `JUMP JOB:` edges, missing targets, reachability, and cycles. The caller/callee tree continues to represent the complete workspace index; configure intentional roots with `inform.project.entryJobs`.
+Use **INFORM: Job-Abhängigkeitsgraph öffnen** for the interactive node graph and select the source folder to analyze. Only JBI files below that folder contribute nodes, static `CALL JOB:` and `JUMP JOB:` edges, missing targets, reachability, and cycles. Jobs are arranged in dependency layers with curved, directed edges; CALL, JUMP, entry, unreachable, and cycle states are visually distinct. Hover a job to isolate its direct path, use search and zoom for large projects, drag the background to pan, and click a job to open it. The caller/callee tree continues to represent the complete workspace index; configure intentional roots with `inform.project.entryJobs`.
 
 ### Controller profiles and diagnostics
 

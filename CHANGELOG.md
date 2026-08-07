@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.15
+
+- Replaced the alphabetical job-graph grid with a deterministic hierarchical layout based on CALL/JUMP dependencies and strongly connected components.
+- Reduce visual crossings through repeated layer ordering and draw curved, directed edges behind the job nodes without permanent edge labels.
+- Added CALL/JUMP/cycle styling, entry and unreachable states, hover path highlighting, job search, zoom controls, panning, keyboard navigation, and richer tooltips.
+
 ## 0.1.14
 
 - Added a source-folder picker for the interactive job dependency graph and scope all graph nodes, edges, cycles, and navigation to that folder.

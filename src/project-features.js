@@ -10,6 +10,7 @@ const { buildDocumentationProject } = require('./documentation-project');
 const { currentProjectUsages, referenceSearchCommand } = require('./reference-command');
 const { RefreshState } = require('./refresh-state');
 const { unnamedSymbolGroups } = require('./unnamed-symbols');
+const { generateJobGraphHtml } = require('./job-graph-view');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
 
@@ -219,10 +220,6 @@ function liveSymbolReferences(model, document, position) {
   return { usages, range: new vscode.Range(position.line, found.start, position.line, found.end) };
 }
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
-}
-
 async function readJbiFiles(rootUri) {
   const files = [];
   async function visit(directory) {
@@ -239,19 +236,6 @@ async function readJbiFiles(rootUri) {
   }
   await visit(rootUri);
   return files;
-}
-
-function graphHtml(index, graph, nonce, sourceLabel = '') {
-  const jobs = [...index.jobs.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const width = 1000; const height = Math.max(600, Math.ceil(jobs.length / 5) * 130 + 80);
-  const positions = new Map(jobs.map((job, i) => [job.name, { x: 30 + (i % 5) * 195, y: 40 + Math.floor(i / 5) * 130 }]));
-  const cycleEdges = new Set(graph.cycles.flatMap(cycle => cycle.slice(0, -1).map((name, i) => `${name}|${cycle[i + 1]}`)));
-  const edges = jobs.flatMap(job => job.calls.filter(call => positions.has(call.target)).map(call => {
-    const from = positions.get(job.name); const to = positions.get(call.target); const cycle = cycleEdges.has(`${job.name}|${call.target}`);
-    return `<line x1="${from.x + 75}" y1="${from.y + 24}" x2="${to.x + 75}" y2="${to.y + 24}" class="edge${cycle ? ' cycle' : ''}"/><text x="${(from.x + to.x) / 2 + 75}" y="${(from.y + to.y) / 2 + 18}" class="edge-label">${call.kind}</text>`;
-  })).join('');
-  const nodes = jobs.map(job => { const position = positions.get(job.name); const safeName = escapeHtml(job.name); return `<g class="node" data-name="${safeName}" transform="translate(${position.x} ${position.y})"><rect width="150" height="48" rx="6"/><text x="75" y="21">${safeName}</text><text x="75" y="38" class="sub">${graph.callers.get(job.name)?.length || 0} ↑ · ${job.calls.length} ↓</text></g>`; }).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>body{color:var(--vscode-foreground);background:var(--vscode-editor-background);font-family:var(--vscode-font-family)}svg{width:100%;height:auto}.edge{stroke:var(--vscode-descriptionForeground);stroke-width:1.5}.cycle{stroke:var(--vscode-errorForeground);stroke-width:2.5}.edge-label{fill:var(--vscode-descriptionForeground);font-size:9px}.node{cursor:pointer}.node rect{fill:var(--vscode-editorWidget-background);stroke:var(--vscode-focusBorder)}.node:hover rect{stroke-width:3}.node text{fill:var(--vscode-foreground);font-size:12px;text-anchor:middle}.node .sub{fill:var(--vscode-descriptionForeground);font-size:10px}</style></head><body><h2>INFORM Job-Abhängigkeitsgraph</h2>${sourceLabel ? `<p>Quellordner: ${escapeHtml(sourceLabel)}</p>` : ''}<p>${jobs.length} Jobs · ${jobs.reduce((sum, job) => sum + job.calls.length, 0)} statische Kanten · ${graph.cycles.length} Zyklen</p><svg viewBox="0 0 ${width} ${height}">${edges}${nodes}</svg><script nonce="${nonce}">const vscode=acquireVsCodeApi();document.querySelectorAll('.node').forEach(node=>node.addEventListener('click',()=>vscode.postMessage({name:node.dataset.name})));</script></body></html>`;
 }
 
 function registerProjectFeatures(context, selector) {
@@ -300,7 +284,7 @@ function registerProjectFeatures(context, selector) {
     const graph = analyzeJobGraph(index, vscode.workspace.getConfiguration('inform').get('project.entryJobs', []));
     const panel = vscode.window.createWebviewPanel('informJobGraph', `INFORM Jobgraph · ${path.basename(source.fsPath)}`, vscode.ViewColumn.Beside, { enableScripts: true });
     const nonce = Math.random().toString(36).slice(2);
-    panel.webview.html = graphHtml(index, graph, nonce, source.fsPath);
+    panel.webview.html = generateJobGraphHtml(index, graph, nonce, source.fsPath);
     panel.webview.onDidReceiveMessage(async message => {
       const job = index.jobs.get(String(message?.name || '').toUpperCase());
       if (job) await vscode.commands.executeCommand('inform.openIndexedLocation', job.path, 0, 0);
