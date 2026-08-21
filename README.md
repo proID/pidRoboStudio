@@ -22,10 +22,14 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
 Open the generated `.vsix` in VS Code with **Extensions: Install from VSIX...**, or run:
 
 ```powershell
-code --install-extension yaskawa-inform-0.1.15.vsix
+code --install-extension yaskawa-inform-0.1.16.vsix
 ```
 
 Restart/reload VS Code if an already-open `.JBI` file does not switch automatically. The language shown in the status bar should be **Yaskawa INFORM**.
+
+### Automatic COMM version on save
+
+When a changed JBI file with a line such as `///COMM v1.0.0 02.04.2026 LJ` is saved, the extension updates the date using the local `DD.MM.YYYY` format. If the version still matches the last saved file, its patch component is incremented (`v1.0.0` becomes `v1.0.1`). If the version was changed manually before saving, that exact version is retained and only the date changes. Prefix spacing and the complete author suffix are preserved; files without a valid `///COMM` line remain untouched. Set `inform.metadata.updateCommOnSave` to `false` to disable this behavior.
 
 ## Virtual variable names
 

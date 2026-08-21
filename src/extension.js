@@ -12,6 +12,7 @@ const nameFileExport = require('./name-file-export');
 const storageCard = require('./storage-card');
 const { registerProjectFeatures } = require('./project-features');
 const controllerDiagnostics = require('./controller-diagnostics');
+const { updatedCommLine } = require('./comm-metadata');
 
 const reference = {
   IFTHEN: ['Bedingter Block', 'Teach-Pendant-Form eines IF-Blocks. Gespeicherte externe JBI-Dateien verwenden für Ausdrücke häufig `IFTHENEXP`.'],
@@ -185,7 +186,28 @@ function activate(context) {
     timers.set(key, setTimeout(() => { timers.delete(key); refresh(document); }, 200));
   }
 
+  async function commMetadataEdits(document) {
+    if (document.languageId !== 'yaskawa-inform' || !document.isDirty || document.isUntitled) return [];
+    if (!vscode.workspace.getConfiguration('inform', document.uri).get('metadata.updateCommOnSave', true)) return [];
+    let savedText;
+    try {
+      const decoded = varnameImport.decodeVarname(await vscode.workspace.fs.readFile(document.uri));
+      savedText = decoded.text;
+    } catch (error) {
+      if (error?.code !== 'FileNotFound') throw error;
+    }
+    const update = updatedCommLine(document.getText(), savedText);
+    if (!update || document.lineAt(update.line).text === update.text) return [];
+    return [vscode.TextEdit.replace(document.lineAt(update.line).range, update.text)];
+  }
+
   context.subscriptions.push(
+    vscode.workspace.onWillSaveTextDocument(event => {
+      event.waitUntil(commMetadataEdits(event.document).catch(error => {
+        vscode.window.showErrorMessage(`///COMM-Metadaten konnten nicht aktualisiert werden: ${error.message}`);
+        return [];
+      }));
+    }),
     vscode.workspace.onDidOpenTextDocument(refresh),
     vscode.workspace.onDidSaveTextDocument(refresh),
     vscode.workspace.onDidChangeTextDocument(event => schedule(event.document)),

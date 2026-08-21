@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16
+
+- Update the date in an existing `///COMM vMAJOR.MINOR.PATCH DD.MM.YYYY author` line whenever a changed JBI file is saved.
+- Increment the patch version automatically when the version still matches the last saved file; preserve a version that was changed manually before saving.
+- Preserve the existing COMM prefix spacing and author suffix, leave files without a valid COMM line untouched, and allow the behavior to be disabled with `inform.metadata.updateCommOnSave`.
+
 ## 0.1.15
 
 - Replaced the alphabetical job-graph grid with a deterministic hierarchical layout based on CALL/JUMP dependencies and strongly connected components.
