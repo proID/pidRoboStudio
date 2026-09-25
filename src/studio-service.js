@@ -9,6 +9,7 @@ const { preflight } = require('./transfer-preflight');
 const { semanticDiff } = require('./studio-analysis');
 const { StudioStore } = require('./studio-store');
 const { comparisonSkipReason } = require('./studio-file-policy');
+const { isNameFile, installNameFile } = require('./name-sync');
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const checkAbort = signal => { if (signal?.aborted) throw new Error('Aktion abgebrochen.'); };
 const changedSinceComparison = message => Object.assign(new Error(message), { code: 'COMPARISON_CHANGED' });
@@ -212,9 +213,11 @@ class StudioService {
         let latest;
         try { latest = await this.readLocal(target); } catch (error) { if (error.code !== 'ENOENT') throw error; }
         if ((latest && hash(latest)) !== expected.get(name)) throw changedSinceComparison(`${name}: Lokale Datei während des Downloads geändert.`);
+        if (isNameFile(name)) { item.nameSync = await installNameFile(this.root, name, bytes, { dirty: this.dirty, signal, expected: expected.get(name) }); } else {
         const temp = `${target}.studio-${op.report.id}.tmp`;
         await fs.writeFile(temp, bytes, { flag: 'wx' });
         try { await fs.rename(temp, target); } catch (error) { await fs.unlink(temp).catch(() => {}); throw error; }
+        }
         item.state = 'saved'; await op.save();
       }
       op.report.state = 'complete';

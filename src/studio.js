@@ -326,6 +326,7 @@ function registerStudio(context, vscode) {
           plans.delete(device.id);
           plans.set(device.id, await current.run('Wiederherstellung vorbereiten', (client, signal) => service(device).prepare(client, [...backupFiles.keys()], signal, backupFiles))); nextTab = 'plan'; break;
         }
+        case 'importNames': await vscode.commands.executeCommand('inform.importNameFiles', vscode.Uri.file(project.folder(device))); break;
         case 'graph': await vscode.commands.executeCommand('inform.showJobGraph', vscode.Uri.file(project.folder(device))); break;
         default: nextTab = await mcp.handle(input) || await robotTools.handle(input, device) || await engineering.handle(input, device); if (!nextTab) throw new Error('Unbekannte Studio-Aktion.');
       }

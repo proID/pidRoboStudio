@@ -14,6 +14,9 @@ const { registerProjectFeatures } = require('./project-features');
 const controllerDiagnostics = require('./controller-diagnostics');
 const { updatedCommLine } = require('./comm-metadata');
 const studioScope = require('./studio-scope');
+const nameSync = require('./name-sync');
+const { currentProject } = require('./studio-project');
+const dirtyNameFile = file => vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty);
 
 const reference = {
   IFTHEN: ['Bedingter Block', 'Teach-Pendant-Form eines IF-Blocks. Gespeicherte externe JBI-Dateien verwenden für Ausdrücke häufig `IFTHENEXP`.'],
@@ -430,159 +433,58 @@ function activate(context) {
   }));
 
   context.subscriptions.push(vscode.commands.registerCommand('inform.setVariableAlias', async () => {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.languageId !== 'yaskawa-inform') { vscode.window.showWarningMessage('Setze den Cursor in einer JBI-Datei auf eine Variable.'); return; }
-    const document = editor.document;
-    const variableAtCursor = symbolMap.findVariableAt(document.lineAt(editor.selection.active.line).text, editor.selection.active.character);
-    if (!variableAtCursor) { vscode.window.showWarningMessage('Keine INFORM-Variable unter dem Cursor.'); return; }
-    const loaded = await readSymbolData(document);
-    if (!loaded.uri) { vscode.window.showWarningMessage('Öffne die JBI-Datei innerhalb eines VS-Code-Projektordners.'); return; }
-    if (loaded.error) { vscode.window.showErrorMessage(loaded.error); return; }
-    const current = symbolMap.resolveSymbols(loaded.data, document.getText(), document.uri.fsPath).symbols.get(variableAtCursor.variable);
-    const storedVariable = variableAtCursor.text.replace(/^[-+]/, '').toUpperCase();
-    const name = await vscode.window.showInputBox({
-      title: `Anzeigename für ${storedVariable}`,
-      prompt: 'Dieser Name wird nur in VS Code angezeigt; die JBI-Datei bleibt unverändert.',
-      value: current?.name || '',
-      validateInput: value => /^[\p{L}_][\p{L}\p{N}_-]*$/u.test(value) ? undefined : 'Der Name muss mit einem Buchstaben oder Unterstrich beginnen.'
-    });
-    if (!name) return;
-    const defaultLocal = /^\$?L/i.test(storedVariable);
-    const jobName = symbolMap.jobNameFromText(document.getText(), document.uri.fsPath);
-    const globalChoice = { label: 'Projektweit', description: `Für ${storedVariable} in allen Jobs`, global: true };
-    const localChoice = { label: `Nur Job ${jobName}`, description: 'Jobbezogene Zuordnung', global: false };
-    const scope = await vscode.window.showQuickPick(defaultLocal ? [localChoice, globalChoice] : [globalChoice, localChoice], { title: 'Gültigkeitsbereich des Anzeigenamens' });
-    if (!scope) return;
-    const data = loaded.data && typeof loaded.data === 'object' && !Array.isArray(loaded.data) ? loaded.data : {};
-    if (scope.global) {
-      data.globals ||= {};
-      const key = Object.keys(data.globals).find(item => symbolMap.canonicalVariable(item) === variableAtCursor.variable) || storedVariable;
-      const old = data.globals[key];
-      data.globals[key] = typeof old === 'object' ? { ...old, name } : { name };
-    } else {
-      data.jobs ||= {};
-      data.jobs[jobName] ||= {};
-      const key = Object.keys(data.jobs[jobName]).find(item => symbolMap.canonicalVariable(item) === variableAtCursor.variable) || storedVariable;
-      const old = data.jobs[jobName][key];
-      data.jobs[jobName][key] = typeof old === 'object' ? { ...old, name } : { name };
-    }
-    await vscode.workspace.fs.writeFile(loaded.uri, Buffer.from(JSON.stringify(data, null, 2) + '\n', 'utf8'));
-    inlayChangeEmitter.fire();
-    vscode.window.showInformationMessage(`${storedVariable} wird als „${name}“ angezeigt.`);
+    try {
+      if (!vscode.workspace.isTrusted) throw new Error('Namensänderungen benötigen einen vertrauenswürdigen Workspace.');
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || editor.document.languageId !== 'yaskawa-inform') throw new Error('Setze den Cursor in einer JBI-Datei auf eine Variable oder ein Signal.');
+      const document = editor.document, line = document.lineAt(editor.selection.active.line).text;
+      if (currentProject.data && !studioScope.deviceFor(document.uri)) throw new Error('Der Job gehört keinem konfigurierten Roboterordner an.');
+      const signal = symbolMap.findSignalAt(line, editor.selection.active.character);
+      const variable = signal || symbolMap.findVariableAt(line, editor.selection.active.character);
+      if (!variable) throw new Error('Keine Variable oder kein Signal unter dem Cursor.');
+      const folder = folderForDocument(document);
+      if (!folder || folder.uri.scheme !== 'file') throw new Error('Lokalen Geräteordner öffnen.');
+      const key = variable.text.replace(/^[-+]/, '').toUpperCase(), canonical = signal ? symbolMap.canonicalSignal(key) : symbolMap.canonicalVariable(key);
+      const loaded = await readSymbolData(document); if (loaded.error) throw new Error(loaded.error);
+      const resolved = symbolMap.resolveSymbols(loaded.data, document.getText(), document.uri.fsPath);
+      const current = (signal ? resolved.signals : resolved.symbols).get(canonical);
+      const name = await vscode.window.showInputBox({ title: 'Name für ' + key, prompt: 'Roboterweite Namen werden auch in der passenden lokalen *NAME.DAT gespeichert.', value: current?.name || '', validateInput: value => /^[\p{L}_][\p{L}\p{N}_-]*$/u.test(value) ? undefined : 'Mit Buchstabe oder Unterstrich beginnen; danach Buchstaben, Ziffern, _ oder -.' });
+      if (!name) return;
+      const filename = nameSync.nameFileFor(key), job = symbolMap.jobNameFromText(document.getText(), document.uri.fsPath);
+      const choices = [{ label: 'Nur Job ' + job, description: 'Nur Anzeigename in diesem Job; keine DAT-Änderung', job }];
+      if (filename) choices.unshift({ label: 'Roboterweit: ' + folder.name, description: filename + ' direkt aktualisieren' });
+      // Signal mappings are controller-wide; the symbol format has no job-local signals.
+      const scope = signal ? (filename ? choices[0] : undefined) : await vscode.window.showQuickPick(choices, { title: 'Gültigkeitsbereich des Namens' });
+      if (!scope) { if (signal) throw new Error('Für dieses Signal ist keine Namensdatei-Zuordnung verfügbar.'); return; }
+      const result = await nameSync.setAlias(folder.uri.fsPath, key, name, { job: scope.job, dirty: dirtyNameFile });
+      inlayChangeEmitter.fire();
+      void vscode.window.showInformationMessage(key + ' heißt „' + name + '“.' + (result.filename ? ' ' + result.filename + ' lokal aktualisiert.' : ' Jobbezogener Anzeigename gespeichert.'));
+    } catch (error) { void vscode.window.showErrorMessage(error.message); }
   }));
 
-  context.subscriptions.push(vscode.commands.registerCommand('inform.importVarname', async () => {
-    const editor = vscode.window.activeTextEditor;
-    const folder = editor ? folderForDocument(editor.document) : vscode.workspace.workspaceFolders?.[0];
-    if (!folder) { vscode.window.showWarningMessage('Öffne zuerst den Projektordner mit den JBI-Dateien.'); return; }
-    const candidates = await vscode.workspace.findFiles('**/VARNAME.DAT', '**/{node_modules,.git}/**');
-    const selected = await vscode.window.showOpenDialog({
-      title: 'Yaskawa VARNAME.DAT importieren',
-      defaultUri: candidates[0] || folder.uri,
-      canSelectMany: false,
-      canSelectFiles: true,
-      canSelectFolders: false,
-      filters: { 'Yaskawa Variablennamen': ['DAT', 'dat'], 'Alle Dateien': ['*'] }
-    });
-    if (!selected?.[0]) return;
-    let parsed;
-    let encoding;
+  async function importNames(targetUri, onlyVarname = false) {
     try {
-      const decoded = varnameImport.decodeVarname(await vscode.workspace.fs.readFile(selected[0]));
-      encoding = decoded.encoding;
-      parsed = varnameImport.parseVarname(decoded.text);
-    } catch (error) {
-      vscode.window.showErrorMessage(`VARNAME.DAT konnte nicht gelesen werden: ${error.message}`);
-      return;
-    }
-    if (!parsed.entries.length) { vscode.window.showErrorMessage('Die Datei enthält keine unterstützten benannten B/I/D/R/S/P/BP/EX-Variablen.'); return; }
-    const strategy = await vscode.window.showQuickPick([
-      { label: 'Nur fehlende Namen importieren', description: 'Vorhandene manuelle Zuordnungen bleiben erhalten', overwrite: false },
-      { label: 'Namen aus VARNAME.DAT bevorzugen', description: 'Vorhandene Namen werden überschrieben; Beschreibungen bleiben erhalten', overwrite: true }
-    ], { title: `${parsed.entries.length} Variablennamen gefunden — Konfliktbehandlung` });
-    if (!strategy) return;
-
-    const mapUri = vscode.Uri.joinPath(folder.uri, '.inform-symbols.json');
-    let data = { globals: {}, jobs: {} };
-    try {
-      const bytes = await vscode.workspace.fs.readFile(mapUri);
-      data = JSON.parse(Buffer.from(bytes).toString('utf8'));
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        vscode.window.showErrorMessage(`Import abgebrochen: .inform-symbols.json enthält ungültiges JSON (${error.message}).`);
-        return;
-      }
-      if (error?.code !== 'FileNotFound') {
-        vscode.window.showErrorMessage(`Import abgebrochen: .inform-symbols.json konnte nicht gelesen werden (${error.message}).`);
-        return;
-      }
-    }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) data = { globals: {}, jobs: {} };
-    const preferredSpellings = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'INFORM-Variablenschreibweisen im Projekt ermitteln…' }, preferredWorkspaceSpellings);
-    const result = varnameImport.importVarname(data.globals, parsed.entries, { overwrite: strategy.overwrite, preferredSpellings });
-    data.globals = result.globals;
-    data.jobs ||= {};
-    await vscode.workspace.fs.writeFile(mapUri, Buffer.from(JSON.stringify(data, null, 2) + '\n', 'utf8'));
-    inlayChangeEmitter.fire();
-    const warningText = parsed.warnings.length ? ` ${parsed.warnings.length} Dateiwarnung(en).` : '';
-    vscode.window.showInformationMessage(`VARNAME.DAT importiert (${encoding}): ${result.imported} neu, ${result.overwritten} überschrieben, ${result.skipped} beibehalten.${warningText}`);
-  }));
-
-  context.subscriptions.push(vscode.commands.registerCommand('inform.importNameFiles', async () => {
-    const editor = vscode.window.activeTextEditor;
-    const folder = editor ? folderForDocument(editor.document) : vscode.workspace.workspaceFolders?.[0];
-    if (!folder) { vscode.window.showWarningMessage('Öffne zuerst den Projektordner mit den JBI-Dateien.'); return; }
-    const candidates = await vscode.workspace.findFiles('**/{VARNAME,IONAME,EXIONAME,TMNAME,IOMNAME,FLNAME}.DAT', '**/{node_modules,.git}/**');
-    const selected = await vscode.window.showOpenDialog({
-      title: 'Yaskawa-Namensdateien importieren',
-      defaultUri: candidates[0] ? vscode.Uri.file(path.dirname(candidates[0].fsPath)) : folder.uri,
-      canSelectMany: true,
-      canSelectFiles: true,
-      canSelectFolders: false,
-      filters: { 'Yaskawa-Namensdateien': ['DAT', 'dat'] }
-    });
-    if (!selected?.length) return;
-
-    const parsedFiles = [];
-    const encodings = new Set();
-    try {
+      if (!vscode.workspace.isTrusted) throw new Error('Namensimport benötigt einen vertrauenswürdigen Workspace.');
+      const editor = vscode.window.activeTextEditor;
+      const folder = targetUri ? studioScope.sourceFolder(vscode, targetUri) || (!currentProject.data && vscode.workspace.getWorkspaceFolder(targetUri)) : studioScope.sourceFolder(vscode, editor?.document.uri) || studioScope.sourceFolder(vscode) || (!currentProject.data && (editor ? folderForDocument(editor.document) : vscode.workspace.workspaceFolders?.[0]));
+      if (!folder || folder.uri.scheme !== 'file') throw new Error('Zuerst einen lokalen Roboter-/Projektordner öffnen.');
+      const selected = await vscode.window.showOpenDialog({ title: 'Namensdateien importieren für ' + folder.name, defaultUri: folder.uri, canSelectMany: !onlyVarname, canSelectFiles: true, canSelectFolders: false, filters: { 'Yaskawa-Namensdateien': ['DAT','dat'] } });
+      if (!selected?.length) return;
+      const files = [];
       for (const uri of selected) {
-        const decoded = nameFileImport.decodeNameFile(await vscode.workspace.fs.readFile(uri));
-        encodings.add(decoded.encoding);
-        parsedFiles.push(nameFileImport.parseNameFile(uri.fsPath, decoded.text));
+        const name = path.basename(uri.fsPath).toUpperCase();
+        if (uri.scheme !== 'file' || !nameSync.isNameFile(name) || (onlyVarname && name !== 'VARNAME.DAT')) throw new Error('VARNAME, IONAME, EXIONAME, TMNAME, IOMNAME oder FLNAME.DAT wählen.');
+        files.push({ name, bytes: await vscode.workspace.fs.readFile(uri) });
       }
-    } catch (error) {
-      vscode.window.showErrorMessage(`Namensdatei konnte nicht gelesen werden: ${error.message}`);
-      return;
-    }
-    const entryCount = parsedFiles.reduce((sum, file) => sum + file.entries.length, 0);
-    if (!entryCount) { vscode.window.showErrorMessage('In den gewählten Dateien wurden keine benannten Einträge gefunden.'); return; }
-    const strategy = await vscode.window.showQuickPick([
-      { label: 'Nur fehlende Namen importieren', description: 'Vorhandene manuelle Zuordnungen bleiben erhalten', overwrite: false },
-      { label: 'Controller-Namen bevorzugen', description: 'Vorhandene Namen werden überschrieben; Beschreibungen bleiben erhalten', overwrite: true }
-    ], { title: `${entryCount} Namen aus ${parsedFiles.length} Datei(en) gefunden — Konfliktbehandlung` });
-    if (!strategy) return;
-
-    const mapUri = vscode.Uri.joinPath(folder.uri, '.inform-symbols.json');
-    let data = { globals: {}, signals: {}, jobs: {} };
-    try {
-      const bytes = await vscode.workspace.fs.readFile(mapUri);
-      data = JSON.parse(Buffer.from(bytes).toString('utf8'));
-    } catch (error) {
-      if (error instanceof SyntaxError || error?.code !== 'FileNotFound') {
-        vscode.window.showErrorMessage(`Import abgebrochen: .inform-symbols.json konnte nicht sicher gelesen werden (${error.message}).`);
-        return;
-      }
-    }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) data = { globals: {}, signals: {}, jobs: {} };
-    const preferredSpellings = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'INFORM-Schreibweisen im Projekt ermitteln…' }, preferredWorkspaceSpellings);
-    const result = nameFileImport.importParsedFiles(data, parsedFiles, { overwrite: strategy.overwrite, preferredSpellings });
-    await vscode.workspace.fs.writeFile(mapUri, Buffer.from(JSON.stringify(result.data, null, 2) + '\n', 'utf8'));
-    inlayChangeEmitter.fire();
-    const warningCount = parsedFiles.reduce((sum, file) => sum + file.warnings.length, 0);
-    const types = parsedFiles.map(file => file.type).join(', ');
-    vscode.window.showInformationMessage(`${types} importiert (${[...encodings].join('/')}): ${result.variableCount} Variablen- und ${result.signalCount} Signal-/Registernamen; ${result.imported} neu, ${result.overwritten} überschrieben, ${result.skipped} beibehalten${warningCount ? `, ${warningCount} Warnung(en)` : ''}.`);
-  }));
+      let count = 0;
+      for (const file of files) { const result = await nameSync.installNameFile(folder.uri.fsPath, file.name, file.bytes, { dirty: dirtyNameFile }); count += result.count; }
+      inlayChangeEmitter.fire();
+      void vscode.window.showInformationMessage(folder.name + ': ' + files.length + ' Namensdatei(en) übernommen, ' + count + ' Namen aktualisiert. Vorherige Stände unter .inform-reports gesichert.');
+      return { files: files.length, count };
+    } catch (error) { void vscode.window.showErrorMessage(error.message); }
+  }
+  context.subscriptions.push(vscode.commands.registerCommand('inform.importNameFiles', uri => importNames(uri)));
+  context.subscriptions.push(vscode.commands.registerCommand('inform.importVarname', uri => importNames(uri, true)));
 
   context.subscriptions.push(vscode.commands.registerCommand('inform.importStorageCard', async () => {
     const editor = vscode.window.activeTextEditor;

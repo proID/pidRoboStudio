@@ -4,7 +4,11 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`) and pidRoboStudio
 
 Repository: [proID/pidRoboStudio](https://github.com/proID/pidRoboStudio). Entwicklung mit Codex: [Worktree-Setup](docs/WORKTREES.md).
 
-## pidRoboStudio 0.5.11
+## pidRoboStudio 0.5.12
+
+**Namensdateien importieren …** steht direkt unter **Projektdateien** neben **Jobgraph** und unter **Werkzeuge & Hilfe**. Der Import übernimmt die Originaldateien in den gewählten Geräteordner und aktualisiert dessen Anzeigenamen. Unterstützt: VARNAME, IONAME, EXIONAME, TMNAME, IOMNAME und FLNAME.DAT.
+
+Beim Herunterladen einer solchen Datei werden die Namen automatisch für diesen Roboter aktualisiert. Beim Zuweisen eines roboterweiten Variablen-/Signalnamens im JBI-Editor wird die passende lokale DAT-Datei direkt mitgeschrieben. Dafür muss die originale Namensdatei mit einem passenden/freien Platz bereits geladen oder importiert sein. Jobbezogene Anzeigenamen bleiben auf den Job beschränkt. Die Dateien werden dabei nicht automatisch zum Roboter hochgeladen. Details: [Namenssynchronisierung](docs/NAME-SYNC.md).
 
 Neu in 0.5.10: Über **Markierung** in einer Dateizeile lassen sich JBI-Jobs **als archiviert markieren** und beliebige Einzeldateien **vom Vergleich ausschließen**. Archivierte Jobs dienen als Referenz; der Ausschluss eignet sich beispielsweise für Laufzeitdaten. Beide Markierungen blenden die Dateien sofort aus **Online / Offline** aus und überspringen ihre Inhalte bei späteren Vergleichen. **Ausgeblendete anzeigen** macht die Markierungen sichtbar und ermöglicht das Aufheben, auch ohne Verbindung. Die Anzahl ausgenommener Dateien bleibt sichtbar. Nach dem Aufheben eine zuvor übersprungene Datei erneut vergleichen.
 
@@ -92,7 +96,7 @@ When a changed JBI file with a line such as `///COMM v1.0.0 02.04.2026 LJ` is sa
 
 ## Virtual variable names
 
-Place `.inform-symbols.json` in the root of the opened VS Code folder:
+Studio stores `.inform-symbols.json` separately in each robot’s source folder. Without a Studio project, use the root of the opened VS Code folder:
 
 ```json
 {
@@ -117,9 +121,9 @@ Use the Command Palette commands **INFORM: Variablennamen öffnen** and **INFORM
 
 ### Import from a Yaskawa controller backup
 
-Run **INFORM: Yaskawa VARNAME.DAT importieren** and select the controller's `VARNAME.DAT`. Sections `B`, `I`, `D`, `R`, `S`, `P`, `BP`, and `EX` are imported into the global mapping. Before writing, choose whether existing manual names must be preserved or controller names should overwrite them. Existing descriptions are retained in both cases.
+Run **INFORM: Yaskawa VARNAME.DAT importieren** and select the controller's `VARNAME.DAT`. Sections `B`, `I`, `D`, `R`, `S`, `P`, `BP`, and `EX` are imported into the global mapping. The original file is copied into the target robot folder, and its represented sections become authoritative for robot-wide names. Existing descriptions on retained names are preserved; original local files and aliases are backed up.
 
-The importer detects UTF-8, UTF-16LE/BE and Shift-JIS, preserves commas and spaces in controller names, ignores empty entries and reports malformed or duplicate records. It scans all workspace JBI files to retain the most frequently used zero-padding, while matching `D090` and `D0090` as the same numeric variable identity.
+The importer detects UTF-8, UTF-16LE/BE and Shift-JIS, preserves commas and spaces in controller names, removes names cleared in represented sections and rejects malformed or duplicate records. Existing alias spellings are retained, while matching `D090` and `D0090` as the same numeric variable identity.
 
 For a complete controller backup, run **INFORM: Yaskawa-Namensdateien importieren** and select any combination of:
 
@@ -138,7 +142,7 @@ Signal and register names are stored under `signals` in `.inform-symbols.json` a
 
 Run **INFORM: Yaskawa-Namensdateien exportieren**. Select an original Storage-Card folder as the structural template and a different destination folder. The extension prepares every supported file, shows a change count, asks for explicit confirmation, and asks again before overwriting existing destination files.
 
-The template approach preserves section layout, empty slot numbering, VARNAME status fields, line endings, and supported source encoding. New VARNAME mappings are inserted into free section slots. Before any file is written, every prepared file is encoded, decoded, parsed, and checked against its named source slots. The original source folder is never accepted as the destination. UTF-8 and UTF-16 are written losslessly; ASCII-only Shift-JIS files are supported, while non-ASCII Shift-JIS export is rejected rather than silently corrupting names.
+The template approach preserves section layout, empty slot numbering, VARNAME status fields, line endings, and supported source encoding. New VARNAME mappings are inserted into free section slots. Before any file is written, every prepared file is encoded, decoded, parsed, and checked against its named source slots. The original source folder is never accepted as the destination. UTF-8, UTF-16 and Shift-JIS are written losslessly; characters that cannot be represented in the original encoding are rejected rather than silently replaced.
 
 Each successful export also creates `inform-export-manifest.json` and `inform-export-report.json`. The manifest records source and output SHA-256 checksums, encoding, change count, and the number of verified named slots for every exported file.
 

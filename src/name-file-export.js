@@ -166,7 +166,7 @@ function encodeNameFile(text, encoding) {
     for (let index = 0; index + 1 < little.length; index += 2) [little[index], little[index + 1]] = [little[index + 1], little[index]];
     return Buffer.concat([Buffer.from([0xfe, 0xff]), little]);
   }
-  if (encoding === 'shift_jis' && /^[\x00-\x7f]*$/.test(text)) return Buffer.from(text, 'ascii');
+  if (encoding === 'shift_jis') { const codec = require('./vendor/name-encoding.cjs'); const bytes = codec.encode(text, 'shift_jis'); if (codec.decode(bytes, 'shift_jis') === text) return bytes; }
   throw new Error(`Export-Encoding ${encoding} kann mit den verwendeten Zeichen nicht verlustfrei geschrieben werden.`);
 }
 

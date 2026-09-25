@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.12
+
+- Add visible name-file import actions to Project Files and Tools, explicitly scoped to the selected device. Keep command-palette import available.
+- Synchronize downloaded name files with the receiving robot’s aliases, including removed names in represented sections; preserve unrelated name families and job-local aliases.
+- Write robot-wide variable/signal renames directly into the matching existing DAT file; preserve layout, encoding, metadata and other robot folders.
+- Add per-device serialization, original-byte backups, dirty-editor/changed-file checks and rollback for paired writes. No automatic upload.
+- Bundle lossless Shift-JIS encoding and cover all six name-file types, scope, cancellation and packaged-host behavior.
+
 ## 0.5.11
 
 - Show the shared URDF robot and project STEP models in Positions & Paths, including joint controls and optional live pose reads.

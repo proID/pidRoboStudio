@@ -138,7 +138,7 @@
       }
     }
     if (tab === 'help') {
-      root.append(card('Projektwerkzeuge', actions(button('Roboterordner importieren', 'sourceImport'), button('Job aus Vorlage', 'template'), button('Formatierung vorschauen', 'formatPreview'), button('Projektarchiv exportieren', 'archiveExport'))));
+      root.append(card('Projektwerkzeuge', actions(button('Namensdateien importieren …', 'importNames'), button('Roboterordner importieren', 'sourceImport'), button('Job aus Vorlage', 'template'), button('Formatierung vorschauen', 'formatPreview'), button('Projektarchiv exportieren', 'archiveExport'))));
       const query = el('input'); query.id = 'helpQuery'; query.type = 'search'; query.value = queryDraft; query.placeholder = 'WAIT, MOVJ, Positionen …'; query.setAttribute('aria-label', 'Hilfe durchsuchen'); query.oninput = () => { queryDraft = query.value; };
       const search = () => send('helpSearch', { query: query.value }); query.onkeydown = event => { if (event.key === 'Enter') search(); }; const searchButton = button('Suchen', 'helpSearch'); searchButton.onclick = search;
       root.append(card('INFORM-Hilfe & eigene Dokumentation', actions(query, searchButton, button('Hilfe zur Editorzeile', 'contextHelp')), el('p', 'Eigene Markdown- und Textdateien im Geräteordner unter .inform-help ablegen. Die Suche zeigt passende Textstellen.', 'hint')));

@@ -4,6 +4,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { HsesClient, fileName } = require('./hses-client');
 const { preflight } = require('./transfer-preflight');
+const nameSync = require('./name-sync');
+const { currentProject } = require('./studio-project');
 
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
@@ -76,7 +78,11 @@ function registerHsesCommands(context, vscode, createClient = options => new Hse
         if (signal.aborted) throw new Error('Download abgebrochen.');
         const uri = vscode.Uri.joinPath(target, name);
         if (vscode.workspace.textDocuments.some(doc => doc.uri.toString() === uri.toString() && doc.isDirty)) throw new Error(`Ungespeicherte Änderungen in ${name}.`);
-        await vscode.workspace.fs.writeFile(uri, bytes);
+        if (uri.scheme === 'file' && nameSync.isNameFile(name)) {
+          const device = currentProject.deviceFor(uri.fsPath);
+          if (device && (device.host !== client.host || path.resolve(currentProject.folder(device)).toLowerCase() !== path.resolve(target.fsPath).toLowerCase())) throw new Error('Namensdateien bitte in den Geräteordner des passenden Roboters laden.');
+          await nameSync.installNameFile(target.fsPath, name, bytes, { signal, dirty: file => vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty) });
+        } else await vscode.workspace.fs.writeFile(uri, bytes);
         count++;
         log.appendLine(`${new Date().toISOString()} DOWNLOAD ${client.host}:${client.port}/${name} -> ${uri.toString()} SHA256 ${hash(bytes)}`);
       }

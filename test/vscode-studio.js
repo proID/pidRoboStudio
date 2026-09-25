@@ -60,6 +60,15 @@ async function run() {
     }
     const html = await vscode.commands.executeCommand('inform.studio.open');
     checks.push('studio can be revealed repeatedly');
+    const nameSync = require(path.join(extension.extensionPath, 'src', 'name-sync'));
+    const names = Buffer.from('//VARNAME\r\n///I\r\n0000 1,0,Original\r\n');
+    const one = currentProject.folder(currentProject.device('r1')), two = currentProject.folder(currentProject.device('r2'));
+    await nameSync.installNameFile(one, 'VARNAME.DAT', names); await nameSync.installNameFile(two, 'VARNAME.DAT', names);
+    await nameSync.setAlias(one, 'I0', 'RobotOne');
+    assert.match(await fs.readFile(path.join(one, 'VARNAME.DAT'), 'utf8'), /RobotOne/); assert.deepEqual(await fs.readFile(path.join(two, 'VARNAME.DAT')), names);
+    const encoding = require(path.join(extension.extensionPath, 'src', 'name-file-export'));
+    assert.ok(encoding.encodeNameFile('日本', 'shift_jis').length > 0);
+    checks.push('name-file import, direct DAT rename, robot isolation and bundled Shift-JIS encoding verified in packaged host');
     await fs.writeFile(output, JSON.stringify({ success: true, checks }, null, 2));
   } catch (error) { await fs.writeFile(output, JSON.stringify({ success: false, checks, error: error.stack }, null, 2)); throw error; }
 }

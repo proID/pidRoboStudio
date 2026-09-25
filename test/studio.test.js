@@ -597,6 +597,10 @@ test('unchanged files are rechecked before reporting the transfer verified', asy
   assert.equal(plan.state, 'failed'); assert.equal(writes(), 0);
 });
 
+test('name import button passes the selected robot folder explicitly to the editor command',async t=>{
+ const f=await fixture(t),h=await workspaceHarness(t,{folders:[f.root]});await h.show();await h.handle({action:'importNames',deviceId:'r1',tab:'files'});const call=h.calls.find(c=>c[0]==='inform.importNameFiles');assert.equal(call[1].fsPath,f.project.folder());
+});
+
 test('diagnosis follows tab/panel visibility, connects on demand and cannot restore an abandoned tab',async t=>{
  const f=await fixture(t);let running=false,reads=0,pendingResolve;
  const h=await workspaceHarness(t,{folders:[f.root],client:f.client,engineeringFactory:({session})=>({view:()=>({enabled:running}),reset(){running=false;},pause(){running=false;},dispose(){},setVisible(d,visible){running=!!visible&&!!d&&session(d).connected;},async handle(input){if(input.action==='monitorRead'){reads++;await new Promise(r=>{pendingResolve=r;});return 'diagnostics';}}})});
