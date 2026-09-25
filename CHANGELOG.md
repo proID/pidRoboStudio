@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.14
+
+- Group robot files by type in a new Explorer view and in the Studio file list, with collapsible groups and unchanged file paths.
+- Refresh the Explorer when files are added or deleted, and preserve Studio selections when groups are collapsed.
+
 ## 0.5.13
 
 - Make the Studio name-import button automatically list DAT files on the connected robot, select all supported name files, download and import them without file-picking or replacement dialogs.

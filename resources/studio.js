@@ -2,6 +2,7 @@
 const api = acquireVsCodeApi();
 let state = { devices: [], files: [], history: [] };
 let tab = 'files';
+const collapsedFileGroups = new Set();
 let notifiedTab;
 let showSkipped = false;
 let selected = new Set();
@@ -172,6 +173,25 @@ function render() {
       }
     });
   });
+  if (tab === 'files') {
+    const rowByName = new Map(data.map((item, index) => [item.name, rows[index]]));
+    for (const group of InformFileGroups.groupFiles(data)) {
+      const key = JSON.stringify([state.root, state.activeId, group.id]);
+      const header = element('tr'), cell = element('th'); cell.colSpan = 4;
+      const toggle = button('', () => {
+        if (collapsedFileGroups.has(key)) collapsedFileGroups.delete(key); else collapsedFileGroups.add(key);
+        update();
+      });
+      const update = () => {
+        const collapsed = collapsedFileGroups.has(key);
+        toggle.textContent = (collapsed ? '▸ ' : '▾ ') + group.label + ' · ' + group.files.length;
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        for (const item of group.files) rowByName.get(item.name).hidden = collapsed;
+      };
+      update(); cell.append(toggle); header.append(cell); $('rows').append(header);
+      for (const item of group.files) $('rows').append(rowByName.get(item.name));
+    }
+  }
   for (const [key, cached] of tableRows) if (!retained.has(cached.row)) tableRows.delete(key);
   if (!data.length) { const row = element('tr'); const cell = element('td', 'Keine Einträge'); cell.colSpan = 4; row.append(cell); $('rows').append(row); }
   $('tableHint').textContent = tab === 'files' ? 'Dateien markieren, um nur die Auswahl zu vergleichen oder zu laden. Die Zeilenaktionen gelten nur für die jeweilige Datei. „Einzelne Dateien laden …“ zeigt die Online-Dateien der markierten Typen, auch ohne lokale Kopie. Ohne Auswahl gelten die Dateitypen.' : tab === 'compare' ? 'Mit Auswahl werden nur markierte Dateien verglichen oder geladen, sonst die gewählten Dateitypen. „Unterschied“ zeigt Abweichungen. Transfers aktualisieren nur betroffene Zeilen. Bei geändertem Stand die gewünschte Aktion erneut anklicken.' : tab === 'plan' ? 'Bei Teilfehlern zeigt der Verlauf das Ergebnis jeder Datei. Kein automatisches Zurückrollen.' : 'Berichte und Sicherungen werden lokal im Erweiterungsspeicher aufbewahrt.';

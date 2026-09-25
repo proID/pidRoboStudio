@@ -54,7 +54,7 @@ const server = http.createServer((req, res) => {
     const html = studioHtml({ nonce: 'preview', script: '/studio.js', style: '/studio.css', cspSource: "'self'" }).replace('<script nonce="preview" src=', `<script nonce="preview">${mock}</script><script nonce="preview" src=`);
     res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html); return;
   }
-  if (['/studio.js', '/studio-engineering.js', '/robot-viewer.js', '/studio.css'].includes(req.url)) { res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript' : 'text/css'); res.end(fs.readFileSync(path.join(__dirname, '..', 'resources', req.url.slice(1)))); return; }
+  if (['/file-groups.js', '/studio.js', '/studio-engineering.js', '/robot-viewer.js', '/studio.css'].includes(req.url)) { res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript' : 'text/css'); res.end(fs.readFileSync(path.join(__dirname, '..', 'resources', req.url.slice(1)))); return; }
   res.writeHead(404); res.end();
 });
 server.listen(4179, '127.0.0.1', () => console.log('Studio UI preview: http://127.0.0.1:4179 (synthetic data only)'));

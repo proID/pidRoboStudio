@@ -157,6 +157,7 @@ async function preferredWorkspaceSpellings() {
 
 function activate(context) {
   require('./studio').registerStudio(context, vscode);
+  require('./file-explorer').registerFileExplorer(context, vscode, currentProject);
   require('./hses-commands').registerHsesCommands(context, vscode);
   const selector = { language: 'yaskawa-inform' };
   registerProjectFeatures(context, selector);

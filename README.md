@@ -201,3 +201,7 @@ This is lexical editor support, not a compiler or controller validator. It does 
 - Microsoft, Programmatic Language Features: https://code.visualstudio.com/api/language-extensions/programmatic-language-features
 - Microsoft, Publishing Extensions / VSIX: https://code.visualstudio.com/api/working-with-extensions/publishing-extension
 - Yaskawa, *YRC1000micro Options Instructions for INFORM Language*, document 181276-1CD (November 2021), supplied by the user.
+
+### Grouped robot files
+
+The Explorer section **Roboterdateien** groups files automatically by type (JBI, DAT, CND, PRM, SYS, LST and other files). Existing directories remain navigable. The Studio file list uses the same collapsible groups. Grouping changes only the display; downloads and file paths stay unchanged. New or deleted files refresh the Explorer automatically; its refresh button also reloads files changed outside the workspace.

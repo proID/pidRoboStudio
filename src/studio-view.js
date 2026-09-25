@@ -17,7 +17,7 @@ function studioHtml({ nonce, script, style, engineeringScript, robotScript, cspS
   <div id="planActions" hidden><p>Unterschiede öffnen und das konkrete Ziel prüfen. Die Bestätigung erfolgt vor dem Schreiben. Statische Prüfungen gewährleisten keine sichere Roboterbewegung.</p><button data-action="apply" id="apply" class="primary">Auf Roboter laden</button></div>
   <p class="hint" id="tableHint"></p></section>
   </main></div><footer><span id="message" role="status" aria-live="polite">Bereit · Keine Verbindung aktiv</span><button data-action="cancel" id="cancel" hidden>Aktion abbrechen</button></footer>
-  <script nonce="${nonce}" src="${engineeringScript || script.replace(/studio\.js(?=\?|$)/, 'studio-engineering.js')}"></script><script nonce="${nonce}" src="${robotScript || script.replace(/studio\.js(?=\?|$)/, 'robot-viewer.js')}"></script><script nonce="${nonce}" src="${script}"></script></body></html>`;
+  <script nonce="${nonce}" src="${engineeringScript || script.replace(/studio\.js(?=\?|$)/, 'studio-engineering.js')}"></script><script nonce="${nonce}" src="${robotScript || script.replace(/studio\.js(?=\?|$)/, 'robot-viewer.js')}"></script><script nonce="${nonce}" src="${script.replace(/studio\.js(?=\?|$)/, 'file-groups.js')}"></script><script nonce="${nonce}" src="${script}"></script></body></html>`;
 }
 
 module.exports = { studioHtml };
