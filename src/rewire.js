@@ -73,39 +73,47 @@ function rewriteJob(text, from, to) {
   }).join('');
   return { text: result, count, targetCount, warnings };
 }
-function moveMap(data, from, to) {
+const aliasName = value => typeof value === 'string' ? value : value?.name || '';
+function moveMap(data, from, to, options = {}, conflicts = []) {
   let count = 0;
   const object = (value, label) => { if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Ungültige Namenszuordnung: ' + label); return value; };
   object(data, '.inform-symbols.json');
-  const move = entries => {
+  const move = (entries, scope) => {
     if (!entries) return;
     object(entries, 'Adressen');
     const source = Object.keys(entries).filter(key => canonical(key) === from.key);
-    if (Object.keys(entries).some(key => canonical(key) === to.key)) throw new Error(to.spelling + ': Zieladresse hat bereits einen Anzeigenamen.');
+    const targets = Object.keys(entries).filter(key => canonical(key) === to.key);
+    if (targets.length && !options.allowNameOverwrite) throw new Error(to.spelling + ': Zieladresse hat bereits einen Anzeigenamen.');
+    for (const key of targets) {
+      conflicts.push({ scope, oldName: aliasName(entries[key]), newName: source.length ? aliasName(entries[source[0]]) : '', address: to.spelling });
+      delete entries[key]; count++;
+    }
     if (source.length > 1) throw new Error(from.spelling + ': mehrdeutige Anzeigenamen.');
     if (source.length) { const value = entries[source[0]]; delete entries[source[0]]; entries[to.spelling] = value; count++; }
   };
-  move(data[from.signal ? 'signals' : 'globals']);
-  if (!from.signal && data.jobs) for (const entries of Object.values(object(data.jobs, 'jobs'))) move(entries);
+  move(data[from.signal ? 'signals' : 'globals'], 'Roboterweiter Anzeigename');
+  if (!from.signal && data.jobs) for (const [job, entries] of Object.entries(object(data.jobs, 'jobs'))) move(entries, 'Job ' + job);
   return count;
 }
-function moveNames(filename, text, from, to, fallback) {
+function moveNames(filename, text, from, to, fallback, options = {}, conflicts = []) {
   const parsed = parseNameFile(filename, text);
   if (parsed.warnings.length) throw new Error(filename + ': ' + parsed.warnings.join(' '));
   const source = parsed.entries.find(entry => entry.canonical === from.key);
-  if (parsed.entries.some(entry => entry.canonical === to.key)) throw new Error(to.spelling + ': Zieladresse hat bereits einen Namen in ' + filename + '.');
+  const target = parsed.entries.find(entry => entry.canonical === to.key);
+  if (target && !options.allowNameOverwrite) throw new Error(to.spelling + ': Zieladresse hat bereits einen Namen in ' + filename + '.');
+  if (target) conflicts.push({ scope: filename, oldName: target.name, newName: source?.name || fallback || '', address: to.spelling });
   const field = from.signal ? 'signals' : 'globals';
   // Probe both slots against the actual controller template, including empty slots.
   for (const key of [from.key, to.key]) {
     const probe = exportNameFile(filename, text, { [field]: { [key]: '__REWIRE_SLOT__' } });
     if (probe.warnings.length || !parseNameFile(filename, probe.text).entries.some(entry => entry.canonical === key && entry.name === '__REWIRE_SLOT__')) throw new Error(filename + ': Namensplatz fehlt für ' + key + '. Vollständige Controllerdatei laden.');
   }
-  const name = source?.name || fallback;
-  if (!name) return { text, count: 0 };
+  const name = source?.name || fallback || '';
+  if (!name && !target) return { text, count: 0 };
   if (source?.name && fallback && source.name !== fallback) throw new Error(from.spelling + ': Anzeigename und Controllername widersprechen sich. Zuerst Namen synchronisieren.');
   const output = exportNameFile(filename, text, { [field]: { [from.key]: '', [to.key]: name } }, { allowEmptyNames: true });
   const verified = parseNameFile(filename, output.text);
-  if (output.warnings.length || verified.warnings.length || verified.entries.some(entry => entry.canonical === from.key) || verified.entries.find(entry => entry.canonical === to.key)?.name !== name) throw new Error(filename + ': Namensverschiebung konnte nicht verifiziert werden.');
+  if (output.warnings.length || verified.warnings.length || verified.entries.some(entry => entry.canonical === from.key) || (verified.entries.find(entry => entry.canonical === to.key)?.name || '') !== name) throw new Error(filename + ': Namensverschiebung konnte nicht verifiziert werden.');
   for (const entry of parsed.entries.filter(entry => entry.canonical !== from.key && entry.canonical !== to.key)) if (verified.entries.find(item => item.canonical === entry.canonical)?.name !== entry.name) throw new Error(filename + ': Unbeteiligter Name würde verändert.');
   return { text: output.text, count: 1 };
 }
@@ -133,7 +141,7 @@ async function inventory(root) {
 async function prepareRewire(root, source, target, options = {}) {
   return withDeviceLock(root, async root => {
     const { from, to } = pair(source, target, options.profile);
-    const files = await inventory(root), original = new Map(), changes = [], warnings = [];
+    const files = await inventory(root), original = new Map(), changes = [], warnings = [], nameConflicts = [];
     const take = async (file, boundary = root) => { const bytes = await read(file, boundary, options.dirty); original.set(file, { bytes, boundary }); return bytes; };
     const change = (file, before, bytes, count, kind) => { if (hash(before) !== hash(bytes)) changes.push({ file, before, bytes, count, kind }); };
     const mapFile = path.join(root, '.inform-symbols.json'), mapBefore = await take(mapFile);
@@ -142,7 +150,10 @@ async function prepareRewire(root, source, target, options = {}) {
     const aliases = map[from.signal ? 'signals' : 'globals'];
     const sourceAlias = aliases && Object.entries(aliases).find(([key]) => canonical(key) === from.key)?.[1];
     const fallback = typeof sourceAlias === 'string' ? sourceAlias : sourceAlias?.name;
-    const mapCount = moveMap(map, from, to);
+    const sourceScopes = [map[from.signal ? 'signals' : 'globals'], ...(!from.signal && map.jobs && typeof map.jobs === 'object' ? Object.values(map.jobs) : [])];
+    const hadSourceAlias = sourceScopes.some(scope => scope && Object.keys(scope).some(key => canonical(key) === from.key));
+    let hadControllerName = false;
+    const mapCount = moveMap(map, from, to, options, nameConflicts);
     const filename = nameFileFor(from.key), namesPath = files.get(filename);
     if (!namesPath) throw new Error(filename + ' fehlt. Vor dem roboterweiten Umverdrahten die Namensdatei dieses Roboters laden.');
     let references = 0, names = mapCount;
@@ -159,7 +170,14 @@ async function prepareRewire(root, source, target, options = {}) {
         warnings.push(...result.warnings.map(warning => name + ': ' + warning));
         change(file, before, encode(result.text, decoded, before), result.count, 'Job');
       } else if (name === filename) {
-        const decoded = decode(before, file), result = moveNames(filename, decoded.text, from, to, fallback);
+        const decoded = decode(before, file), result = moveNames(filename, decoded.text, from, to, fallback, options, nameConflicts);
+        const controllerSource = parseNameFile(filename, decoded.text).entries.find(entry => entry.canonical === from.key);
+        hadControllerName = !!controllerSource;
+        if (!fallback && controllerSource && nameConflicts.some(c => c.scope === 'Roboterweiter Anzeigename')) {
+          const field = from.signal ? 'signals' : 'globals';
+          map[field][to.spelling] = { ...map[field][to.spelling], name: controllerSource.name };
+          for (const conflict of nameConflicts.filter(c => c.scope === 'Roboterweiter Anzeigename')) conflict.newName = controllerSource.name;
+        }
         names += result.count;
         change(file, before, encode(result.text, decoded, before), result.count, 'Controllername');
       }
@@ -181,15 +199,16 @@ async function prepareRewire(root, source, target, options = {}) {
         change(file, before, encode(JSON.stringify(data, null, 2) + '\n', decoded, before), 1, 'Watchliste');
       }
     }
-    if (!references && !names) throw new Error(from.spelling + ': Keine Verwendungen oder Namen im Roboterprojekt gefunden.');
-    const plan = { from: from.spelling, to: to.spelling, root, references, names, warnings: [...new Set(warnings)], changes: changes.map(c => ({ path: c.file, name: path.relative(root, c.file), count: c.count, kind: c.kind, before: decode(c.before, c.file).text, after: decode(c.bytes, c.file).text })) };
-    plans.set(plan, { root, files: [...files.entries()], original, changes });
+    if (!references && !hadSourceAlias && !hadControllerName) throw new Error(from.spelling + ': Keine Verwendungen oder Namen im Roboterprojekt gefunden.');
+    const plan = { from: from.spelling, to: to.spelling, root, references, names, nameConflicts, warnings: [...new Set(warnings)], changes: changes.map(c => ({ path: c.file, name: path.relative(root, c.file), count: c.count, kind: c.kind, before: decode(c.before, c.file).text, after: decode(c.bytes, c.file).text })) };
+    plans.set(plan, { root, files: [...files.entries()], original, changes, overwriteRequired: nameConflicts.length > 0 });
     return plan;
   });
 }
 async function applyRewire(plan, options = {}) {
   const saved = plans.get(plan);
   if (!saved) throw new Error('Vorschau ist abgelaufen. Umverdrahten neu starten.');
+  if (saved.overwriteRequired && options.overwriteNames !== true) throw new Error('Überschreiben der Zielnamen wurde nicht bestätigt.');
   return withDeviceLock(saved.root, async root => {
     const verify = async () => {
       options.signal?.throwIfAborted(); options.checkCurrent?.();

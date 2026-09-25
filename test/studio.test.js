@@ -647,3 +647,15 @@ test('editor rewiring neither opens nor reveals Studio and works without a panel
     assert.equal(invoked, 1); assert.equal(app.panels(), opened ? 1 : 0); assert.equal(app.reveals(), 0); assert.deepEqual(app.notices, []);
   }
 });
+
+test('editor rewiring saves dirty source first and stops on failed save or changed robot',async t=>{
+  for(const mode of ['success','failed','changed']){
+    const f=await fixture(t);let saved=0,invoked=0;
+    const app=await workspaceHarness(t,{folders:[f.root],rewireFactory:()=>async()=>{assert.equal(saved,1);invoked++;}});
+    const document={isDirty:true,languageId:'yaskawa-inform',uri:{fsPath:path.join(f.project.folder(),'TEST.JBI')},lineAt:()=>({text:'SET I000 1'}),save:async()=>{saved++;if(mode==='failed')return false;document.isDirty=false;if(mode==='changed')app.project.activeId='other';return true;}};
+    app.vscode.window.activeTextEditor={document,selection:{active:{line:4,character:6}}};
+    await app.command('inform.rewire');assert.equal(saved,1);assert.equal(invoked,mode==='success'?1:0);assert.equal(app.panels(),0);
+    if(mode==='failed')assert.match(app.notices[0],/nicht gespeichert/);
+    if(mode==='changed')assert.match(app.notices[0],/während des Speicherns geändert/);
+  }
+});

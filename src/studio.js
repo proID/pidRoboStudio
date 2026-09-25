@@ -408,6 +408,7 @@ function registerStudio(context, vscode) {
     vscode.commands.registerCommand('inform.rewire', async () => {
       await initialize;
       const editor = vscode.window.activeTextEditor;
+      const editorRoot = project.root, editorDevice = project.activeId;
       let address;
       if (editor?.document.languageId === 'yaskawa-inform') {
         const owner = project.deviceFor(editor.document.uri.fsPath);
@@ -415,7 +416,17 @@ function registerStudio(context, vscode) {
         const symbols = require('./symbol-map'), line = editor.document.lineAt(editor.selection.active.line).text, column = editor.selection.active.character;
         address = (symbols.findSignalAt(line, column) || symbols.findVariableAt(line, column))?.text.replace(/^[-+]/, '');
       }
+      if (editor?.document.languageId === 'yaskawa-inform') {
+        if (!vscode.workspace.isTrusted) { void vscode.window.showErrorMessage('Umverdrahten benötigt einen vertrauenswürdigen Workspace.'); return; }
+        if (!address) { void vscode.window.showErrorMessage('Keine Variable oder kein Signal unter dem Cursor.'); return; }
+        if (editor.document.isDirty) {
+          try {
+            if (!await editor.document.save() || editor.document.isDirty) throw new Error('Der aktuelle Job konnte nicht gespeichert werden. Umverdrahten wurde abgebrochen.');
+          } catch (error) { void vscode.window.showErrorMessage(error.message); return; }
+        }
+      }
       const fromEditor = editor?.document.languageId === 'yaskawa-inform';
+      if (fromEditor && (project.root !== editorRoot || project.activeId !== editorDevice)) { void vscode.window.showErrorMessage('Roboterprojekt während des Speicherns geändert. Umverdrahten neu starten.'); return; }
       if (!fromEditor) await show();
       await handle({ action: 'rewire', deviceId: project.activeId, address }, fromEditor);
     }),

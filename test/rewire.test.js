@@ -155,3 +155,48 @@ test('editor invocation keeps its document until a preview is explicitly request
   assert.equal(diffs.length,1); assert.equal(diffs[0].at(-1).viewColumn,-2);
   assert.equal(await fs.readFile(path.join(f.root,'VARNAME.DAT'),'utf8'),names);
 });
+
+test('target names require explicit permission, are backed up and replace every target spelling', async t => {
+  const f = await fixture(t);
+  await fs.writeFile(path.join(f.root,'VARNAME.DAT'),names.replace('0002 1,0,','0002 1,0,Occupied'));
+  const mapFile=path.join(f.root,'.inform-symbols.json'),map=JSON.parse(await fs.readFile(mapFile));
+  map.globals.B0002={name:'OldGlobal'};map.jobs.MAIN.B002={name:'OldLocal'};await fs.writeFile(mapFile,JSON.stringify(map));
+  await assert.rejects(prepareRewire(f.root,'B1','B2'),/bereits einen Anzeigenamen/);
+  const plan=await prepareRewire(f.root,'B1','B2',{allowNameOverwrite:true});
+  assert.equal(plan.nameConflicts.length,3);
+  await assert.rejects(applyRewire(plan),/nicht bestätigt/);
+  const result=await applyRewire(plan,{overwriteNames:true});
+  const after=JSON.parse(await fs.readFile(mapFile));assert.equal(after.globals.B002.name,'Source');assert.equal(after.globals.B0002,undefined);assert.equal(after.jobs.MAIN.B002.name,'LocalName');
+  assert.match(await fs.readFile(path.join(f.root,'VARNAME.DAT'),'utf8'),/0002 1,0,Source/);
+  const manifest=JSON.parse(await fs.readFile(path.join(result.backup,'manifest.json'))), saved=manifest.files.find(c=>c.path.endsWith('VARNAME.DAT'));
+  assert.match(await fs.readFile(path.join(result.backup,saved.backup),'utf8'),/Occupied/);
+});
+
+test('direct source asks only for target, and rejecting overwrite or final apply writes nothing', async t => {
+  for(const decision of ['rejectOverwrite','rejectApply','apply']){
+    const f=await fixture(t);const file=path.join(f.root,'VARNAME.DAT'),before=names.replace('0002 1,0,','0002 1,0,Occupied');await fs.writeFile(file,before);
+    const prompts=[],confirmations=[];
+    const vscode={Uri:{parse:value=>({toString:()=>value})},workspace:{openTextDocument:async uri=>uri},window:{
+      showInputBox:async options=>{prompts.push(options);return 'B2';},showTextDocument:async()=>{},showQuickPick:async choices=>choices.find(c=>c.apply),
+      showWarningMessage:async(message,options,button)=>{confirmations.push({message,options,button});if(button==='Namen überschreiben')return decision==='rejectOverwrite'?undefined:button;return decision==='apply'?button:undefined;}
+    }};
+    const result=await createRewireUi({vscode,project:f.project,snapshots:new Map(),checkCurrent:()=>{},preserveEditor:true})(f.project.device(),'B1');
+    assert.equal(prompts.length,1);assert.equal(prompts[0].prompt,'Neue Adresse desselben Typs');assert.match(confirmations[0].options.detail,/Occupied/);
+    if(decision==='apply')assert.ok(result.backup);else{assert.equal(result,undefined);assert.equal(await fs.readFile(file,'utf8'),before);}
+  }
+});
+
+test('name overwrite does not permit an unknown source or used target, and checks stale target names',async t=>{
+  const f=await fixture(t);await fs.writeFile(path.join(f.root,'VARNAME.DAT'),names.replace('0002 1,0,','0002 1,0,Occupied'));
+  await assert.rejects(prepareRewire(f.root,'B4','B2',{allowNameOverwrite:true}),/Namensplatz|Keine Verwendungen/);
+  const plan=await prepareRewire(f.root,'B1','B2',{allowNameOverwrite:true});await fs.appendFile(path.join(f.root,'VARNAME.DAT'),'\r\n');
+  await assert.rejects(applyRewire(plan,{overwriteNames:true}),/seit der Vorschau geändert/);
+  await fs.writeFile(path.join(f.root,'USED.JBI'),job('SET B002 1'));
+  await assert.rejects(prepareRewire(f.root,'B1','B2',{allowNameOverwrite:true}),/Zieladresse wird bereits/);
+});
+
+test('overwriting an alias without a source alias adopts the source controller name',async t=>{
+  const f=await fixture(t),file=path.join(f.root,'.inform-symbols.json');await fs.writeFile(file,JSON.stringify({globals:{B002:{name:'Old'}}}));
+  const plan=await prepareRewire(f.root,'B1','B2',{allowNameOverwrite:true});assert.equal(plan.nameConflicts[0].newName,'Source');
+  await applyRewire(plan,{overwriteNames:true});assert.equal(JSON.parse(await fs.readFile(file)).globals.B002.name,'Source');
+});

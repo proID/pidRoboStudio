@@ -6,7 +6,7 @@
     "url": "https://github.com/proID/pidRoboStudio.git"
   },
   "description": "Robot engineering for Yaskawa/Motoman INFORM: editor, graphical projects, HSES file transfers and online/offline comparison.",
-  "version": "0.5.16",
+  "version": "0.5.17",
   "publisher": "local",
   "license": "MIT",
   "engines": {

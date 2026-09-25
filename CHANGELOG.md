@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.17
+
+- Ask before replacing existing target names during rewiring, listing controller and display-name conflicts in the preview and retaining byte backups.
+- Save the current dirty job before editor rewiring and ask directly for the target address; abort on save failure or changed robot context.
+- Continue blocking target addresses already used by jobs and stale file snapshots.
+
 ## 0.5.16
 
 - Keep the job editor visible when starting Umverdrahten from its context menu, without opening or revealing Studio.
