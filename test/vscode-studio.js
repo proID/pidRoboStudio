@@ -69,6 +69,18 @@ async function run() {
     const encoding = require(path.join(extension.extensionPath, 'src', 'name-file-export'));
     assert.ok(encoding.encodeNameFile('日本', 'shift_jis').length > 0);
     checks.push('name-file import, direct DAT rename, robot isolation and bundled Shift-JIS encoding verified in packaged host');
+    assert.ok(commands.includes('inform.rewire'));
+    const rewire = require(path.join(extension.extensionPath, 'src', 'rewire'));
+    const template = Buffer.from('//VARNAME\r\n///I\r\n0000 1,0,Original\r\n0002 1,0,\r\n');
+    await nameSync.installNameFile(one, 'VARNAME.DAT', template);
+    const rewirePlan = await rewire.prepareRewire(one, 'I0', 'I2', { projectRoot: root, deviceId: 'r1', profile: 'yrc1000micro' });
+    assert.equal(rewirePlan.references, 2);
+    const rewireResult = await rewire.applyRewire(rewirePlan);
+    assert.ok(rewireResult.backup);
+    assert.match(await fs.readFile(path.join(one, 'MAIN.JBI'), 'utf8'), /SET I002 1/);
+    assert.match(await fs.readFile(path.join(two, 'MAIN.JBI'), 'utf8'), /SET I000 1/);
+    assert.ok(!require(path.join(extension.extensionPath, 'src', 'name-file-import')).parseNameFile('VARNAME.DAT', await fs.readFile(path.join(one, 'VARNAME.DAT'), 'utf8')).entries.some(e => e.canonical === 'I0'));
+    checks.push('rewire command registered; packaged refactor moves all robot jobs and names with backup and robot isolation');
     await fs.writeFile(output, JSON.stringify({ success: true, checks }, null, 2));
   } catch (error) { await fs.writeFile(output, JSON.stringify({ success: false, checks, error: error.stack }, null, 2)); throw error; }
 }

@@ -205,3 +205,9 @@ This is lexical editor support, not a compiler or controller validator. It does 
 ### Grouped robot files
 
 The Explorer section **Roboterdateien** groups files automatically by type (JBI, DAT, CND, PRM, SYS, LST and other files). Existing directories remain navigable. The Studio file list uses the same collapsible groups. Grouping changes only the display; downloads and file paths stay unchanged. New or deleted files refresh the Explorer automatically; its refresh button also reloads files changed outside the workspace.
+
+### Umverdrahten
+
+Use **Umverdrahten** in the Studio Project Files toolbar or the JBI editor context menu to move a direct global variable or I/O address to an unused address of the same type. The selected robot is the scope. Load its matching controller name file first. The preview lists all changed jobs, controller names, global/job-specific display names and watch entries, with per-file before/after diffs. Confirm to apply locally with original-byte backups in `.inform-reports/rewire-*`.
+
+Existing target usages/names, dirty editors, changed snapshots, ambiguous filenames and linked directories block the operation. Indirect and grouped accesses are reported for manual review; CLEAR range bases are blocked. Comments, strings, labels, local/system variables, other robots, backup folders and saved variable values (including VAR.DAT) stay unchanged. Parameter and CIO logic files are not rewritten. Local checks cannot establish that an address is unused on the controller. Compare and upload the changed jobs and name files through the normal checked transfer workflow; no automatic robot access occurs.

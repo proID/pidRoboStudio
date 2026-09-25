@@ -11,16 +11,16 @@ function mappingName(value) {
   return value && typeof value === 'object' && typeof value.name === 'string' ? value.name : '';
 }
 
-function mappingLookups(data) {
+function mappingLookups(data, { allowEmptyNames = false } = {}) {
   const globals = new Map();
   const signals = new Map();
   for (const [key, value] of Object.entries(data?.globals || {})) {
     const name = mappingName(value);
-    if (name) globals.set(canonicalVariable(key), name);
+    if (name || allowEmptyNames) globals.set(canonicalVariable(key), name);
   }
   for (const [key, value] of Object.entries(data?.signals || {})) {
     const name = mappingName(value);
-    if (name) signals.set(canonicalSignal(key), name);
+    if (name || allowEmptyNames) signals.set(canonicalSignal(key), name);
   }
   return { globals, signals };
 }
@@ -124,9 +124,9 @@ function exportPositional(document, lookup, options) {
   return { changed, warnings: [] };
 }
 
-function exportNameFile(fileName, text, data) {
+function exportNameFile(fileName, text, data, options = {}) {
   const document = splitDocument(text);
-  const lookups = mappingLookups(data);
+  const lookups = mappingLookups(data, options);
   let result;
   switch (path.basename(fileName).toUpperCase()) {
     case 'VARNAME.DAT': result = exportVarname(document, lookups.globals); break;

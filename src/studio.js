@@ -216,6 +216,21 @@ function registerStudio(context, vscode) {
           await project.saveDevice({ ...device, [input.rule]: [...names] });
           break;
         }
+        case 'rewire': {
+          engineering.pause(); robotTools.pause();
+          const checkCurrent = () => {
+            if (generation !== actionEpoch || project.root !== previousRoot || project.device() !== device || !panel || !vscode.workspace.isTrusted) throw new Error('Umverdrahten abgebrochen oder Roboterprojekt geändert.');
+          };
+          const run = require('./rewire-ui').createRewireUi({ vscode, project, dirty, snapshots, checkCurrent });
+          const result = await run(device, input.address);
+          if (result) {
+            comparisons.delete(device.id); plans.delete(device.id);
+            await project.open(previousRoot); engineering.reset(); robotTools.reset();
+            message = result.from + ' → ' + result.to + ': ' + result.files.length + ' Dateien lokal umverdrahtet. Sicherung: ' + result.backup;
+            void vscode.window.showInformationMessage(message + ' Jetzt Online/Offline vergleichen und die geänderten Jobs und Namensdateien gemeinsam übertragen.');
+          }
+          break;
+        }
         case 'openFile': {
           const file = (await localFiles(project.folder(device))).get(input.name);
           if (!file) throw new Error('Datei nicht im Geräteprojekt vorhanden.');
@@ -338,7 +353,7 @@ function registerStudio(context, vscode) {
       // Archive baseline restoration must finish before the folder switch can
       // terminate this host. Demo/import callbacks load metadata first.
       if (['archiveImport', 'demoProject'].includes(input.action) && project.root && project.root !== previousRoot) await openWorkspace(project.root);
-      if (!['connect', 'select', 'openProject', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
+      if (!['connect', 'select', 'openProject', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames', 'rewire'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
     } catch (error) {
       if (error.transferReport) {
         try { await updateTransferComparison(project.device(), error.transferReport); }
@@ -389,6 +404,18 @@ function registerStudio(context, vscode) {
   context.subscriptions.push(log, treeChanged, status,
     vscode.workspace.registerTextDocumentContentProvider('inform-snapshot', { provideTextDocumentContent: uri => snapshots.get(uri.toString()) || '' }),
     vscode.commands.registerCommand('inform.studio.open', show),
+    vscode.commands.registerCommand('inform.rewire', async () => {
+      await initialize;
+      const editor = vscode.window.activeTextEditor;
+      let address;
+      if (editor?.document.languageId === 'yaskawa-inform') {
+        const owner = project.deviceFor(editor.document.uri.fsPath);
+        if (!owner || owner.id !== project.activeId) { void vscode.window.showErrorMessage('Zuerst den Roboter dieses Jobs im Studio auswählen.'); return; }
+        const symbols = require('./symbol-map'), line = editor.document.lineAt(editor.selection.active.line).text, column = editor.selection.active.character;
+        address = (symbols.findSignalAt(line, column) || symbols.findVariableAt(line, column))?.text.replace(/^[-+]/, '');
+      }
+      await show(); await handle({ action: 'rewire', deviceId: project.activeId, address });
+    }),
     vscode.commands.registerCommand('inform.studio.mcp.start', async () => { await show(); const file = await mcp.start(); publish({ showTab: 'mcp' }); return file; }),
     vscode.commands.registerCommand('inform.studio.mcp.stop', () => mcp.stop()),
     vscode.commands.registerCommand('inform.studio.mcp.config', async () => { await show(); const config = await mcp.config(); await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'json', content: JSON.stringify(config, null, 2) })); return config; }),

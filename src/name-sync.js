@@ -65,4 +65,4 @@ async function setAlias(root,key,name,options={}){
   const backup=await commit(root,changes,options);return {filename,backup};
  });
 }
-module.exports={isNameFile,nameFileFor,installNameFile,setAlias};
+module.exports={isNameFile,nameFileFor,installNameFile,setAlias,withDeviceLock:locked};

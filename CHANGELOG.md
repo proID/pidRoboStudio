@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.15
+
+- Add local robot-wide Umverdrahten for direct variables and I/O addresses, including job operands, controller names, display aliases and watches.
+- Preview file diffs, reject occupied targets, preserve encodings and variable values, and back up/verify the multi-file change with rollback on failure.
+- Report indirect, grouped and range accesses for manual review. Keep normal checked upload as a separate action.
+
 ## 0.5.14
 
 - Group robot files by type in a new Explorer view and in the Studio file list, with collapsible groups and unchanged file paths.
