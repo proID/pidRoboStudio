@@ -2,7 +2,7 @@
 const esbuild = require('esbuild');
 const fs = require('node:fs/promises');
 async function main() {
-  await esbuild.build({ entryPoints: ['iconv-lite'], outfile: 'src/vendor/name-encoding.cjs', bundle: true, format: 'cjs', platform: 'node', target: 'node18', minify: true, legalComments: 'eof' });
+  await esbuild.build({ entryPoints: ['iconv-lite'], outfile: 'src/vendor/name-encoding.cjs', supported: { 'template-literal': false }, bundle: true, format: 'cjs', platform: 'node', target: 'node18', minify: true, legalComments: 'eof' });
   let encodingNotices = '# Name-file encoding components\n\n';
   for (const name of ['iconv-lite', 'safer-buffer']) encodingNotices += '## ' + name + '\n\n' + await fs.readFile('node_modules/' + name + '/LICENSE', 'utf8') + '\n\n';
   await fs.writeFile('docs/THIRD-PARTY-ENCODING.md', encodingNotices);
