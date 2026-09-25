@@ -11,6 +11,8 @@ const { currentProjectUsages, referenceSearchCommand } = require('./reference-co
 const { RefreshState } = require('./refresh-state');
 const { unnamedSymbolGroups } = require('./unnamed-symbols');
 const { generateJobGraphHtml } = require('./job-graph-view');
+const studioScope = require('./studio-scope');
+const { currentProject: studioProject } = require('./studio-project');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
 
@@ -20,7 +22,8 @@ function mappedName(value) {
 }
 
 class ProjectModel {
-  constructor() {
+  constructor(resource) {
+    this.resource = resource;
     this.changed = new vscode.EventEmitter();
     this.index = buildProjectIndex([]);
     this.graph = analyzeJobGraph(this.index);
@@ -32,14 +35,15 @@ class ProjectModel {
   refresh() { return this.refreshState.refresh(() => this.load()); }
   ensureReady() { return this.refreshState.ensureReady(() => this.load()); }
   async load() {
-      const uris = await vscode.workspace.findFiles('**/*.{jbi,JBI}', '**/{node_modules,.git}/**');
+      const uris = await studioScope.findJobFiles(vscode, this.resource);
       const files = [];
       for (const uri of uris) files.push({ path: uri.fsPath, text: (await vscode.workspace.openTextDocument(uri)).getText() });
       this.index = buildProjectIndex(files);
       this.documentationDiagnostics = [];
       this.aliases = new Map();
       this.nameCoverage = { globalVariables: new Set(), jobVariables: new Map(), signals: new Set() };
-      for (const folder of vscode.workspace.workspaceFolders || []) {
+      const scopedFolder = studioScope.sourceFolder(vscode, this.resource);
+      for (const folder of scopedFolder ? [scopedFolder] : studioProject.data ? [] : vscode.workspace.workspaceFolders || []) {
         try {
           const data = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder.uri, '.inform-symbols.json'))).toString('utf8'));
           for (const [key, value] of Object.entries(data.globals || {})) {
@@ -67,6 +71,7 @@ class ProjectModel {
       this.graph = analyzeJobGraph(this.index, entries);
       const config = vscode.workspace.getConfiguration('inform');
       const controllerOptions = { profile: config.get('controller.profile', 'yrc1000micro'), languageLevel: config.get('controller.languageLevel', 'expanded'), installedOptions: config.get('controller.installedOptions', []) };
+      Object.assign(controllerOptions, studioScope.deviceFor(this.resource) || {});
       for (const file of files) {
         const job = symbols.jobNameFromText(file.text, file.path).toUpperCase();
         for (const item of this.index.jobs.get(job)?.diagnostics || []) this.documentationDiagnostics.push({ job, ...item });
@@ -227,7 +232,7 @@ async function readJbiFiles(rootUri) {
     entries.sort(([left], [right]) => left.localeCompare(right, undefined, { numeric: true }));
     for (const [name, type] of entries) {
       if (type === vscode.FileType.Directory) {
-        if (!['.git', 'node_modules'].includes(name.toLowerCase())) await visit(vscode.Uri.joinPath(directory, name));
+        if (!['.git', 'node_modules', '.inform-studio', '.inform-reports', 'backups', 'snapshots'].includes(name.toLowerCase())) await visit(vscode.Uri.joinPath(directory, name));
       } else if (type === vscode.FileType.File && /\.jbi$/i.test(name)) {
         const uri = vscode.Uri.joinPath(directory, name);
         files.push({ path: uri.fsPath, text: (await vscode.workspace.openTextDocument(uri)).getText() });
@@ -240,6 +245,13 @@ async function readJbiFiles(rootUri) {
 
 function registerProjectFeatures(context, selector) {
   const model = new ProjectModel();
+  const documentModels = new Map();
+  async function forDocument(document) {
+    if (!studioProject.data) { await model.ensureReady(); return model; }
+    const key = studioScope.keyFor(vscode, document.uri);
+    if (!documentModels.has(key)) { const scoped = new ProjectModel(document.uri); documentModels.set(key, scoped); context.subscriptions.push(scoped.changed); }
+    const scoped = documentModels.get(key); await scoped.ensureReady(); return scoped;
+  }
   const projectDiagnostics = vscode.languages.createDiagnosticCollection('yaskawa-inform-project');
   const projectTree = new ProjectTreeProvider(model);
   const graphTree = new JobGraphProvider(model);
@@ -257,7 +269,7 @@ function registerProjectFeatures(context, selector) {
   context.subscriptions.push(vscode.commands.registerCommand('inform.showSymbolReferences', async (uriValue, line, character) => {
     const uri = vscode.Uri.parse(String(uriValue));
     const document = await vscode.workspace.openTextDocument(uri);
-    await model.ensureReady();
+    const model = await forDocument(document);
     const position = new vscode.Position(Number(line), Number(character));
     const references = liveSymbolReferences(model, document, position);
     if (!references) return;
@@ -270,10 +282,10 @@ function registerProjectFeatures(context, selector) {
     editor.selection = new vscode.Selection(line, character, line, character);
     editor.revealRange(new vscode.Range(line, character, line, character));
   }));
-  context.subscriptions.push(vscode.commands.registerCommand('inform.showJobGraph', async () => {
-    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+  context.subscriptions.push(vscode.commands.registerCommand('inform.showJobGraph', async sourceUri => {
+    const workspaceFolder = studioScope.sourceFolder(vscode) || vscode.workspace.workspaceFolders?.[0];
     if (!workspaceFolder) { vscode.window.showWarningMessage('Öffne zuerst ein INFORM-Projekt.'); return; }
-    const sourceSelection = await vscode.window.showOpenDialog({ title: 'Quellordner für den INFORM Job-Abhängigkeitsgraph', defaultUri: workspaceFolder.uri, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
+    const sourceSelection = sourceUri ? [sourceUri] : await vscode.window.showOpenDialog({ title: 'Quellordner für den INFORM Job-Abhängigkeitsgraph', defaultUri: workspaceFolder.uri, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
     if (!sourceSelection?.[0]) return;
     const source = sourceSelection[0];
     let files;
@@ -354,12 +366,19 @@ function registerProjectFeatures(context, selector) {
 
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.{jbi,JBI}');
   const symbolMapWatcher = vscode.workspace.createFileSystemWatcher('**/.inform-symbols.json');
-  const refresh = () => model.refresh();
+  const refresh = async () => {
+    for (const scoped of documentModels.values()) scoped.refreshState.initialized = false;
+    const key = studioScope.keyFor(vscode);
+    try { await model.refresh(); if (key !== studioScope.keyFor(vscode)) await model.refresh(); }
+    catch (error) { vscode.window.showErrorMessage(`Projektindex: ${error.message}`); }
+  };
+  studioProject.on('change', refresh);
+  context.subscriptions.push({ dispose: () => studioProject.off('change', refresh) });
   context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh), symbolMapWatcher, symbolMapWatcher.onDidCreate(refresh), symbolMapWatcher.onDidChange(refresh), symbolMapWatcher.onDidDelete(refresh), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('inform.project') || event.affectsConfiguration('inform.controller') || event.affectsConfiguration('inform.diagnostics.rules')) refresh(); }));
 
   context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     async provideReferences(document, position) {
-      await model.ensureReady();
+      const model = await forDocument(document);
       const references = liveSymbolReferences(model, document, position);
       if (references) return usageLocations(references.usages);
       const range = document.getWordRangeAtPosition(position, /[A-Za-z0-9_$-]+/);
@@ -374,7 +393,7 @@ function registerProjectFeatures(context, selector) {
   context.subscriptions.push(vscode.languages.registerCodeLensProvider(selector, {
     onDidChangeCodeLenses: model.changed.event,
     async provideCodeLenses(document) {
-      await model.ensureReady();
+      const model = await forDocument(document);
       const name = symbols.jobNameFromText(document.getText(), document.uri.fsPath).toUpperCase();
       const job = model.index.jobs.get(name); if (!job) return [];
       return [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: `${model.graph.callers.get(name)?.length || 0} Aufrufer · ${job.calls.length} Aufrufe`, command: 'inform.showJobGraph' })];
@@ -383,7 +402,7 @@ function registerProjectFeatures(context, selector) {
 
   context.subscriptions.push(vscode.languages.registerHoverProvider(selector, {
     async provideHover(document, position) {
-      await model.ensureReady();
+      const model = await forDocument(document);
       const references = liveSymbolReferences(model, document, position);
       if (!references) return undefined;
       const count = references.usages.length;
@@ -394,7 +413,7 @@ function registerProjectFeatures(context, selector) {
     }
   }));
 
-  model.refresh();
+  refresh();
 }
 
 module.exports = { registerProjectFeatures };

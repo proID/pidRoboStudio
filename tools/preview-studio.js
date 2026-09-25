@@ -1,0 +1,57 @@
+'use strict';
+// Local UI harness: synthetic data only, never opens a robot socket.
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { studioHtml } = require('../src/studio-view');
+const { demoFiles } = require('../src/studio-demo');
+const { parseJob, pathPreview, semanticDiff } = require('../src/studio-analysis');
+async function main() {
+const jobs = [...demoFiles()].filter(([name]) => name.endsWith('.JBI')).map(([name, bytes]) => ({ filename: name, ...parseJob(bytes.toString(), name) }));
+const {parseUrdf}=require('../src/robot-model');
+const urdf=fs.readFileSync(path.join(__dirname,'../resources/demo/robot.urdf'),'utf8'), parsed=parseUrdf(urdf);
+let demoModel={id:'demo',name:parsed.name,root:parsed.root,joints:parsed.joints,links:parsed.links,urdf,assets:{},mapping:{confirmed:false,group:1,joints:[]}};
+if (process.argv.includes('--hc20')) {
+  const dir=path.join(__dirname,'../tmp/preview-hc20');fs.mkdirSync(dir,{recursive:true});
+  demoModel=await require('../src/robot-presets').importPreset('hc20',path.resolve(__dirname,'..'),dir);
+}
+const state = {
+  projectName: 'Engineering-Demo', root: 'C:\\Projekte\\Anlage 01', activeId: 'r1', busy: false,
+  devices: [{ id: 'r1', name: 'Roboter 1', host: '192.0.2.10', port: 10041, profile: 'yrc1000micro', folder: 'robots/r1', readOnly: true }, { id: 'r2', name: 'Roboter 2', host: '192.0.2.11', port: 10041, profile: 'yrc1000', folder: 'robots/r2', readOnly: true }],
+  files: [{ name: 'MAIN.JBI' }, { name: 'HANDLING.JBI' }, { name: 'VARNAME.DAT' }],
+  engineering: { watches: ['B9', 'I0', 'IN#(1)'], inspection: { jobs, positions: jobs.flatMap(j => j.positions.map(p => ({ ...p, job: j.name, file: j.filename }))), definitions: [] }, projection: pathPreview(jobs.find(j => j.name === 'PATH')), sample: { quality: 'unknown', values: [] }, help: [{ title: 'WAIT', text: 'Beobachtete Operanden mit Zeitstempel.', source: 'Demo' }] },
+  connection: { state: 'offline', lastSeen: null }, history: [], message: 'UI-Test mit simulierten Daten · Kein Roboterzugriff'
+};
+state.robot={catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};
+state.mcp={running:false,tools:require('../src/mcp-contract').TOOLS.map(t=>({name:t.name,readOnly:t.annotations.readOnlyHint}))};
+const mock = `const demo = ${JSON.stringify(state)}; window.previewMessages = []; function acquireVsCodeApi() { return { postMessage: message => {
+  window.previewMessages.push(message);
+  if (['robotLoad','robotDemo','robotImport','robotPreset'].includes(message.action)) { setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotModel',deviceId:demo.activeId,root:demo.root,model:${JSON.stringify(demoModel)}}})),20); }
+  if (message.action === 'mcpStart') demo.mcp.running=true;
+  if (message.action === 'mcpStop') demo.mcp.running=false;
+  if (message.action === 'hsesExecute') { demo.robot.result={operation:message.operation,args:message.args,state:'synthetic-read'}; }
+  if (message.action === 'connect') demo.connection = { state: 'online', lastSeen: new Date().toISOString() };
+  if (message.action === 'disconnect') demo.connection.state = 'offline';
+  if (message.action === 'monitorStart' || message.action === 'monitorRead') { demo.engineering.enabled = message.action === 'monitorStart'; demo.engineering.sample = { at: new Date().toISOString(), finished: new Date().toISOString(), quality: 'good', status: { teach: true, running: false, servo: false, alarm: false }, job: { name: 'MAIN', line: 2 }, system: { model: 'Demo', software: 'Synthetic', parameters: '1.0' }, values: [{ key: 'B9', name: 'Zähler', value: 7, quality: 'good', at: new Date().toISOString() }] }; }
+  if (message.action === 'monitorStop') { demo.engineering.enabled = false; demo.engineering.sample = { quality: 'unknown', values: [] }; }
+  if (message.action === 'saveWatches') demo.engineering.watches = message.watches.split(/[,;\\n]+/);
+  if (message.action === 'traceOpen') { demo.engineering.playback = { header: { at: new Date().toISOString(), intervalMs: 500, device: { name: 'Demo-Trace' } }, samples: Array.from({ length: 4 }, (_, i) => ({ at: new Date(Date.now() + i * 1000).toISOString(), gap: i === 3, values: [{ key: 'IN#(1)', value: !!(i % 2), quality: 'good' }] })) }; }
+  if (message.action === 'semantic') demo.engineering.semantic = { name: 'HANDLING.JBI', ...${JSON.stringify(semanticDiff('PATH.JBI', demoFiles().get('PATH.JBI'), Buffer.from(demoFiles().get('PATH.JBI').toString().replace('V=100.0', 'V=200.0'))))} };
+  if (message.action === 'select') demo.activeId = message.id;
+  if (message.action === 'setFileRule') { const device = demo.devices.find(d => d.id === demo.activeId); const names = new Set(device[message.rule] || []); if (message.enabled) names.add(message.name); else names.delete(message.name); device[message.rule] = [...names]; }
+  if (message.action === 'saveDevice') { const id = message.mode === 'create' ? crypto.randomUUID().replaceAll('-','').slice(0,12) : message.device.id; const device = { ...demo.devices.find(item => item.id === id), ...message.device, id }; demo.devices = demo.devices.filter(item => item.id !== id).concat(device); demo.activeId = id; demo.closeEditor = true; }
+  if (message.action === 'compare') { demo.showTab = 'compare'; demo.comparison = { id: 'preview-comparison', kind: 'compare', state: 'complete', finished: new Date().toISOString(), types: message.types, files: [{ name: 'MAIN.JBI', status: 'equal', online: true, offline: true }, { name: 'HANDLING.JBI', status: 'changed', online: true, offline: true }, { name: 'VARNAME.DAT', status: 'online-only', online: true, offline: false }, { name: 'LOCAL.JBI', status: 'offline-only', online: false, offline: true }] }; }
+  if (message.action === 'compare') { const device = demo.devices.find(d => d.id === demo.activeId); const files = demo.comparison.files.filter(f => !message.names?.length || message.names.includes(f.name)); const reason = name => device.archivedJobs?.includes(name) ? 'archived' : device.comparisonExcludedFiles?.includes(name) ? 'excluded' : undefined; demo.comparison.skipped = files.filter(f => reason(f.name)).map(f => ({name:f.name,reason:reason(f.name)})); demo.comparison.files = files.filter(f => !reason(f.name)); }
+  setTimeout(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', state: JSON.parse(JSON.stringify(demo)) } })); delete demo.showTab; delete demo.closeEditor; }, 0);
+} }; }`;
+const server = http.createServer((req, res) => {
+  if (req.url === '/') {
+    const html = studioHtml({ nonce: 'preview', script: '/studio.js', style: '/studio.css', cspSource: "'self'" }).replace('<script nonce="preview" src=', `<script nonce="preview">${mock}</script><script nonce="preview" src=`);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html); return;
+  }
+  if (['/studio.js', '/studio-engineering.js', '/robot-viewer.js', '/studio.css'].includes(req.url)) { res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript' : 'text/css'); res.end(fs.readFileSync(path.join(__dirname, '..', 'resources', req.url.slice(1)))); return; }
+  res.writeHead(404); res.end();
+});
+server.listen(4179, '127.0.0.1', () => console.log('Studio UI preview: http://127.0.0.1:4179 (synthetic data only)'));
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,10 @@
+# Preserve pinned upstream model bytes across Windows/Linux checkouts (upstream.json hashes).
+resources/models/**/*.xacro -text
+resources/models/**/*.dae -text
+resources/models/**/*.stl -text
+resources/models/**/*.xml -text
+resources/models/**/*.urdf text eol=lf
+# Generated/vendor content preserves upstream formatting.
+resources/models/** -whitespace
+resources/robot-viewer.js -whitespace
+docs/THIRD-PARTY-*.md -whitespace

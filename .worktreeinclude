@@ -1,0 +1,3 @@
+# Copy the existing Windows runtime into local Codex-managed worktrees.
+# Other worktrees build it via npm run setup:worktree when absent.
+resources/native/

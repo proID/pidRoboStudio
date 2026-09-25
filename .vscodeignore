@@ -5,3 +5,13 @@ tools/**
 motoman_INFORM.xml
 .gitignore
 tmp/**
+dist/**
+output/**
+.playwright-cli/**
+node_modules/**
+frontend/**
+native/**
+package-lock.json
+.codex/**
+.worktreeinclude
+AGENTS.md

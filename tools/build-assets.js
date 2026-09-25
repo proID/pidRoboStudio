@@ -1,0 +1,27 @@
+'use strict';
+const esbuild = require('esbuild');
+const fs = require('node:fs/promises');
+async function main() {
+  const mcp = await esbuild.build({ entryPoints: ['frontend/mcp-server.cjs'], outfile: 'src/vendor/mcp-server.cjs', bundle: true, format: 'cjs', platform: 'node', target: 'node18', minify: true, legalComments: 'eof', metafile: true });
+  const packages = new Set();
+  for (const file of Object.keys(mcp.metafile.inputs)) { const match = /^node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(file); if (match) packages.add(match[1]); }
+  let mcpNotices = '# Bundled MCP components\n\n';
+  for (const name of [...packages].sort()) {
+    const root = `node_modules/${name}`, pkg = JSON.parse(await fs.readFile(`${root}/package.json`, 'utf8'));
+    const license = (await fs.readdir(root)).find(n => /^licen[sc]e(?:\.md|\.txt)?$/i.test(n));
+    if (!license) throw new Error(`Missing bundled license for ${name}`);
+    mcpNotices += `## ${name} ${pkg.version}\n\n${await fs.readFile(`${root}/${license}`, 'utf8')}\n\n`;
+  }
+  await fs.writeFile('docs/THIRD-PARTY-MCP.md', mcpNotices);
+  await esbuild.build({ entryPoints: ['frontend/robot-viewer.js'], outfile: 'resources/robot-viewer.js', bundle: true, format: 'iife', platform: 'browser', target: 'chrome120', minify: true, legalComments: 'eof' });
+  await esbuild.build({ entryPoints: ['@xmldom/xmldom'], outfile: 'src/vendor/xml.cjs', bundle: true, format: 'cjs', platform: 'node', target: 'node18', minify: true, legalComments: 'eof' });
+  let notices = '# Bundled 3D and XML components\n\n';
+  for (const name of ['three', 'urdf-loader', '@xmldom/xmldom']) {
+    const root = `node_modules/${name}`;
+    const pkg = JSON.parse(await fs.readFile(`${root}/package.json`, 'utf8'));
+    const license = (await fs.readdir(root)).find(n => /^licen[sc]e(\.md|\.txt)?$/i.test(n));
+    notices += `## ${name} ${pkg.version}\n\n${await fs.readFile(license ? `${root}/${license}` : 'docs/URDF-LOADER-LICENSE.txt', 'utf8')}\n\n`;
+  }
+  await fs.writeFile('docs/THIRD-PARTY-3D.md', notices);
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

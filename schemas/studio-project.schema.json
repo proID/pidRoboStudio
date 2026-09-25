@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "pidRoboStudio Projekt",
+  "type": "object",
+  "required": ["version", "name", "devices"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "devices": { "type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "host", "profile", "folder"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}$" },
+        "name": { "type": "string", "minLength": 1 },
+        "host": { "type": "string", "description": "IPv4-Adresse des Controllers" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 10041 },
+        "monitorPort": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 10040 },
+        "watches": { "type": "array", "maxItems": 32, "items": { "type": "string" }, "default": [] },
+        "archivedJobs": { "type": "array", "maxItems": 5000, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_$-][A-Za-z0-9_$ .-]*\\.[Jj][Bb][Ii]$" }, "default": [], "description": "Referenzjobs: bleiben erhalten und werden beim Online/Offline-Vergleich übersprungen." },
+        "comparisonExcludedFiles": { "type": "array", "maxItems": 5000, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_$-][A-Za-z0-9_$ .-]*\\.[A-Za-z0-9]{1,8}$" }, "default": [], "description": "Einzelne Dateien, die beim Vergleich übersprungen werden, z. B. Laufzeitdaten." },
+        "profile": { "enum": ["yrc1000", "yrc1000micro"] },
+        "folder": { "type": "string", "description": "Relativer, exklusiver Quellordner dieses Roboters" },
+        "languageLevel": { "enum": ["subset", "standard", "expanded"], "default": "expanded" },
+        "installedOptions": { "type": "array", "items": { "type": "string", "enum": ["servo-float", "axis-endless", "conditional-nwait", "search-in-motion", "coordinated-control", "point-variable"] }, "uniqueItems": true },
+        "readOnly": { "type": "boolean", "default": true, "description": "Uploads auf diesen Roboter sperren" }
+      }
+    } }
+  }
+}

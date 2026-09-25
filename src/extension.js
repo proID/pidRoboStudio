@@ -13,6 +13,7 @@ const storageCard = require('./storage-card');
 const { registerProjectFeatures } = require('./project-features');
 const controllerDiagnostics = require('./controller-diagnostics');
 const { updatedCommLine } = require('./comm-metadata');
+const studioScope = require('./studio-scope');
 
 const reference = {
   IFTHEN: ['Bedingter Block', 'Teach-Pendant-Form eines IF-Blocks. Gespeicherte externe JBI-Dateien verwenden für Ausdrücke häufig `IFTHENEXP`.'],
@@ -53,15 +54,15 @@ function optionsFromConfig(document) {
   return {
     maxLabelLength: config.get('diagnostics.maxLabelLength', 8),
     maxCommentLength: config.get('diagnostics.maxCommentLength', 32),
-    profile: config.get('controller.profile', 'yrc1000micro'),
-    languageLevel: config.get('controller.languageLevel', 'expanded'),
-    installedOptions: config.get('controller.installedOptions', []),
+    profile: studioScope.deviceFor(document.uri)?.profile || config.get('controller.profile', 'yrc1000micro'),
+    languageLevel: studioScope.deviceFor(document.uri)?.languageLevel || config.get('controller.languageLevel', 'expanded'),
+    installedOptions: studioScope.deviceFor(document.uri)?.installedOptions || config.get('controller.installedOptions', []),
     diagnosticRules: config.get('diagnostics.rules', {})
   };
 }
 
 function folderForDocument(document) {
-  return vscode.workspace.getWorkspaceFolder(document.uri) || vscode.workspace.workspaceFolders?.[0];
+  return studioScope.sourceFolder(vscode, document.uri) || vscode.workspace.getWorkspaceFolder(document.uri) || vscode.workspace.workspaceFolders?.[0];
 }
 
 function mapUriForDocument(document) {
@@ -130,7 +131,7 @@ async function resolvedSymbols(document) {
 }
 
 async function preferredWorkspaceSpellings() {
-  const files = await vscode.workspace.findFiles('**/*.{jbi,JBI}', '**/{node_modules,.git}/**');
+  const files = await studioScope.findJobFiles(vscode, vscode.window.activeTextEditor?.document.uri);
   const counts = new Map();
   for (const uri of files) {
     const document = await vscode.workspace.openTextDocument(uri);
@@ -152,6 +153,8 @@ async function preferredWorkspaceSpellings() {
 }
 
 function activate(context) {
+  require('./studio').registerStudio(context, vscode);
+  require('./hses-commands').registerHsesCommands(context, vscode);
   const selector = { language: 'yaskawa-inform' };
   registerProjectFeatures(context, selector);
   const diagnostics = vscode.languages.createDiagnosticCollection('yaskawa-inform');
@@ -249,7 +252,7 @@ function activate(context) {
         return [...result.labels.keys()].map(name => new vscode.CompletionItem(name, vscode.CompletionItemKind.Reference));
       }
       if (/\b(?:CALL|JUMP)\s+JOB:[A-Za-z0-9_$-]*$/i.test(prefix)) {
-        const files = await vscode.workspace.findFiles('**/*.{jbi,JBI}', '**/{node_modules,.git}/**');
+        const files = await studioScope.findJobFiles(vscode, document.uri);
         return files.map(uri => new vscode.CompletionItem(path.basename(uri.fsPath, path.extname(uri.fsPath)), vscode.CompletionItemKind.File));
       }
       const resolved = await resolvedSymbols(document);
@@ -336,7 +339,7 @@ function activate(context) {
         if (label) return new vscode.Location(document.uri, new vscode.Range(label.line, label.start, label.line, label.end));
       }
       if (/\bJOB:\s*$/i.test(before)) {
-        const files = await vscode.workspace.findFiles('**/*.{jbi,JBI}', '**/{node_modules,.git}/**');
+        const files = await studioScope.findJobFiles(vscode, document.uri);
         const target = files.find(uri => path.basename(uri.fsPath, path.extname(uri.fsPath)).toUpperCase() === name);
         if (target) return new vscode.Location(target, new vscode.Position(0, 0));
       }

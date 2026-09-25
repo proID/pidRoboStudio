@@ -1,34 +1,105 @@
 {
   "name": "yaskawa-inform",
-  "displayName": "Yaskawa/Motoman INFORM",
-  "description": "Syntax highlighting, snippets and nested folding for Yaskawa/Motoman INFORM .JBI files.",
-  "version": "0.1.16",
+  "displayName": "pidRoboStudio",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/proID/pidRoboStudio.git"
+  },
+  "description": "Robot engineering for Yaskawa/Motoman INFORM: editor, graphical projects, HSES file transfers and online/offline comparison.",
+  "version": "0.5.10",
   "publisher": "local",
   "license": "MIT",
-  "engines": { "vscode": "^1.85.0" },
-  "categories": ["Programming Languages"],
-  "keywords": ["Yaskawa", "Motoman", "INFORM", "JBI", "robot"],
-  "activationEvents": ["onLanguage:yaskawa-inform", "onView:inform.projectExplorer", "onView:inform.unnamedSymbols", "onView:inform.jobGraph"],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "Yaskawa",
+    "Motoman",
+    "INFORM",
+    "JBI",
+    "robot"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "workspaceContains:proinform.project.json",
+    "onView:inform.devices",
+    "onLanguage:yaskawa-inform",
+    "onView:inform.projectExplorer",
+    "onView:inform.unnamedSymbols",
+    "onView:inform.jobGraph"
+  ],
   "main": "./src/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
   "contributes": {
-    "languages": [{
-      "id": "yaskawa-inform",
-      "aliases": ["Yaskawa INFORM", "Motoman INFORM", "INFORM"],
-      "extensions": [".jbi", ".JBI"],
-      "configuration": "./language-configuration.json"
-    }],
-    "grammars": [{
-      "language": "yaskawa-inform",
-      "scopeName": "source.yaskawa-inform",
-      "path": "./syntaxes/yaskawa-inform.tmLanguage.json"
-    }],
-    "snippets": [{
-      "language": "yaskawa-inform",
-      "path": "./snippets/inform.json"
-    }],
+    "languages": [
+      {
+        "id": "yaskawa-inform",
+        "aliases": [
+          "Yaskawa INFORM",
+          "Motoman INFORM",
+          "INFORM"
+        ],
+        "extensions": [
+          ".jbi",
+          ".JBI"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "yaskawa-inform",
+        "scopeName": "source.yaskawa-inform",
+        "path": "./syntaxes/yaskawa-inform.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "yaskawa-inform",
+        "path": "./snippets/inform.json"
+      }
+    ],
     "configuration": {
       "title": "Yaskawa/Motoman INFORM",
       "properties": {
+        "inform.studio.openOnStartup": {
+          "type": "boolean",
+          "default": false,
+          "description": "pidRoboStudio beim Start öffnen. Verbindet sich nicht automatisch mit Robotern."
+        },
+        "inform.hses.host": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "IPv4-Adresse des Yaskawa-HSES-Controllers."
+        },
+        "inform.hses.port": {
+          "type": "integer",
+          "default": 10041,
+          "minimum": 1,
+          "maximum": 65535,
+          "scope": "machine-overridable",
+          "description": "UDP-Port für HSES-Dateiübertragung."
+        },
+        "inform.hses.timeoutMs": {
+          "type": "integer",
+          "default": 2000,
+          "minimum": 100,
+          "maximum": 60000,
+          "description": "Wartezeit pro HSES-Datenblock in Millisekunden."
+        },
+        "inform.hses.retries": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Wiederholungen pro HSES-Datenblock bei Zeitüberschreitung."
+        },
         "inform.diagnostics.enable": {
           "type": "boolean",
           "default": true,
@@ -50,22 +121,41 @@
           "type": "object",
           "additionalProperties": {
             "type": "string",
-            "enum": ["off", "info", "warning", "error"]
+            "enum": [
+              "off",
+              "info",
+              "warning",
+              "error"
+            ]
           },
           "default": {},
           "description": "Individuelle Schweregrade je Diagnosecode, z. B. { \"controller-mreg-range\": \"warning\", \"unreachable-job\": \"off\" }."
         },
         "inform.controller.profile": {
           "type": "string",
-          "enum": ["yrc1000micro", "yrc1000"],
-          "enumDescriptions": ["YRC1000micro", "YRC1000"],
+          "enum": [
+            "yrc1000micro",
+            "yrc1000"
+          ],
+          "enumDescriptions": [
+            "YRC1000micro",
+            "YRC1000"
+          ],
           "default": "yrc1000micro",
           "description": "Controllerprofil für kontextbezogene INFORM-Diagnosen."
         },
         "inform.controller.languageLevel": {
           "type": "string",
-          "enum": ["subset", "standard", "expanded"],
-          "enumDescriptions": ["Eingeschränkter Instruktionssatz", "Standard-Instruktionssatz", "Erweiterter Instruktionssatz"],
+          "enum": [
+            "subset",
+            "standard",
+            "expanded"
+          ],
+          "enumDescriptions": [
+            "Eingeschränkter Instruktionssatz",
+            "Standard-Instruktionssatz",
+            "Erweiterter Instruktionssatz"
+          ],
           "default": "expanded",
           "description": "Konfigurierter INFORM-Sprachumfang des Controllers."
         },
@@ -74,7 +164,14 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "enum": ["servo-float", "axis-endless", "conditional-nwait", "search-in-motion", "coordinated-control", "point-variable"]
+            "enum": [
+              "servo-float",
+              "axis-endless",
+              "conditional-nwait",
+              "search-in-motion",
+              "coordinated-control",
+              "point-variable"
+            ]
           },
           "default": [],
           "description": "Explizit installierte Controlleroptionen für optionsabhängige INFORM-Tags."
@@ -91,60 +188,258 @@
         },
         "inform.project.entryJobs": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "description": "Absichtlich konfigurierte Einstiegjobs für Erreichbarkeits- und Abhängigkeitsanalyse. Ohne Eintrag werden Jobs ohne Aufrufer verwendet."
         },
         "inform.project.accessFilter": {
           "type": "string",
-          "enum": ["all", "unused", "read-only", "write-only", "read-write"],
-          "enumDescriptions": ["Alle Einträge", "Keine statische Verwendung", "Nur lesende Verwendungen", "Nur schreibende Verwendungen", "Lesende und schreibende Verwendungen"],
+          "enum": [
+            "all",
+            "unused",
+            "read-only",
+            "write-only",
+            "read-write"
+          ],
+          "enumDescriptions": [
+            "Alle Einträge",
+            "Keine statische Verwendung",
+            "Nur lesende Verwendungen",
+            "Nur schreibende Verwendungen",
+            "Lesende und schreibende Verwendungen"
+          ],
           "default": "all",
           "description": "Zugriffsfilter für Variablen, Positionen, Signale und Register im INFORM-Projekt-Explorer."
+        },
+        "inform.hses.poseSource": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "hses"
+          ],
+          "enumDescriptions": [
+            "YMConnect-Gelenkwinkel zusätzlich zu HSES-Pulsen lesen (Windows x64).",
+            "Nur HSES-Pulse; 3D benötigt eine bestätigte Pulszuordnung."
+          ],
+          "default": "auto",
+          "description": "Quelle der Live-Achsen. YMConnect läuft ausschließlich lesend auf dem PC. Bei Fehlern bleiben Pulse verfügbar; erneuter Winkelversuch nach 10 Sekunden."
+        },
+        "inform.hses.poseIntervalMs": {
+          "type": "integer",
+          "default": 500,
+          "minimum": 250,
+          "maximum": 5000,
+          "description": "Zielintervall der Live-Achsen in ms. Abfragen werden serialisiert; langsame Antworten verlängern das tatsächliche Intervall."
+        },
+        "inform.hses.monitorIntervalMs": {
+          "type": "integer",
+          "default": 1000,
+          "minimum": 250,
+          "maximum": 5000,
+          "description": "Zielintervall der Live-Diagnose in ms. Viele Watchwerte oder langsame Antworten verlängern das tatsächliche Intervall."
         }
       }
     },
     "viewsContainers": {
-      "activitybar": [{ "id": "inform", "title": "INFORM", "icon": "resources/inform.svg" }]
+      "activitybar": [
+        {
+          "id": "inform",
+          "title": "INFORM",
+          "icon": "resources/inform.svg"
+        }
+      ]
     },
     "views": {
       "inform": [
-        { "id": "inform.projectExplorer", "name": "Projekt" },
-        { "id": "inform.unnamedSymbols", "name": "Unbenannte Variablen und I/Os" },
-        { "id": "inform.jobGraph", "name": "Job-Abhängigkeiten" }
+        {
+          "id": "inform.devices",
+          "name": "Studio · Geräte"
+        },
+        {
+          "id": "inform.projectExplorer",
+          "name": "Projekt"
+        },
+        {
+          "id": "inform.unnamedSymbols",
+          "name": "Unbenannte Variablen und I/Os"
+        },
+        {
+          "id": "inform.jobGraph",
+          "name": "Job-Abhängigkeiten"
+        }
       ]
     },
     "commands": [
-      { "command": "inform.refreshProjectIndex", "title": "INFORM: Projektindex und Verweise aktualisieren" },
-      { "command": "inform.showUnnamedSymbols", "title": "INFORM: Unbenannte Variablen und I/Os anzeigen" },
-      { "command": "inform.openSymbolMap", "title": "INFORM: Variablennamen öffnen" },
-      { "command": "inform.setVariableAlias", "title": "INFORM: Anzeigename für Variable setzen" },
-      { "command": "inform.importVarname", "title": "INFORM: Yaskawa VARNAME.DAT importieren" },
-      { "command": "inform.importNameFiles", "title": "INFORM: Yaskawa-Namensdateien importieren" },
-      { "command": "inform.importStorageCard", "title": "INFORM: Vollständigen Storage-Card-Ordner importieren" },
-      { "command": "inform.showJobGraph", "title": "INFORM: Job-Abhängigkeitsgraph öffnen" },
-      { "command": "inform.generateDocumentation", "title": "INFORM: Projektdokumentation erzeugen" },
-      { "command": "inform.exportNameFiles", "title": "INFORM: Yaskawa-Namensdateien exportieren" }
+      {
+        "command": "inform.studio.open",
+        "title": "INFORM: pidRoboStudio öffnen",
+        "icon": "$(circuit-board)"
+      },
+      {
+        "command": "inform.hses.compare",
+        "title": "INFORM: Online/Offline vergleichen (HSES)"
+      },
+      {
+        "command": "inform.hses.download",
+        "title": "INFORM: Dateien vom Roboter laden (HSES)"
+      },
+      {
+        "command": "inform.hses.upload",
+        "title": "INFORM: Datei auf Roboter laden (HSES)"
+      },
+      {
+        "command": "inform.refreshProjectIndex",
+        "title": "INFORM: Projektindex und Verweise aktualisieren"
+      },
+      {
+        "command": "inform.showUnnamedSymbols",
+        "title": "INFORM: Unbenannte Variablen und I/Os anzeigen"
+      },
+      {
+        "command": "inform.openSymbolMap",
+        "title": "INFORM: Variablennamen öffnen"
+      },
+      {
+        "command": "inform.setVariableAlias",
+        "title": "INFORM: Anzeigename für Variable setzen"
+      },
+      {
+        "command": "inform.importVarname",
+        "title": "INFORM: Yaskawa VARNAME.DAT importieren"
+      },
+      {
+        "command": "inform.importNameFiles",
+        "title": "INFORM: Yaskawa-Namensdateien importieren"
+      },
+      {
+        "command": "inform.importStorageCard",
+        "title": "INFORM: Vollständigen Storage-Card-Ordner importieren"
+      },
+      {
+        "command": "inform.showJobGraph",
+        "title": "INFORM: Job-Abhängigkeitsgraph öffnen"
+      },
+      {
+        "command": "inform.generateDocumentation",
+        "title": "INFORM: Projektdokumentation erzeugen"
+      },
+      {
+        "command": "inform.exportNameFiles",
+        "title": "INFORM: Yaskawa-Namensdateien exportieren"
+      },
+      {
+        "command": "inform.studio.mcp.start",
+        "title": "pidRoboStudio: MCP starten"
+      },
+      {
+        "command": "inform.studio.mcp.stop",
+        "title": "pidRoboStudio: MCP stoppen"
+      },
+      {
+        "command": "inform.studio.mcp.config",
+        "title": "pidRoboStudio: MCP-Client-Konfiguration anzeigen"
+      }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "inform.hses.compare",
+          "when": "isWorkspaceTrusted"
+        },
+        {
+          "command": "inform.hses.download",
+          "when": "isWorkspaceTrusted"
+        },
+        {
+          "command": "inform.hses.upload",
+          "when": "isWorkspaceTrusted"
+        }
+      ],
       "view/title": [
-        { "command": "inform.showJobGraph", "when": "view == inform.jobGraph", "group": "navigation" },
-        { "command": "inform.refreshProjectIndex", "when": "view == inform.unnamedSymbols", "group": "navigation" }
+        {
+          "command": "inform.studio.open",
+          "when": "view == inform.devices",
+          "group": "navigation"
+        },
+        {
+          "command": "inform.showJobGraph",
+          "when": "view == inform.jobGraph",
+          "group": "navigation"
+        },
+        {
+          "command": "inform.refreshProjectIndex",
+          "when": "view == inform.unnamedSymbols",
+          "group": "navigation"
+        }
       ],
       "editor/context": [
-        { "command": "inform.setVariableAlias", "when": "editorLangId == yaskawa-inform", "group": "navigation@20" },
-        { "command": "inform.openSymbolMap", "when": "editorLangId == yaskawa-inform", "group": "navigation@21" },
-        { "command": "inform.importNameFiles", "when": "editorLangId == yaskawa-inform", "group": "navigation@22" },
-        { "command": "inform.importStorageCard", "when": "editorLangId == yaskawa-inform", "group": "navigation@23" },
-        { "command": "inform.exportNameFiles", "when": "editorLangId == yaskawa-inform", "group": "navigation@24" }
+        {
+          "command": "inform.hses.compare",
+          "when": "editorLangId == yaskawa-inform && isWorkspaceTrusted",
+          "group": "navigation@26"
+        },
+        {
+          "command": "inform.hses.upload",
+          "when": "editorLangId == yaskawa-inform && isWorkspaceTrusted",
+          "group": "navigation@25"
+        },
+        {
+          "command": "inform.setVariableAlias",
+          "when": "editorLangId == yaskawa-inform",
+          "group": "navigation@20"
+        },
+        {
+          "command": "inform.openSymbolMap",
+          "when": "editorLangId == yaskawa-inform",
+          "group": "navigation@21"
+        },
+        {
+          "command": "inform.importNameFiles",
+          "when": "editorLangId == yaskawa-inform",
+          "group": "navigation@22"
+        },
+        {
+          "command": "inform.importStorageCard",
+          "when": "editorLangId == yaskawa-inform",
+          "group": "navigation@23"
+        },
+        {
+          "command": "inform.exportNameFiles",
+          "when": "editorLangId == yaskawa-inform",
+          "group": "navigation@24"
+        }
       ]
     },
     "jsonValidation": [
-      { "fileMatch": ".inform-symbols.json", "url": "./schemas/inform-symbols.schema.json" }
+      {
+        "fileMatch": "proinform.project.json",
+        "url": "./schemas/studio-project.schema.json"
+      },
+      {
+        "fileMatch": ".inform-symbols.json",
+        "url": "./schemas/inform-symbols.schema.json"
+      }
     ]
   },
   "scripts": {
-    "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/controller-diagnostics.test.js && node ./test/documentation.test.js && node ./test/job-graph-view.test.js && node ./test/comm-metadata.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js",
-    "package": "npx --yes @vscode/vsce package --allow-missing-repository"
+    "setup:worktree": "node tools/setup-worktree.js",
+    "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/controller-diagnostics.test.js && node ./test/documentation.test.js && node ./test/job-graph-view.test.js && node ./test/comm-metadata.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js && node --test ./test/hses.test.js ./test/studio.test.js ./test/hses-monitor.test.js ./test/studio-engineering.test.js ./test/hses-robot.test.js ./test/robot-model.test.js ./test/mcp.test.js ./test/live-updates.test.js ./test/ymconnect.test.js",
+    "package": "npx --yes @vscode/vsce package --allow-missing-repository",
+    "test:host": "node tools/test-studio-host.js",
+    "studio:simulator": "node tools/studio-simulator.js",
+    "studio:build": "npm run build:assets && npm run build:native && node tools/build-studio.js",
+    "build:assets": "node tools/build-hc20.js && node tools/build-assets.js",
+    "build:native": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/build-ymconnect.ps1",
+    "prepackage": "npm run build:assets && npm run build:native"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.30.1",
+    "@xmldom/xmldom": "0.9.12",
+    "esbuild": "0.28.2",
+    "three": "0.186.0",
+    "urdf-loader": "0.13.1",
+    "zod": "4.6.5"
   }
 }

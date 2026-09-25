@@ -1,0 +1,150 @@
+'use strict';
+(() => {
+  const el = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
+  const pretty = value => value === undefined ? '—' : typeof value === 'boolean' ? (value ? 'ON' : 'OFF') : String(value);
+  const timestamp = value => value ? new Date(value).toLocaleTimeString() : '—';
+  const card = (title, ...children) => { const node = el('section', undefined, 'engineering-card'); node.append(el('h3', title), ...children); return node; };
+  function table(headings, rows) {
+    const table = el('table'), head = el('tr'), body = el('tbody');
+    headings.forEach(text => head.append(el('th', text))); const thead = el('thead'); thead.append(head);
+    rows.forEach(cells => { const row = el('tr'); cells.forEach(value => { const td = el('td'); td.append(value instanceof Node ? value : el('span', pretty(value))); row.append(td); }); body.append(row); });
+    if (!rows.length) { const row = el('tr'), td = el('td', 'Noch keine Daten'); td.colSpan = headings.length; row.append(td); body.append(row); }
+    table.append(thead, body); const wrap = el('div', undefined, 'table-wrap'); wrap.append(table); return wrap;
+  }
+  let scope, watchesDraft, queryDraft = '', replayIndex = 0, replayTimer, lastContext, filter = '', yaw = 35, pitch = 25;
+  const stopReplay = () => { clearInterval(replayTimer); replayTimer = undefined; };
+  const valuesTable = values => table(['Adresse', 'Name', 'Wert', 'Qualität', 'Zeit'], (values || []).map(v => [v.key, v.name, v.quality === 'good' ? pretty(v.value) : 'Unbekannt', v.quality === 'good' ? 'Gültig' : 'Unbekannt', timestamp(v.at)]));
+  let diagnosticView, diagnosticScope, staticKey, staticNode;
+  function text(node,value){const next=String(value);if(node.textContent!==next)node.textContent=next;}
+  function liveTable(headings){
+    const wrap=table(headings,[]),body=wrap.querySelector('tbody');body.replaceChildren();
+    return {root:wrap,update(rows){
+      if(!rows.length)rows=[['Noch keine Daten',...headings.slice(1).map(()=> '')]];
+      while(body.rows.length>rows.length)body.deleteRow(body.rows.length-1);
+      rows.forEach((cells,i)=>{const row=body.rows[i]||body.insertRow();cells.forEach((value,j)=>text(row.cells[j]||row.insertCell(),pretty(value)));});
+    }};
+  }
+  function makeDiagnostics(){
+    const root=el('div'),buttons={},actions=el('div',undefined,'actions');
+    const send=(action,args={})=>lastContext.send(action,args);
+    function button(label,action){const b=el('button',label);b.onclick=()=>send(action);buttons[action]=b;return b;}
+    actions.append(button('Live lesen','monitorStart'),button('Einmal lesen','monitorRead'),button('Diagnose anhalten','monitorStop'),button('Aktiven Job öffnen','onlineJob'));
+    const metrics=el('div',undefined,'metric-grid'),metricValues=[];
+    for(const label of ['Betriebsart','Programm','Servo','Aktiver Job','Controllerzeile','Alarm']){const value=el('strong');metricValues.push(value);metrics.append(card(label,value));}
+    const timing=el('p',undefined,'hint'),system=el('p',undefined,'hint'),statusLine=el('p',undefined,'hint'),errors=el('p',undefined,'error');
+    const watches=el('textarea');watches.id='watchAddresses';watches.rows=3;watches.value=watchesDraft??(lastContext.state.engineering?.watches||[]).join('\n');watches.placeholder='B9, I0, IN#(1), OT#(1)';watches.setAttribute('aria-label','Watchadressen');watches.oninput=()=>{watchesDraft=watches.value;};
+    const save=button('Watchliste speichern','saveWatches');save.onclick=()=>send('saveWatches',{watches:watches.value});
+    const values=liveTable(['Adresse','Name','Wert','Qualität','Zeit']),edges=liveTable(['Zeit','Signal','Vorher','Nachher']),waits=liveTable(['Quellzeile','Anweisung','Beobachtete Operanden']);
+    const traceActions=el('div',undefined,'actions'),traceInfo=el('p',undefined,'hint');traceActions.append(button('Aufzeichnen','traceStart'),button('Aufzeichnung stoppen','traceStop'),button('Aufzeichnung öffnen','traceOpen'));
+    const playback=el('div'),waitCard=card('WAIT-Operanden im aktiven Job',waits.root,el('p','Alle statisch erkannten Warteanweisungen des Jobs; keine Bestätigung einer aktiven WAIT-Zeile oder Auswertung der gesamten Bedingung.','hint'));
+    root.append(actions,metrics,timing,system,statusLine,errors,card('Variablen & I/O',el('p','Bis zu 32 Adressen: B/I/D/R/S, IN#(n), OT#(n), MREG#(n), IO[Byteadresse].','hint'),watches,save,values.root),card('Signalaufzeichnung',traceActions,traceInfo,edges.root),playback,waitCard);
+    let playbackKey,slider,replayLabel,replayValues;
+    const watchRows=items=>(items||[]).map(v=>[v.key,v.name,v.quality==='good'?pretty(v.value):'Unbekannt',v.quality==='good'?'Gültig':'Unbekannt',timestamp(v.at)]);
+    function showReplay(){const data=lastContext.state.engineering.playback,sample=data.samples[replayIndex];slider.value=replayIndex;text(replayLabel,`${data.samples.length?replayIndex+1:0} / ${data.samples.length} · ${sample?.at||'Leer'}${sample?.gap?' · ERFASSUNGSLÜCKE':''}`);replayValues.update(watchRows(sample?.values));}
+    return {root,update(state,data){
+      const sample=data.sample||{},status=sample.status,online=state.connection?.state==='online';
+      Object.values(buttons).forEach(b=>{b.disabled=!!state.busy;});
+      buttons.monitorStart.disabled ||= !online||data.enabled;buttons.monitorRead.disabled ||= !online||data.enabled;buttons.monitorStop.disabled=!data.enabled;buttons.onlineJob.disabled ||= !online;
+      text(buttons.monitorStart,data.enabled?'Diagnose läuft':'Live lesen');
+      buttons.traceStart.disabled ||= !online||!data.watches?.length||data.trace?.active;buttons.traceStop.disabled=!data.trace?.active;
+      [status?(status.teach?'TEACH':status.play?'PLAY':'Unbekannt'):'Unbekannt',status?(status.running?'Läuft':'Steht'):'Unbekannt',status?pretty(status.servo):'Unbekannt',sample.job?.name||'Unbekannt',sample.job?.line??'—',status?(status.alarm?`${sample.alarm?.code??'Aktiv'} ${sample.alarm?.message||''}`:'Kein Alarm'):'Unbekannt'].forEach((value,i)=>text(metricValues[i],value));
+      text(timing,`Abfrage: ${timestamp(sample.at)} – ${timestamp(sample.finished)} · ${sample.quality==='good'?'Gültig':sample.quality==='partial'?'Teilweise verfügbar':'Unbekannt'} · Soll ${sample.intervalMs||1000} ms${sample.actualIntervalMs===undefined?'':' · Ist '+sample.actualIntervalMs+' ms'}${sample.durationMs===undefined?'':' · Abfrage '+sample.durationMs+' ms'} · Einzelabfragen sind keine synchrone Echtzeitaufnahme.`);
+      text(system,sample.system?`${sample.system.model} · ${sample.system.software} · ${sample.system.parameters}`:'');system.hidden=!sample.system;
+      text(statusLine,status?`Remote: ${pretty(status.remote)} · Hold (Pendant / extern / Befehl): ${pretty(status.holdPendant)} / ${pretty(status.holdExternal)} / ${pretty(status.holdCommand)} · Fehler: ${pretty(status.error)}`:'');statusLine.hidden=!status;
+      text(errors,Object.values(sample.errors||{}).join(' · '));errors.hidden=!errors.textContent;
+      if(watchesDraft===undefined)watches.value=(data.watches||[]).join('\n');
+      values.update(watchRows(sample.values));
+      text(traceInfo,data.trace?`${data.trace.active?'Aufnahme läuft':'Aufnahme beendet'} · ${data.trace.count} Samples · ${data.trace.gaps} Lücken · ${data.trace.file}`:'Lokale JSONL-Aufzeichnung mit Zeitstempeln, Signaländerungen und Erfassungslücken.');
+      edges.update((data.trace?.edges||[]).map(e=>[timestamp(e.at),e.key,pretty(e.before),pretty(e.after)]));
+      waitCard.hidden=!data.waits?.length;waits.update((data.waits||[]).map(w=>[w.line,w.text,w.values.map(v=>`${v.key}: ${v.quality==='good'?pretty(v.value):'Unbekannt'}`).join(' · ')]));
+      if(playbackKey!==data.playback?.header.at){
+        playbackKey=data.playback?.header.at;replayIndex=0;stopReplay();playback.replaceChildren();
+        if(data.playback){
+          slider=el('input');slider.id='replayPosition';slider.type='range';slider.min='0';slider.setAttribute('aria-label','Aufzeichnungsposition');slider.oninput=()=>{stopReplay();replayIndex=Number(slider.value);showReplay();};
+          replayLabel=el('p');replayValues=liveTable(['Adresse','Name','Wert','Qualität','Zeit']);
+          const play=el('button','Abspielen / Pause');play.onclick=()=>{if(replayTimer){stopReplay();return;}replayTimer=setInterval(()=>{const trace=lastContext.state.engineering.playback;if(replayIndex>=trace.samples.length-1){stopReplay();return;}replayIndex++;showReplay();},Math.max(200,Math.min(5000,lastContext.state.engineering.playback.header.intervalMs||1000)));};
+          playback.append(card('Offline-Wiedergabe',el('p',`Quelle: ${data.playback.header.device?.name||'Aufzeichnung'} · Wiedergabe in nominellen Erfassungsschritten; Zeitlücken bleiben markiert.`,'hint'),play,slider,replayLabel,replayValues.root));
+        }
+      }
+      if(data.playback){slider.max=Math.max(0,data.playback.samples.length-1);showReplay();}
+    }};
+  }
+  function projection(data) {
+    const wrapper = el('div');
+    if (!data) { wrapper.append(el('p', 'Wähle einen Job für die räumliche Vorschau seiner gespeicherten Ziele.', 'hint')); return wrapper; }
+    wrapper.append(el('h4', data.name), el('p', data.note, 'hint'));
+    const groups = [...new Set(data.segments.map(s => s.group))], select = el('select'); select.setAttribute('aria-label', 'Koordinatensystem');
+    groups.forEach(group => { const option = el('option', group); option.value = group; select.append(option); });
+    if (groups.includes(filter)) select.value = filter; else filter = groups[0];
+    const controls = el('div', undefined, 'actions'); controls.append(select);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 800 400'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Statische räumliche Zielpunktvorschau'); svg.classList.add('path-preview');
+    function draw() {
+      svg.replaceChildren(); const segments = data.segments.filter(s => s.group === select.value);
+      const rotate = point => { const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180, [x, y, z] = point; const u = x * Math.cos(a) - y * Math.sin(a), v = x * Math.sin(a) + y * Math.cos(a); return [u, v * Math.sin(b) - z * Math.cos(b)]; };
+      const all = segments.flatMap(s => s.points.map(p => rotate(p.xyz))); if (!all.length) return;
+      const xs = all.map(p => p[0]), ys = all.map(p => p[1]), minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const scale = Math.min(680 / Math.max(1, maxX - minX), 280 / Math.max(1, maxY - minY));
+      const coords = point => { const [x, y] = rotate(point.xyz); return [400 + (x - (minX + maxX) / 2) * scale, 200 + (y - (minY + maxY) / 2) * scale]; };
+      const shape = (tag, attributes) => { const node = document.createElementNS(svg.namespaceURI, tag); for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value); svg.append(node); return node; };
+      segments.forEach(segment => {
+        if (segment.points.length > 1) shape('polyline', { points: segment.points.map(p => coords(p).join(',')).join(' '), class: 'path-line' });
+        segment.points.forEach(p => { const [x, y] = coords(p); const point = shape('circle', { cx: x, cy: y, r: 5, class: 'path-point' }); const title = document.createElementNS(svg.namespaceURI, 'title'); title.textContent = `${p.id}: ${p.xyz.join(', ')} mm · ${p.instruction} · Zeile ${p.line}`; point.append(title); shape('text', { x: x + 9, y: y - 9, class: 'path-label' }).textContent = p.id; });
+      });
+    }
+    select.onchange = () => { filter = select.value; draw(); };
+    for (const [title, key, value] of [['Drehung', 'yaw', yaw], ['Neigung', 'pitch', pitch]]) {
+      const label = el('label', title), range = el('input'); range.type = 'range'; range.min = '-180'; range.max = '180'; range.value = value; range.setAttribute('aria-label', title);
+      range.oninput = () => { if (key === 'yaw') yaw = Number(range.value); else pitch = Number(range.value); draw(); }; label.append(range); controls.append(label);
+    }
+    wrapper.append(controls, svg); draw();
+    wrapper.append(el('p', `${data.segments.reduce((sum, s) => sum + s.points.length, 0)} Zielvorkommen · ${data.omitted.length} nicht darstellbar · Koordinatensysteme werden getrennt dargestellt.`, 'hint'));
+    if (data.omitted.length) wrapper.append(table(['Quellzeile', 'Nicht dargestellt'], data.omitted.map(p => [p.line, p.reason])));
+    return wrapper;
+  }
+  function render(context) {
+    lastContext = context; const { state, tab, send, root, detail } = context, data = state.engineering || {};
+    const nextScope = `${state.root}/${state.activeId}`;
+    if (scope !== nextScope) { scope = nextScope; watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
+    if (tab !== 'diagnostics') stopReplay();
+    const active = document.activeElement, focus = root.contains(active) && active.id ? { id: active.id, start: active.selectionStart, end: active.selectionEnd } : undefined;
+    const button = (label, action, extra = {}, disabled = false) => { const node = el('button', label); node.disabled = !!state.busy || disabled; node.onclick = () => send(action, extra); return node; };
+    const actions = (...nodes) => { const node = el('div', undefined, 'actions'); node.append(...nodes); return node; };
+    detail.hidden = tab !== 'compare' || !data.semantic;
+    if (!detail.hidden) {
+      const semantic = data.semantic;
+      detail.replaceChildren(card(`${semantic.name} · Online → Offline`, el('p', semantic.categories.join(' · ') || 'Bytegleich'), el('p', semantic.complete ? 'Erkannte Inhaltsunterschiede; maximal 100 Textänderungen.' : 'Enthält nicht vollständig interpretierte Bereiche. Byte-Diff zusätzlich prüfen.', 'hint'), table(['Bereich', 'Online', 'Offline'], semantic.changes.map(c => [c.category, c.before, c.after]))));
+      if (semantic.positions?.length) detail.append(table(['Position', 'Vorher: Frame / Tool', 'Nachher: Frame / Tool', 'Differenz der gespeicherten Komponenten'], semantic.positions.map(p => [p.id, `${p.before.frame} / ${p.before.tool}`, `${p.after.frame} / ${p.after.tool}`, p.delta ? p.delta.map(v => Number(v.toFixed(6))).join(', ') : 'Nicht im gleichen Bezugssystem'])));
+    }
+    if (!['diagnostics', 'positions', 'help'].includes(tab)) return;
+    if(tab==='diagnostics'){
+      if(!diagnosticView||diagnosticScope!==scope){diagnosticScope=scope;diagnosticView=makeDiagnostics();}
+      if(diagnosticView.root.parentNode!==root)root.replaceChildren(diagnosticView.root);
+      diagnosticView.update(state,data);return;
+    }
+    const nextStaticKey=JSON.stringify([scope,tab,state.busy,tab==='positions'?[data.inspection,data.projection]:data.help]);
+    if(staticKey===nextStaticKey&&staticNode?.parentNode===root)return;
+    staticKey=nextStaticKey;
+    root.replaceChildren();
+    if (tab === 'positions') {
+      root.append(actions(button('Quellen analysieren', 'inspect'), button('Job räumlich anzeigen', 'projection'), button('An Simulator übergeben', 'simulationExport')));
+      root.append(card('Räumliche Zielvorschau', projection(data.projection)));
+      const inspection = data.inspection;
+      root.append(card('Gespeicherte Positionen', el('p', 'RECTAN: X/Y/Z in mm, Rx/Ry/Rz in Grad; zusätzliche Komponenten unverändert. PULSE: Achsrohwerte. Keine Laufzeitauflösung.', 'hint'), table(['Job / Position', 'Typ / Frame / Tool', 'Komponenten', 'Verwendungen'], (inspection?.positions || []).map(p => [button(`${p.job} · ${p.spelling}`, 'openFile', { name: p.file }), `${p.type} · ${p.frame} · ${p.tool ?? '?'}`, p.values.join(', '), p.usages.map(u => `Z${u.line}: ${u.text}`).join('\n') || 'Keine statische Verwendung']))));
+      for (const definition of inspection?.definitions || []) {
+        const details = el('details'); details.append(el('summary', `${definition.name} · ${definition.records?.length || 0} Definitionen`));
+        if (definition.records) details.append(table(['Nummer', 'Name', 'TCP / User-Frame-Werte', 'Betroffene Jobs'], definition.records.map(r => [r.id, r.name || '—', (r.values || []).join(', ') || 'Keine kartesischen Werte erkannt', (r.jobs || []).join(', ')])));
+        details.append(el('pre', definition.lines.map(l => `${l.line}: ${l.text}`).join('\n'))); root.append(card('Tool- und Frame-Definitionen', details));
+      }
+    }
+    if (tab === 'help') {
+      root.append(card('Projektwerkzeuge', actions(button('Roboterordner importieren', 'sourceImport'), button('Job aus Vorlage', 'template'), button('Formatierung vorschauen', 'formatPreview'), button('Projektarchiv exportieren', 'archiveExport'))));
+      const query = el('input'); query.id = 'helpQuery'; query.type = 'search'; query.value = queryDraft; query.placeholder = 'WAIT, MOVJ, Positionen …'; query.setAttribute('aria-label', 'Hilfe durchsuchen'); query.oninput = () => { queryDraft = query.value; };
+      const search = () => send('helpSearch', { query: query.value }); query.onkeydown = event => { if (event.key === 'Enter') search(); }; const searchButton = button('Suchen', 'helpSearch'); searchButton.onclick = search;
+      root.append(card('INFORM-Hilfe & eigene Dokumentation', actions(query, searchButton, button('Hilfe zur Editorzeile', 'contextHelp')), el('p', 'Eigene Markdown- und Textdateien im Geräteordner unter .inform-help ablegen. Die Suche zeigt passende Textstellen.', 'hint')));
+      for (const result of data.help || []) root.append(card(result.title, el('p', result.text), el('small', result.source)));
+    }
+    staticNode=root.firstChild;
+    if (focus) { const node = document.getElementById(focus.id); if (node) { node.focus({ preventScroll: true }); if (typeof node.setSelectionRange === 'function' && focus.start !== null) node.setSelectionRange(focus.start, focus.end); } }
+  }
+  window.pidEngineering = { render };
+})();

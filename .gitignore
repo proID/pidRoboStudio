@@ -3,3 +3,9 @@ node_modules/
 .inform-reports/
 *.log
 tmp/
+dist/
+output/
+.playwright-cli/
+native/**/bin/
+native/**/obj/
+resources/native/

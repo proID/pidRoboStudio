@@ -1,0 +1,59 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const vscode = require('vscode');
+
+async function run() {
+  const output = process.env.STUDIO_TEST_RESULT;
+  const checks = [];
+  try {
+    const extension = vscode.extensions.getExtension('local.yaskawa-inform');
+    assert.ok(extension); await extension.activate(); checks.push('extension activated');
+    const commands = await vscode.commands.getCommands(); assert.ok(commands.includes('inform.studio.open'));
+    await vscode.commands.executeCommand('inform.studio.open'); checks.push('studio webview opened');
+    const root = vscode.workspace.workspaceFolders[0].uri.fsPath;
+    const { currentProject } = require(path.join(extension.extensionPath, 'src', 'studio-project')); await currentProject.open(root);
+    const models = require(path.join(extension.extensionPath, 'src', 'robot-model'));
+    const modelRoot = path.join(extension.extensionPath, 'resources', 'demo');
+    const model = await models.importModel(path.join(modelRoot, 'robot.urdf'), modelRoot, currentProject.folder());
+    assert.equal(model.joints.filter(j => j.type !== 'fixed').length, 6);
+    assert.equal((await models.readModel(currentProject.folder())).id, model.id);
+    assert.ok((await fs.stat(path.join(extension.extensionPath, 'resources', 'robot-viewer.js'))).size > 10000);
+    checks.push('bundled URDF parser, demo import, model persistence and WebGL assets available');
+    const hc20 = await require(path.join(extension.extensionPath, 'src', 'robot-presets')).importPreset('hc20', extension.extensionPath, currentProject.folder());
+    assert.equal(hc20.name, 'motoman_hc20'); assert.equal(Object.keys(hc20.assets).length, 14); assert.equal(hc20.mapping.confirmed, false);
+    checks.push('bundled HC20 with all DAE/STL assets imported in native extension host');
+    const nativeRoot = path.join(extension.extensionPath, 'resources/native/win32-x64');
+    const manifest = JSON.parse((await fs.readFile(path.join(nativeRoot, 'manifest.json'), 'utf8')).replace(/^\uFEFF/, ''));
+    for (const [name, hash] of Object.entries(manifest.files)) assert.equal(require('node:crypto').createHash('sha256').update(await fs.readFile(path.join(nativeRoot, name))).digest('hex'), hash, name);
+    const nativeCheck = require('node:child_process').spawnSync(path.join(nativeRoot, 'pidrobostudio-ymconnect.exe'), ['--self-test'], { windowsHide: true, encoding: 'utf8', timeout: 15000 });
+    assert.equal(nativeCheck.status, 0, nativeCheck.stderr || nativeCheck.error?.message); assert.equal(JSON.parse(nativeCheck.stdout).zeroStatusAccepted, true);
+    assert.equal(vscode.workspace.getConfiguration('inform').get('hses.poseSource'), 'auto');
+    checks.push('packaged YMConnect helper, self-contained runtime, hashes and default angle source verified offline');
+    const config = await vscode.commands.executeCommand('inform.studio.mcp.config');
+    const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+    const { StdioClientTransport } = require('@modelcontextprotocol/sdk/client/stdio.js');
+    const client = new Client({ name: 'native-test', version: '1.0.0' });
+    try {
+      await client.connect(new StdioClientTransport({ ...config.mcpServers.pidRoboStudio, stderr: 'pipe' }));
+      assert.equal((await client.listTools()).tools.length, 17);
+      const info = await client.callTool({ name: 'project_info' }); assert.ok(!info.isError, JSON.stringify(info)); assert.equal(JSON.parse(info.content[0].text).devices.length, 2);
+      const model = await client.callTool({ name: 'robot_model', arguments: { deviceId: currentProject.activeId } }); assert.ok(!model.isError, JSON.stringify(model)); assert.equal(JSON.parse(model.content[0].text).name, 'motoman_hc20');
+      checks.push('official MCP client via bundled Electron runtime/stdio into live IDE: tools, project, HC20 model');
+    } finally { await client.close(); await vscode.commands.executeCommand('inform.studio.mcp.stop'); }
+    for (const robot of ['r1', 'r2']) {
+      const source = vscode.Uri.file(path.join(root, 'robots', robot, 'MAIN.JBI'));
+      const document = await vscode.workspace.openTextDocument(source); await vscode.window.showTextDocument(document);
+      const definitions = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', source, new vscode.Position(4, 11));
+      assert.equal(definitions.length, 1); assert.ok(definitions[0].uri.fsPath.includes(path.join('robots', robot, 'TEST.JBI')));
+      const references = await vscode.commands.executeCommand('vscode.executeReferenceProvider', source, new vscode.Position(5, 6));
+      assert.ok(references.length > 0); assert.ok(references.every(item => item.uri.fsPath.includes(path.join('robots', robot))));
+      checks.push(`${robot}: scoped definitions and references`);
+    }
+    const html = await vscode.commands.executeCommand('inform.studio.open');
+    checks.push('studio can be revealed repeatedly');
+    await fs.writeFile(output, JSON.stringify({ success: true, checks }, null, 2));
+  } catch (error) { await fs.writeFile(output, JSON.stringify({ success: false, checks, error: error.stack }, null, 2)); throw error; }
+}
+module.exports = { run };

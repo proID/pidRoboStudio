@@ -1,0 +1,394 @@
+'use strict';
+
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const crypto = require('node:crypto');
+const { currentProject: project, StudioProject, localFiles, PROJECT_FILE, TYPES, inside } = require('./studio-project');
+const { RobotSession } = require('./studio-session');
+const { StudioService, hash } = require('./studio-service');
+const { studioHtml } = require('./studio-view');
+const { decodeVarname } = require('./varname-import');
+const { createEngineering } = require('./studio-engineering');
+const { dependencies } = require('./studio-analysis');
+const { createRobotTools } = require('./studio-robot');
+const { createStudioMcp } = require('./studio-mcp');
+const { LivePoller } = require('./studio-polling');
+const { transferComparedFile } = require('./studio-compare-actions');
+const { fileName } = require('./hses-client');
+
+function registerStudio(context, vscode) {
+  let panel, working = false, message = 'Bereit · Offline', actionEpoch = 0, treeKey;
+  const sessions = new Map();
+  const comparisons = new Map();
+  const plans = new Map();
+  const snapshots = new Map();
+  const poller = new LivePoller({ busy: () => working || !panel || !vscode.workspace.isTrusted || [...sessions.values()].some(item => item.busy) });
+  const poseInterval = () => vscode.workspace.getConfiguration('inform').get('hses.poseIntervalMs', 500);
+  const poseSource = () => vscode.workspace.getConfiguration('inform').get('hses.poseSource', 'auto');
+  const monitorInterval = () => vscode.workspace.getConfiguration('inform').get('hses.monitorIntervalMs', 1000);
+  let files = [], history = [];
+  const log = vscode.window.createOutputChannel('pidRoboStudio');
+  const treeChanged = new vscode.EventEmitter();
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 20);
+  status.text = '$(circuit-board) pidRoboStudio'; status.command = 'inform.studio.open'; status.show();
+  const dirty = file => vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty);
+  function session(device = project.device()) {
+    if (!device) throw new Error('Zuerst einen Roboter hinzufügen.');
+    if (!sessions.has(device.id)) {
+      const item = new RobotSession(device);
+      item.on('change', () => publish()); sessions.set(device.id, item);
+    }
+    return sessions.get(device.id);
+  }
+  function service(device = project.device()) {
+    const projectKey = crypto.createHash('sha256').update(project.root).digest('hex').slice(0, 16);
+    return new StudioService({ device, root: project.folder(device), storage: path.join(context.globalStorageUri.fsPath, 'studio', projectKey, device.id), dirty, progress: text => { message = text; publish(); } });
+  }
+  async function updateTransferComparison(device, transfer) {
+    const report = comparisons.get(device?.id);
+    if (!report || !transfer || transfer.root !== report.root || transfer.device.id !== device.id || transfer.device.host !== device.host || transfer.device.port !== device.port) return;
+    const updated = await service(device).updateComparisonFromTransfer(report, transfer);
+    if (project.device() === device && comparisons.get(device.id) === report) comparisons.set(device.id, updated);
+  }
+  function publish(extra = {}) {
+    const connection = sessions.get(project.activeId)?.snapshot();
+    const busy = working || [...sessions.values()].some(item => item.busy && !item.background);
+    status.text = `$(circuit-board) ${project.device()?.name || 'pidRoboStudio'}${connection?.state === 'online' ? ' · HSES' : ''}`;
+    const nextTreeKey = JSON.stringify([project.data?.devices, project.activeId]);
+    if (treeKey !== nextTreeKey) { treeKey = nextTreeKey; treeChanged.fire(); }
+    panel?.webview.postMessage({ type: 'state', state: { projectName: project.data?.name, root: project.root, devices: project.data?.devices || [], activeId: project.activeId, connection, busy, message, files, history, comparison: comparisons.get(project.activeId), plan: plans.get(project.activeId), engineering: engineering.view(project.device()), robot: robotTools.view(project.device()), mcp: mcp.view(), ...extra } });
+  }
+  async function refresh() {
+    if (project.device()) {
+      files = [...(await localFiles(project.folder())).entries()].map(([name, file]) => ({ name, file }));
+      history = await service().history();
+    } else { files = []; history = []; }
+    publish();
+  }
+  function resetSessions() { actionEpoch++; mcp.stop().catch(error => log.appendLine(error.message)); engineering.reset(); robotTools.reset(); for (const item of sessions.values()) item.dispose(); sessions.clear(); comparisons.clear(); plans.clear(); }
+  const pendingKey = root => 'studio.openFolder.' + crypto.createHash('sha256').update(path.sep === '\\' ? root.toLowerCase() : root).digest('hex');
+  async function workspaceRoots() {
+    return Promise.all((vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => fs.realpath(folder.uri.fsPath).catch(() => path.resolve(folder.uri.fsPath))));
+  }
+  async function containsProject(root) { return (await workspaceRoots()).some(folder => inside(folder, root)); }
+  async function openWorkspace(root) {
+    if (await containsProject(root)) { await vscode.commands.executeCommand('workbench.view.explorer'); return; }
+    // A folder switch restarts the extension host. Persist only a short-lived view
+    // request for the destination; never overwrite the previous workspace's project.
+    resetSessions();
+    const key = pendingKey(root);
+    await context.globalState.update(key, Date.now());
+    try { await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(root), { forceReuseWindow: true }); }
+    catch (error) { await context.globalState.update(key, undefined); throw error; }
+  }
+  async function open(root, withWorkspace = false) {
+    if (withWorkspace) {
+      // Validate before switching windows, while keeping the old project selected
+      // if the user cancels VS Code's unsaved-editor prompt.
+      const candidate = new StudioProject(); await candidate.open(root); root = candidate.root;
+      if (!await containsProject(root)) { await openWorkspace(root); return; }
+    }
+    resetSessions();
+    await project.open(root);
+    if (await containsProject(project.root)) await context.workspaceState.update('studio.projectRoot', project.root);
+    await refresh();
+    if (withWorkspace) await openWorkspace(project.root);
+  }
+  async function initialRoot() {
+    const folders = await workspaceRoots(), remembered = context.workspaceState.get('studio.projectRoot');
+    const candidates = typeof remembered === 'string' && (!folders.length || folders.some(folder => inside(folder, remembered))) ? [remembered, ...folders] : folders;
+    for (const root of new Set(candidates)) {
+      try { await fs.access(path.join(root, PROJECT_FILE)); return root; }
+      catch (error) { if (error.code !== 'ENOENT') log.appendLine(error.message); }
+    }
+  }
+  async function show() {
+    await initialize;
+    if (panel) { panel.reveal(); return; }
+    panel = vscode.window.createWebviewPanel('informStudio', 'pidRoboStudio', vscode.ViewColumn.One, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'resources')] });
+    const asset = name => panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'resources', name)).toString();
+    panel.webview.html = studioHtml({ nonce: crypto.randomBytes(24).toString('hex'), script: asset('studio.js'), engineeringScript: asset('studio-engineering.js'), robotScript: asset('robot-viewer.js'), style: asset('studio.css'), cspSource: panel.webview.cspSource });
+    panel.webview.onDidReceiveMessage(handle, undefined, context.subscriptions);
+    panel.onDidDispose(() => { actionEpoch++; panel = undefined; mcp.stop().catch(error => log.appendLine(error.message)); engineering.pause(); robotTools.reset(); for (const item of sessions.values()) item.disconnect(); }, undefined, context.subscriptions);
+    if (!project.root) {
+      const root = await initialRoot();
+      if (root) { try { await open(root); } catch (error) { if (error.code !== 'ENOENT') { message = error.message; publish(); } } }
+    }
+    await refresh();
+  }
+  async function snapshot(file, name) {
+    const key = crypto.randomBytes(12).toString('hex');
+    const uri = vscode.Uri.parse(`inform-snapshot:/${key}/${encodeURIComponent(name)}`);
+    snapshots.set(uri.toString(), decodeVarname(await fs.readFile(file)).text);
+    return uri;
+  }
+  async function diff(item, kind) {
+    const left = await snapshot(kind === 'plan' ? item.backup : item.onlineSnapshot, item.name);
+    const right = await snapshot(kind === 'plan' ? item.payload : item.offlineSnapshot, item.name);
+    await vscode.commands.executeCommand('vscode.diff', left, right, `${item.name}: ${kind === 'plan' ? 'Roboter → vorbereitet' : 'Online ↔ Offline'} · schreibgeschützte Momentaufnahme`);
+  }
+  async function handle(input) {
+    if (!input || typeof input.action !== 'string') return;
+    if (input.action === 'ready') { publish(); return; }
+    if (input.action === 'mcpStop') { await mcp.stop(); publish({ showTab: 'mcp' }); return; }
+    if (input.action === 'robotStop') { robotTools.pause(); sessions.get(project.activeId)?.cancel(); publish(); return; }
+    if (input.action === 'monitorStop') { engineering.pause(); sessions.get(project.activeId)?.cancel(); publish(); return; }
+    if (input.action === 'traceStop') { await engineering.handle(input, project.device()); publish(); return; }
+    if (input.action === 'cancel' || input.action === 'disconnect') {
+      actionEpoch++;
+      mcp.cancel();
+      engineering.pause();
+      robotTools.pause();
+      const item = sessions.get(project.activeId); if (input.action === 'cancel') item?.cancel(); else item?.disconnect(); return;
+    }
+    if (working || [...sessions.values()].some(item => item.busy && !item.background)) return;
+    if (!vscode.workspace.isTrusted) { await vscode.window.showErrorMessage('Studio benötigt einen vertrauenswürdigen Workspace.'); return; }
+    working = true; publish();
+    let nextTab;
+    const generation = actionEpoch;
+    try {
+      // Foreground clicks wait for the current background read instead of being dropped.
+      await Promise.all([...sessions.values()].filter(item => item.busy).map(item => item.waitForIdle()));
+      if (generation !== actionEpoch || !panel || !vscode.workspace.isTrusted) return;
+      const device = project.device(), previousRoot = project.root;
+      if (!['newProject', 'openProject', 'archiveImport', 'demoProject', 'saveDevice', 'select', 'refresh'].includes(input.action) && (!device || input.deviceId !== device.id)) throw new Error('Geräteauswahl ist nicht mehr aktuell.');
+      switch (input.action) {
+        case 'newProject': {
+          const chosen = (await vscode.window.showOpenDialog({ title: 'Ordner für neues Studio-Projekt', canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0];
+          if (!chosen) break;
+          if (chosen.scheme !== 'file') throw new Error('Studio-Projekte müssen lokal liegen.');
+          const name = await vscode.window.showInputBox({ title: 'Projektname', value: path.basename(chosen.fsPath) });
+          if (!name) break;
+          const created = new StudioProject(); await created.create(chosen.fsPath, name); await open(created.root, true); break;
+        }
+        case 'openProject': {
+          const chosen = (await vscode.window.showOpenDialog({ title: 'Studio-Projektdatei öffnen', canSelectMany: false, filters: { 'Studio-Projekt': ['json'] } }))?.[0];
+          if (chosen) { if (chosen.scheme !== 'file' || path.basename(chosen.fsPath) !== PROJECT_FILE) throw new Error(`${PROJECT_FILE} auswählen.`); await open(path.dirname(chosen.fsPath), true); } break;
+        }
+        case 'saveDevice': {
+          const proposed = input.device;
+          if (!proposed || typeof proposed !== 'object') throw new Error('Ungültige Gerätedaten.');
+          if (!['create', 'edit'].includes(input.mode)) throw new Error('Geräteaktion ist nicht eindeutig. Dialog erneut öffnen.');
+          const existing = input.mode === 'edit' && typeof proposed.id === 'string' && proposed.id ? project.device(proposed.id) : undefined;
+          if (input.mode === 'edit' && !existing) throw new Error('Der zu bearbeitende Roboter ist nicht mehr vorhanden. Dialog erneut öffnen.');
+          let id = existing?.id;
+          if (input.mode === 'create') do { id = crypto.randomBytes(6).toString('hex'); } while (project.device(id));
+          engineering.pause();
+          await project.saveDevice({ ...existing, ...proposed, id, installedOptions: existing?.installedOptions || [] });
+          engineering.reset();
+          robotTools.reset();
+          sessions.get(id)?.dispose(); sessions.delete(id); comparisons.delete(id); plans.delete(id); publish({ closeEditor: true }); break;
+        }
+        case 'select': engineering.pause(); robotTools.pause(); project.select(input.id); break;
+        case 'refresh': if (project.root) await open(project.root); break;
+        case 'connect':
+          if (vscode.env.remoteName) throw new Error('Roboterverbindungen im Studio benötigen ein lokales VS-Code-Fenster. SSH/WSL ist für diesen Pilot nicht freigegeben.');
+          await session(device).connect(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
+        case 'compare': {
+          const current = session(device); requireOnline(current);
+          comparisons.set(device.id, await current.run('Vergleichen', (client, signal) => service(device).compare(client, input.types, signal, input.names?.length ? input.names : undefined))); nextTab = 'compare'; break;
+        }
+        case 'setFileRule': {
+          if (!['archivedJobs', 'comparisonExcludedFiles'].includes(input.rule) || typeof input.enabled !== 'boolean') throw new Error('Ungültige Dateimarkierung.');
+          const name = fileName(input.name);
+          const known = files.some(item => item.name === name) || comparisons.get(device.id)?.files.some(item => item.name === name) || comparisons.get(device.id)?.skipped?.some(item => item.name === name) || device.archivedJobs.includes(name) || device.comparisonExcludedFiles.includes(name);
+          if (!known) throw new Error('Datei zuerst im Projekt oder Vergleich auswählen.');
+          const names = new Set(device[input.rule]);
+          if (input.enabled) names.add(name); else names.delete(name);
+          await project.saveDevice({ ...device, [input.rule]: [...names] });
+          break;
+        }
+        case 'openFile': {
+          const file = (await localFiles(project.folder(device))).get(input.name);
+          if (!file) throw new Error('Datei nicht im Geräteprojekt vorhanden.');
+          await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file))); break;
+        }
+        case 'compareDownload':
+        case 'compareUpload': {
+          const current = session(device), report = comparisons.get(device.id);
+          const checkCurrent = () => {
+            if (generation !== actionEpoch || project.device() !== device || !panel || !vscode.workspace.isTrusted) throw new Error('Übertragung abgebrochen oder Geräteauswahl geändert.');
+            requireOnline(current);
+          };
+          const result = await transferComparedFile({ direction: input.action === 'compareUpload' ? 'upload' : 'download', report, reportId: input.reportId, name: input.name, device, service: service(device), session: current, checkCurrent });
+          plans.delete(device.id);
+          const success = `${input.name}: ${result.outcome === 'changed' ? 'Stand dieser Datei aktualisiert. Gewünschte Aktion erneut anklicken' : result.outcome === 'different' ? 'übertragen; Rücklesung weicht ab. Unterschied prüfen oder Online übernehmen' : input.action === 'compareUpload' ? 'zum Roboter übertragen und rückgelesen' : 'online übernommen'}.`;
+          try {
+            await updateTransferComparison(device, result.report);
+            const updated = comparisons.get(device.id)?.files.find(file => file.name === input.name);
+            message = result.outcome === 'changed' && updated?.status === 'equal' ? `${input.name}: Online und Offline sind bereits gleich.` : success;
+            if (updated?.error) message += ` Anzeige dieser Datei: ${updated.error}`;
+          } catch (error) {
+            // Retain the view, but do not offer another transfer from a stale row.
+            if (comparisons.get(device.id) === report) comparisons.set(device.id, { ...report, state: 'partial', files: report.files.map(file => file.name === input.name ? { ...file, status: 'error', error: `Dateivergleich nicht aktualisiert: ${error.message}` } : file) });
+            message = `${success} Anzeige dieser Datei konnte nicht aktualisiert werden: ${error.message}`;
+          }
+          break;
+        }
+        case 'compareRefresh': {
+          const current = session(device); requireOnline(current);
+          const report = comparisons.get(device.id);
+          if (!report || report.id !== input.reportId || !report.files.some(file => file.name === input.name)) throw new Error('Dateizeile ist nicht mehr aktuell.');
+          const updated = await current.run('Datei aktualisieren', (client, signal) => service(device).refreshComparedFile(client, report, input.name, signal));
+          if (project.device() === device && comparisons.get(device.id) === report) comparisons.set(device.id, updated);
+          message = `${input.name}: Dateistand aktualisiert.`; break;
+        }
+        case 'diff': {
+          const report = input.kind === 'plan' ? plans.get(device.id) : comparisons.get(device.id);
+          const item = report?.files.find(file => file.name === input.name);
+          if (!item || item.error) throw new Error('Kein vollständiger Vergleich für diese Datei.');
+          await diff(item, input.kind); break;
+        }
+        case 'prepare': {
+          const current = session(device); requireOnline(current);
+          const related = await dependencies(project.folder(device), input.names || []);
+          let names = input.names;
+          if (related.added.length || related.missing.length || related.unresolved.length) {
+            const detail = `Zusätzliche Unterjobs: ${related.added.join(', ') || 'keine'}\nFehlend: ${related.missing.map(item => item.target).join(', ') || 'keine'}\nDynamische Aufrufe: ${related.unresolved.length}`;
+            const choice = await vscode.window.showWarningMessage('Job-Abhängigkeiten im Transfer prüfen', { modal: true, detail }, 'Unterjobs einbeziehen', 'Nur Auswahl');
+            if (!choice) break; if (choice === 'Unterjobs einbeziehen') names = related.names;
+          }
+          plans.delete(device.id);
+          const plan = await current.run('Upload vorbereiten', (client, signal) => service(device).prepare(client, names, signal)); plan.dependencies = related;
+          plans.set(device.id, plan); nextTab = 'plan'; break;
+        }
+        case 'apply': {
+          const current = session(device); requireOnline(current); const plan = plans.get(device.id);
+          if (!plan || plan.state !== 'prepared') throw new Error('Zuerst einen aktuellen Transferplan vorbereiten.');
+          const detail = plan.files.map(item => `${item.name}: ${item.state === 'unchanged' ? 'unverändert' : item.existed ? 'ersetzen, Original gesichert' : 'neu'} · ${item.check.summary} · ${item.check.diagnostics.length} Warnung(en)`).join('\n');
+          const yes = await vscode.window.showWarningMessage(`${plan.files.length} Datei(en) auf ${device.name} (${device.host}:${device.port}) laden?`, { modal: true, detail }, 'Auf Roboter laden');
+          if (yes === 'Auf Roboter laden') {
+            await current.run('Übertragen', async (client, signal) => {
+              try { await service(device).apply(client, plan, signal); }
+              catch (error) { if (signal.aborted || !plan.files.some(file => file.state === 'verification-mismatch' && file.readback)) throw error; }
+            });
+            await updateTransferComparison(device, plan);
+            message = plan.state === 'verified' ? 'Übertragung abgeschlossen; betroffene Dateizeilen aktualisiert.' : 'Rücklesung weicht ab; Transfer angehalten und betroffene Dateizeilen aktualisiert.';
+            if (!comparisons.has(device.id)) nextTab = 'history';
+          } break;
+        }
+        case 'downloadAll':
+        case 'downloadPick':
+        case 'download': {
+          const current = session(device); requireOnline(current);
+          const downloaded = await current.run('Herunterladen', async (client, signal) => {
+            const all = input.action === 'downloadAll';
+            const pick = input.action === 'downloadPick';
+            const requested = !all && !pick && input.names?.length ? input.names.map(fileName) : undefined;
+            const types = requested ? [...new Set(requested.map(name => name.split('.').pop()))] : input.types;
+            const available = await service(device).list(client, all ? TYPES : types, signal);
+            let names = requested || [...available];
+            if (pick) {
+              if (!available.size) throw new Error('Keine Online-Dateien für die gewählten Dateitypen gefunden.');
+              const chosen = await vscode.window.showQuickPick([...available].sort().map(name => ({ label: name })), { canPickMany: true, title: 'Dateien vom Roboter laden', placeHolder: 'Dateinamen suchen und eine oder mehrere Dateien auswählen' });
+              if (!chosen?.length) return;
+              names = chosen.map(item => item.label);
+            }
+            if (signal.aborted || generation !== actionEpoch || project.device() !== device) throw new Error('Laden abgebrochen.');
+            if (names.some(name => !available.has(name))) throw new Error('Auswahl enthält Dateien außerhalb der gewählten Online-Dateitypen.');
+            const locals = await localFiles(project.folder(device)); const expected = new Map();
+            for (const name of names) if (locals.has(name)) expected.set(name, hash(await service(device).readLocal(locals.get(name))));
+            if (expected.size && await vscode.window.showWarningMessage(`${expected.size} lokale Datei(en) ersetzen? Die bisherigen Dateien werden gesichert.`, { modal: true, detail: [...expected.keys()].join('\n') }, 'Laden') !== 'Laden') return;
+            return service(device).download(client, names, signal, expected);
+          });
+          await updateTransferComparison(device, downloaded);
+          message = downloaded ? 'Dateien geladen; betroffene Dateizeilen aktualisiert.' : 'Laden abgebrochen.'; break;
+        }
+        case 'report': {
+          const report = history.find(item => item.id === input.id); if (!report) throw new Error('Bericht nicht gefunden.');
+          const document = await vscode.workspace.openTextDocument({ language: 'json', content: JSON.stringify(report, null, 2) }); await vscode.window.showTextDocument(document); break;
+        }
+        case 'restore': {
+          const current = session(device); requireOnline(current); const report = history.find(item => item.id === input.id);
+          if (!report) throw new Error('Sicherung nicht gefunden.');
+          const backupFiles = new Map();
+          for (const item of report.files) if (item.existed && item.backup) {
+            if (hash(await fs.readFile(item.backup)) !== item.beforeHash) throw new Error(`${item.name}: Sicherung wurde verändert.`);
+            backupFiles.set(item.name, item.backup);
+          }
+          plans.delete(device.id);
+          plans.set(device.id, await current.run('Wiederherstellung vorbereiten', (client, signal) => service(device).prepare(client, [...backupFiles.keys()], signal, backupFiles))); nextTab = 'plan'; break;
+        }
+        case 'graph': await vscode.commands.executeCommand('inform.showJobGraph', vscode.Uri.file(project.folder(device))); break;
+        default: nextTab = await mcp.handle(input) || await robotTools.handle(input, device) || await engineering.handle(input, device); if (!nextTab) throw new Error('Unbekannte Studio-Aktion.');
+      }
+      // Archive baseline restoration must finish before the folder switch can
+      // terminate this host. Demo/import callbacks load metadata first.
+      if (['archiveImport', 'demoProject'].includes(input.action) && project.root && project.root !== previousRoot) await openWorkspace(project.root);
+      if (!['connect', 'select', 'openProject', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
+    } catch (error) {
+      if (error.transferReport) {
+        try { await updateTransferComparison(project.device(), error.transferReport); }
+        catch (updateError) { log.appendLine(`Dateianzeige: ${updateError.message}`); }
+      }
+      message = error.message; log.appendLine(`${new Date().toISOString()} ${error.stack || error.message}`);
+      // Non-modal notifications resolve only when closed; never hold the action lock for that.
+      void vscode.window.showErrorMessage(error.message);
+    }
+    finally { working = false; try { await refresh(); } catch (error) { message = error.message; } publish({ showTab: nextTab }); }
+  }
+  function requireOnline(current) {
+    if (vscode.env.remoteName) throw new Error('HSES-Studio nur im lokalen VS-Code-Fenster verwenden.');
+    if (current.snapshot().state !== 'online' || !current.connected) throw new Error('Zuerst Verbindung prüfen.');
+  }
+  const engineering = createEngineering({ project, vscode, context, service, session, dirty, publish, requireOnline, poller, monitorInterval,
+    busy: () => working || !panel || [...sessions.values()].some(item => item.busy), comparison: id => comparisons.get(id), refreshProject: open,
+    snapshot: async (title, before, after) => {
+      const key = crypto.randomBytes(12).toString('hex'); const left = vscode.Uri.parse(`inform-snapshot:/${key}/before.JBI`), right = vscode.Uri.parse(`inform-snapshot:/${key}/after.JBI`);
+      snapshots.set(left.toString(), before); snapshots.set(right.toString(), after); await vscode.commands.executeCommand('vscode.diff', left, right, title);
+    }
+  });
+  const robotTools = createRobotTools({ project, vscode, context, service, session, publish, requireOnline, poller, poseInterval, poseSource, post: value => panel?.webview.postMessage(value), busy: () => working || !panel || [...sessions.values()].some(item => item.busy) });
+  const mcp = createStudioMcp({ project, vscode, context, service, session, dirty, robotTools, plans, comparisons, requireOnline, publish,
+    pause: () => { engineering.pause(); robotTools.pause(); }, showTab: showTab => publish({ showTab }),
+    preview: async (title, before, after) => {
+      const key = crypto.randomBytes(12).toString('hex'), left = vscode.Uri.parse(`inform-snapshot:/${key}/before.JBI`), right = vscode.Uri.parse(`inform-snapshot:/${key}/after.JBI`);
+      snapshots.set(left.toString(), before); snapshots.set(right.toString(), after); await vscode.commands.executeCommand('vscode.diff', left, right, title);
+    },
+    withOperation: async callback => {
+      if (!panel || !vscode.workspace.isTrusted) throw new Error('Studio-Fenster öffnen und Workspace-Vertrauen prüfen.');
+      if (working || [...sessions.values()].some(item => item.busy)) throw new Error('IDE ist beschäftigt. Später erneut lesen; Schreibaufträge niemals automatisch wiederholen.');
+      working = true; message = 'MCP · KI-Auftrag wird bearbeitet'; publish();
+      try { const result = await callback(); message = 'MCP · Auftrag abgeschlossen'; return result; }
+      catch (e) { message = `MCP · ${e.message}`; throw e; }
+      finally { working = false; try { await refresh(); } catch (e) { message = e.message; } publish(); }
+    }
+  });
+  context.subscriptions.push(mcp);
+  context.subscriptions.push(robotTools);
+  let heartbeatNext = 0;
+  poller.add({ ready: () => !!sessions.get(project.activeId)?.connected,
+    due: () => Math.max(heartbeatNext, (Date.parse(sessions.get(project.activeId)?.lastSeen) || 0) + 15000),
+    run: async () => { heartbeatNext = Date.now() + 15000; try { await sessions.get(project.activeId)?.poll(); } catch (error) { message = error.message; publish(); } }
+  });
+  const onProject = () => { publish(); };
+  project.on('change', onProject);
+  context.subscriptions.push(log, treeChanged, status,
+    vscode.workspace.registerTextDocumentContentProvider('inform-snapshot', { provideTextDocumentContent: uri => snapshots.get(uri.toString()) || '' }),
+    vscode.commands.registerCommand('inform.studio.open', show),
+    vscode.commands.registerCommand('inform.studio.mcp.start', async () => { await show(); const file = await mcp.start(); publish({ showTab: 'mcp' }); return file; }),
+    vscode.commands.registerCommand('inform.studio.mcp.stop', () => mcp.stop()),
+    vscode.commands.registerCommand('inform.studio.mcp.config', async () => { await show(); const config = await mcp.config(); await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'json', content: JSON.stringify(config, null, 2) })); return config; }),
+    vscode.commands.registerCommand('inform.studio.selectDevice', async id => { await show(); await handle({ action: 'select', id }); }),
+    vscode.window.registerTreeDataProvider('inform.devices', {
+      onDidChangeTreeData: treeChanged.event,
+      getChildren: () => project.data?.devices || [],
+      getTreeItem: device => { const item = new vscode.TreeItem(device.name); item.description = `${device.host}${device.id === project.activeId ? ' · aktiv' : ''}`; item.iconPath = new vscode.ThemeIcon('circuit-board'); item.command = { command: 'inform.studio.selectDevice', title: 'Gerät öffnen', arguments: [device.id] }; return item; }
+    }),
+    { dispose: () => { poller.dispose(); engineering.dispose(); resetSessions(); project.off('change', onProject); panel?.dispose(); } }
+  );
+  // Open project metadata without initiating any robot traffic.
+  const initialize = (async () => {
+    const root = await initialRoot(); if (!root) return false;
+    if (!await containsProject(root)) { await open(root, true); return false; }
+    const key = pendingKey(await fs.realpath(root)), pending = context.globalState?.get(key);
+    const restoreView = typeof pending === 'number' && Date.now() - pending >= 0 && Date.now() - pending < 300000;
+    if (pending !== undefined) await context.globalState.update(key, undefined);
+    await open(root);
+    if (restoreView) await vscode.commands.executeCommand('workbench.view.explorer');
+    return restoreView;
+  })().catch(error => { if (error.code !== 'ENOENT') log.appendLine(error.message); return false; });
+  initialize.then(restoreView => { if (restoreView || vscode.workspace.getConfiguration('inform').get('studio.openOnStartup', false)) return show(); }).catch(error => log.appendLine(error.message));
+}
+
+module.exports = { registerStudio };

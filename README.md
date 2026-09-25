@@ -1,6 +1,34 @@
-# Yaskawa/Motoman INFORM for Visual Studio Code
+# pidRoboStudio
 
-Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
+Language support for Yaskawa/Motoman INFORM job files (`.JBI`) and pidRoboStudio, a graphical engineering workspace for internal use.
+
+Repository: [proID/pidRoboStudio](https://github.com/proID/pidRoboStudio). Entwicklung mit Codex: [Worktree-Setup](docs/WORKTREES.md).
+
+## pidRoboStudio 0.5.10
+
+Neu in 0.5.10: Über **Markierung** in einer Dateizeile lassen sich JBI-Jobs **als archiviert markieren** und beliebige Einzeldateien **vom Vergleich ausschließen**. Archivierte Jobs dienen als Referenz; der Ausschluss eignet sich beispielsweise für Laufzeitdaten. Beide Markierungen blenden die Dateien sofort aus **Online / Offline** aus und überspringen ihre Inhalte bei späteren Vergleichen. **Ausgeblendete anzeigen** macht die Markierungen sichtbar und ermöglicht das Aufheben, auch ohne Verbindung. Die Anzahl ausgenommener Dateien bleibt sichtbar. Nach dem Aufheben eine zuvor übersprungene Datei erneut vergleichen.
+
+Die Listen `archivedJobs` und `comparisonExcludedFiles` werden pro Roboter in `proinform.project.json` gespeichert. Es werden keine Dateien gelöscht, verschoben oder auf dem Roboter verändert. Projektdateien, Downloads und Sicherungen bleiben verfügbar; Archivierung ist eine manuelle Kennzeichnung und keine automatische Feststellung, dass ein Job unbenutzt ist. Dateien werden nicht pauschal nach Dateityp ausgeschlossen.
+
+Neu in 0.5.9: Einzelne Projektdateien direkt über **Vergleichen** oder **Vom Roboter laden** in der jeweiligen Zeile bearbeiten. Für mehrere Dateien die Kästchen markieren und **Auswahl vergleichen** bzw. **Auswahl laden** verwenden. **Einzelne Dateien laden …** öffnet eine durchsuchbare Online-Dateiauswahl für die markierten Dateitypen, auch wenn die Dateien lokal noch fehlen. Bestehende lokale Dateien werden nach Bestätigung mit Sicherung ersetzt.
+
+Neu in 0.5.8: **Roboter hinzufügen** vergibt immer eine neue Geräte-ID. Das Formular trennt Anlegen und Bearbeiten ausdrücklich; auch nach dem Bearbeiten oder Abbrechen eines anderen Geräts bleiben vorhandene Roboter unverändert. Mehrere Roboter behalten getrennte Quellordner und Einstellungen.
+
+Übertragungen aktualisieren die betroffenen Vergleichszeilen direkt aus den empfangenen Daten, ohne weitere Roboterabfrage oder Gesamtvergleich. Rückleseabweichungen bleiben als Unterschied prüfbar. Tabelle, Auswahl und Scrollposition bleiben erhalten. **Datei aktualisieren** prüft eine ungeklärte Zeile gezielt; **Dateitypen vergleichen** startet ohne Dateiauswahl den vollständigen Vergleich der markierten Typen.
+
+Neu in 0.5.2: **YMConnect liest Gelenkwinkel direkt vom Controller**. Unter **Verbinden → 3D-Roboter → Live-Achsen lesen** erscheinen Pulse und Winkel in Grad; das passende HC20DTP-Modell folgt ohne manuelle Pulsfaktoren. Die Windows-x64-Pakete enthalten den lesenden Hilfsprozess und seine Laufzeitdateien. Auf dem Roboter muss dafür nichts installiert werden. Einstellungen, Modellprüfung und Fehlerverhalten: `docs/YMCONNECT.md`.
+
+Neu: **3D-Roboter → HC20-Modell wählen** lädt die mitgelieferten ROS-Industrial-Modelle samt Meshes für HC20/HC20DT/HC20XP oder HC20DTP. **KI / MCP** verbindet einen lokalen KI-Client mit Projektdateien, Analysen und HSES. Änderungen werden in der IDE geprüft und bestätigt; „Nur lesend“ bleibt verbindlich. Einrichtung und Grenzen stehen in `docs/MCP.md` und `docs/ROBOT-3D.md` (im Paket enthalten).
+
+**INFORM: pidRoboStudio öffnen** öffnet die Geräte- und Projektoberfläche: Roboterprofile mit eigenen Quellordnern, Verbinden/Trennen, „Alles laden“, Online/Offline-Vergleich nach Dateityp, schreibgeschützte Diffs, Transfer-Vorschau und Sicherungsverlauf. Neue Geräte sind standardmäßig **nur lesend**. Es erfolgt keine automatische Roboterverbindung.
+
+Zusätzlich zur VSIX gibt es ein eigenständig startbares Windows-x64-Paket auf Code-OSS-/VSCodium-Basis: `dist/pidRoboStudio-0.5.8-win32-x64.zip` entpacken und `pidRoboStudio.cmd` starten. VS Code muss dafür nicht installiert sein. Dies ist ein internes portables Pilotpaket; signierter Installer und automatische Updates gehören noch nicht dazu.
+
+Neu in 0.5.1: Live-Pulse funktionieren auch ohne bestätigte 3D-Zuordnung. Die Oberfläche behält Zeichenfläche und Eingabefelder bei Live-Updates. Achsen werden standardmäßig alle 500 ms, Diagnosedaten alle 1.000 ms gelesen; Soll-/Istintervall und Abfragedauer sind sichtbar. Einstellungen: `inform.hses.poseIntervalMs` und `inform.hses.monitorIntervalMs`. Ursachen und Messungen: `docs/LIVE-UPDATES.md`.
+
+Projektformat, Bedienung, Build und dokumentierte Testgrenzen stehen in `docs/STUDIO.md`, der Umsetzungsstand zum IDE-Plan in `docs/IDE-PLAN.md` (beide im Paket enthalten).
+
+Neu in 0.4.0: lesende Live-Diagnose und Watchlisten, Signalaufzeichnung mit Offline-Wiedergabe, semantische Vergleiche, Basisstände mit Drei-Wege-Konflikten, Positions-/Tool-/Frame-Inspektor, statische räumliche Zielvorschau, Transferabhängigkeiten, Projektarchive, lokale Wiederherstellung, Demo und Programmierhilfe. Bedienung und konkrete Grenzen: `docs/ENGINEERING.md`. Der Herstellervergleich steht in `docs/FEATURE-RESEARCH.md`.
 
 ## Features
 
@@ -17,15 +45,40 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`).
 - Project-wide reference counts appear only when hovering a variable, position, signal, or register; the hover link opens all live locations without adding permanent editor decorations. Rebuild the remaining project index on demand with **INFORM: Projektindex und Verweise aktualisieren**.
 - Virtual variable names from `.inform-symbols.json`: inlay hints, hover text and alias completion without changing the JBI file.
 
+## URDF und erweiterte HSES-Funktionen (0.4.0)
+
+Der Reiter **3D-Roboter** importiert URDF mit STL-/DAE-Meshes, zeigt Gelenkregler, FK und Offline-IK und liest Live-Achsen. Für die Nachführung wird eine zum Modell passende Winkelzuordnung oder eine bestätigte Pulszuordnung benötigt; seit 0.5.2 ist die HC20-Konvention für passende mitgelieferte Modelle hinterlegt. **HSES-Steuerung** erschließt die 44 dokumentierten Roboterbefehle mit Schreibsperre, Zielbestätigung und Protokoll; zusätzlich Joblöschung mit Sicherung und CMOS-Backup-Download. Details und tatsächliche Grenzen: `docs/ROBOT-3D.md` und `docs/HSES-CAPABILITIES.md`.
+
 ## Install
 
 Open the generated `.vsix` in VS Code with **Extensions: Install from VSIX...**, or run:
 
 ```powershell
-code --install-extension yaskawa-inform-0.1.16.vsix
+code --install-extension yaskawa-inform-0.5.8.vsix
 ```
 
 Restart/reload VS Code if an already-open `.JBI` file does not switch automatically. The language shown in the status bar should be **Yaskawa INFORM**.
+
+### Dateien direkt mit dem Roboter austauschen (HSES)
+
+In den VS-Code-Einstellungen `inform.hses.host` auf die IPv4-Adresse des Controllers setzen. Ohne Eintrag fragt der Befehl die Adresse für diese Aktion ab. `inform.hses.port` ist standardmäßig **10041/UDP**; Wartezeit und Wiederholungen sind über `inform.hses.timeoutMs` und `inform.hses.retries` einstellbar. Der High Speed Ethernet Server muss am Controller verfügbar und freigegeben sein; Netzwerk und Firewall müssen UDP-Antworten zulassen. Controllerabhängige Freigaben und Schreibrechte gemäß Ethernet-Handbuch einrichten. In Remote/SSH/WSL-Workspaces läuft die Verbindung vom Extension-Host aus, der den Roboter erreichen können muss.
+
+- **INFORM: Dateien vom Roboter laden (HSES)**: **Alles laden** wählen, um sämtliche über HSES aufgelisteten Dateien der Typen JBI, DAT, CND, PRM, SYS und LST in einen gewählten Zielordner zu laden. Alternativ einen Dateityp wählen und einzelne Dateien markieren. Bereits vorhandene lokale Dateien werden nur nach Bestätigung überschrieben. Ungespeicherte Editoränderungen verhindern das Überschreiben. „Alles laden“ ist kein vollständiges Controller-Systembackup; es umfasst die über diese HSES-Dateilisten verfügbaren Dateien.
+- **INFORM: Datei auf Roboter laden (HSES)**: gespeicherte Datei auswählen, Vergleich zum Roboterstand prüfen und Zieladresse/Dateiname bestätigen. Auch im JBI-Kontextmenü verfügbar. Vorhandene Roboterdateien werden vorher gesichert; JBI-Dateien werden auf Jobname, Struktur und Controllerdiagnosen geprüft. Nach dem Upload wird die Datei zurückgelesen und bytegenau verglichen.
+
+Uploads speichern Original, Upload-Snapshot und `transfer.json` im globalen Erweiterungsspeicher unter `hses/<Zeitstempel>/`. Der genaue Pfad steht im Ausgabekanal **INFORM HSES**. Die Vergleichsansicht zeigt Textänderungen; die Bestätigung nennt erkannte Codierung und Zeilenenden. Übertragene Bytes werden nicht umcodiert oder formatiert. DAT/CND/PRM/SYS/LST erhalten keine inhaltliche Controllerprüfung. Statische JBI-Prüfungen garantieren keine sichere Roboterbewegung.
+
+HSES-Aktionen benötigen Workspace-Vertrauen und laufen einzeln. Fortschrittsmeldungen bieten einen Abbruch. Bei einem Mehrfachdownload bleiben bereits vollständig gespeicherte Dateien erhalten. Nach abgebrochenem oder fehlgeschlagenem Upload kann der Roboterstand ungewiss sein; Bericht, Backup und Controller prüfen. Ein Rückleseunterschied wird gemeldet, auch wenn der Controller die Datei beim Laden normalisiert. Es gibt kein automatisches Löschen, Zurückrollen oder Starten von Jobs. Ob bestehende Dateien überschrieben werden dürfen, entscheidet der Controller; Fehler zeigen Status und Zusatzstatus an.
+
+Protokollreferenz: [Yaskawa HSES File Operations](https://knowledge.motoman.com/hc/en-us/articles/21743066078871-High-Speed-Ethernet-Server-File-Operations). Die Implementierung wurde mit einem lokalen UDP-Simulator getestet; die Inbetriebnahme an einem realen Controller steht noch aus.
+
+### Online/Offline-Vergleich
+
+**INFORM: Online/Offline vergleichen (HSES)** ist über die Befehlspalette und das JBI-Kontextmenü verfügbar. Einen oder mehrere Dateitypen (JBI, DAT, CND, PRM, SYS, LST) und den Offline-Ordner auswählen. Verglichen werden die gespeicherten Dateien direkt in diesem Ordner, ohne Unterordner. Dateinamen werden ohne Unterscheidung der Groß-/Kleinschreibung zugeordnet; mehrdeutige lokale Namen brechen den Vergleich ab.
+
+Die Ergebnisliste zeigt **Gleich**, **Geändert**, **Nur online**, **Nur offline** oder **Fehler** und lässt sich nach Dateiname und Status durchsuchen. Gleichheit bedeutet Bytegleichheit, einschließlich Codierung und Zeilenenden. Ungespeicherte Editoränderungen und fehlgeschlagene Downloads werden als Fehler angezeigt. Datei auswählen, um Online links und Offline rechts als Momentaufnahmen zu öffnen; bei einseitig vorhandenen Dateien ist die fehlende Seite leer. Mit Esc die Ergebnisliste schließen.
+
+Die Originaldateien und der Roboter werden nicht verändert. Momentaufnahmen und `compare.json` mit SHA-256-Prüfsummen liegen im Erweiterungsspeicher unter `hses/compare-…`; der Ausgabekanal **INFORM HSES** nennt den Pfad. Der Vergleich erfasst jede Datei zum jeweiligen Lesezeitpunkt, keinen atomaren Gesamtstand des laufenden Controllers. Für einen aktuellen Stand den Befehl erneut ausführen.
 
 ### Automatic COMM version on save
 

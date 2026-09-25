@@ -1,5 +1,127 @@
 # Changelog
 
+## 0.5.10
+
+- Add reversible, per-robot archived-job and comparison-exclusion lists to the project manifest. Archive labels apply only to JBI files; neither label changes or deletes robot/local files.
+- Hide marked files immediately in Online/Offline. “Ausgeblendete anzeigen” reveals labels and reversal actions, including online-only jobs. Local project files remain visible as references.
+- Skip marked files before content reads during comparisons, including selected comparisons. Preserve exclusion metadata in reports and baseline coverage; downloads and backups remain available independently.
+- Test persistence, robot isolation, invalid rules, offline reversal and exact comparison read counts.
+
+## 0.5.9
+
+- Compare selected files only; explicit selections determine file types and never download unrelated file contents.
+- Add per-file compare/download actions to project rows and a searchable online file picker for downloading individual files without a prior full comparison.
+- Show selection counts in toolbar actions. Preserve local overwrite confirmation, backups and unsaved-edit protection.
+- Cover selected comparisons, online-only files, cancelled selection, invalid names and single-file download backups with host regressions.
+
+## 0.5.8
+
+- Fix adding a robot after editing or cancelling another robot's properties: explicitly clear the hidden device ID instead of relying on form reset.
+- Separate create/edit requests. Creation always allocates a fresh ID on the host, ignoring stale form IDs; editing requires an existing target and preserves other robots and non-form settings.
+- Cover repeated additions, edit/cancel followed by create, distinct IDs, persisted project contents and invalid edit targets with host and browser regressions.
+
+## 0.5.7
+
+- Update comparison rows from persisted download/upload-readback receipts with no additional robot reads. Keep comparisons available after toolbar transfers as well as row actions.
+- Preserve and display differing readback bytes instead of discarding them behind an error popup. Byte differences remain explicit and are never reported as verified equality; users can inspect or accept the online content.
+- Refresh only a stale file's row from the transfer check and allow retry without a full comparison. Add explicit single-file recovery for uncertain rows. Keep backups, cancellation, read-only and dirty-document protections.
+- Diagnose the reported FC_ALIGN/FC_CALCDROP mismatches using read-only controller downloads: the controller reordered position records. Add regressions for differing/missing readback, stale-file retry, batch transfers and exact read counts.
+
+## 0.5.6
+
+- Refresh only the transferred file after a comparison row action instead of clearing the report and downloading every file again. Preserve other rows, the current tab, selections and scroll position; keep full comparison as an explicit action.
+- Retain original snapshots, update the transferred row's byte/semantic/baseline comparison and persist the result. Failed or cancelled refreshes keep the table visible and mark only the affected row for review.
+- Verify both directions, unrelated-file isolation, error/cancellation handling and persistent browser rows with selection/scroll regression checks.
+
+## 0.5.5
+
+- Transfer individual comparison rows directly when clicking Online übernehmen or Zum Roboter senden, without automatically opening a diff or showing a confirmation popup. Keep Unterschied available as a manual action.
+- Preserve original backups, preflight, readback verification, comparison hash checks, cancellation and read-only protection. MCP/AI requests retain their IDE confirmations.
+
+## 0.5.4
+
+- Add per-file Online übernehmen and Zum Roboter senden buttons to changed comparison rows; one-sided files expose their available direction. Keep upload disabled for read-only devices and all transfers disabled while offline or busy.
+- Preview and confirm exactly the clicked file, preserving backups, byte identity, upload preflight and readback verification. Bind each action to the current comparison and reject files changed since that comparison or during confirmation. Refresh the comparison after a successful transfer.
+
+## 0.5.3
+
+- Open the project directory as a VS Code workspace when selecting or creating a Studio project. Restore the Studio view after the window switches, preserve the previous workspace's remembered project, and ignore stale project roots belonging to another workspace.
+
+## 0.5.2
+
+- Read live joint angles through the official YMConnect 1.1.10 SDK using a bundled, self-contained Windows x64 helper. The private protocol exposes only reads and runs under the existing robot session lock.
+- Display degrees alongside raw HSES pulses. Map known matching HC20/HC20DTP kinematics to URDF joints after checking robot identity, axis order, limits and freshness; preserve all stored pulse calibrations.
+- Show precise failures and fall back to raw HSES with bounded SDK retry intervals. Kill cancelled/timed-out helpers before releasing the session; provide `inform.hses.poseSource = hses` to disable direct angles.
+- Include .NET and app-local Visual C++ runtime files, licenses and a hash manifest in VSIX and portable packages; no robot-side installation.
+- Verify 25 angle samples and 12 diagnostic samples on the authorized HC20DTP/YRC1000micro using reads only, all valid. Cover protocol errors, model mismatches, cancellation, fallback and stable browser rendering with regression checks.
+
+## 0.5.1
+
+- Read live controller pulses even when no URDF or confirmed pulse-to-joint mapping exists. Show raw axes, freshness, polling timing and the exact reason that a 3D pose is unavailable; never infer missing calibration.
+- Preserve the WebGL canvas, diagnostic cards, watch drafts and input focus across live updates. Avoid rebuilding unchanged device lists, file tables and other panels.
+- Serialize background polling with fair request-start deadlines: axes default to 500 ms, diagnosis to 1,000 ms, both configurable from 250 to 5,000 ms. Display actual intervals and query durations; slow responses cannot build a request backlog.
+- Keep heartbeat checks in the background, refresh connection freshness on successful reads, retry transient live-read failures and wait for an active background read before handling foreground clicks.
+- Verify both streams together on the authorized YRC1000micro using reads only: 24 pulse samples and 12 diagnostic samples without errors. Regression tests and browser checks cover the previous calibration blocker, connection flashing, stable canvas, focus and stale values.
+
+## 0.5.0
+
+- Bundle pinned ROS-Industrial HC20/HC20DT/HC20XP and HC20DTP models with original Xacro, DAE/STL meshes, material sources, attribution and hashes. Generate plain URDF without ROS; select presets in the 3D view and default to `tool0`.
+- Add a local standard MCP stdio server with 17 project, analysis, model and HSES tools plus two resources. Generate client configuration using the bundled IDE runtime.
+- Route MCP actions through the running trusted IDE, authenticated loopback IPC and existing robot sessions. Show local edits/uploads as diffs and require IDE confirmation for changes. Preserve read-only enforcement, audit/backup records, stale-hash rejection and single-attempt controls.
+- Invalidate pending approvals on cancellation, stop or project changes. Verify the official MCP client over stdio, loopback controller behavior, HC20 meshes in WebGL and the native extension host.
+
+## 0.4.0
+
+- Add a bundled Three.js/WebGL URDF viewer with STL/DAE and texture import, validated local assets, joint limits/mimic joints, FK and a numerical offline pose IK solver.
+- Persist robot models and verified pulse-to-joint coupling mappings in projects and portable archives; add read-only live pose sampling with explicit freshness and unknown states.
+- Implement all 44 documented YRC1000micro robot command codes, including scalar/block variables, positions, alarms, temperatures, job/servo/hold/cycle controls and Cartesian/pulse movement requests.
+- Add the HSES command center with typed forms, backend read-only enforcement, target/parameter confirmation, control audit files and no automatic write retries. Add backed-up job deletion and existing RAMDISK CMOS backup download.
+- Verify new read-only queries on the authorized YRC1000micro and support its shortened six-axis position/torque responses. Control and movement writes are tested only on loopback fixtures.
+- Keep actual robot calibration, collision checking and vendor-controller trajectory simulation outside the generic URDF viewer; document exact capabilities and limits.
+
+## 0.3.0
+
+- Implement read-only HSES status, active job, alarm, system information, scalar variable/register and I/O monitoring with freshness, names, shared session locking and bounded watch lists.
+- Add timestamped signal traces, change events, gap detection, offline replay and static WAIT operand assistance.
+- Add semantic comparison, position deltas, tool/frame inspection, named byte-preserving baselines and three-way conflict classification.
+- Offer recursive static job dependencies during transfer preparation; retain unresolved/missing dependency evidence.
+- Add checksummed project archives including baseline blobs, compatible project defaults, bounded comparison cleanup and checked local download-backup restoration.
+- Add source import, previewed job/handshake templates, offline demo, loopback-only read-only simulator, local/contextual help and previewed formatting.
+- Add rotatable static 3D target preview and checksummed file handoff for manual vendor-simulator setup. Native simulation, live source-line highlighting and signed updates remain outside this release.
+- Verify read-only status/job/system/B/I/IN/OT sampling on the authorized YRC1000micro; support its final reply-block bit and cover it with a UDP regression test. No physical uploads or control commands.
+
+## 0.2.2
+
+- Rename the application, extension display name, window titles and portable launcher to pidRoboStudio.
+- Retain extension identity, command/settings identifiers and project format for compatibility with existing installations.
+- Document a comparison of robot engineering environments and a prioritized feature roadmap in `docs/FEATURE-RESEARCH.md`; proposed features are not yet implemented.
+
+## 0.2.1
+
+- Add proInform Studio with graphical project/device management, read-only profiles, connection freshness, filtered comparison, download-all, transfer preparation and backup history.
+- Introduce a versioned multi-device project file; isolate completion, definitions, references, aliases and job graphs by source folder and exclude backup directories.
+- Separate project, session and transfer services from VS Code; coordinate HSES operations across windows with endpoint locks.
+- Preserve byte snapshots and hashes; recheck local/remote changes before upload, stop on uncertain outcomes, verify readback and prepare restores as new transfers.
+- Add a pinned, checksum-verified Code-OSS/VSCodium portable Windows build with integrated extension and isolated settings.
+- Validate unit/simulator cases, real VS Code extension-host integration and browser UI. Read-only YRC1000micro verification at the authorized controller: 38 jobs listed, two files downloaded and confirmed identical on comparison; zero uploads. Physical upload/restore validation remains outstanding.
+
+## 0.1.19
+
+- Add an HSES Online/Offline comparison command with multiple file-type selection and an offline-folder picker.
+- Classify byte-identical, changed, online-only, offline-only and failed files; open snapshot diffs without changing originals or controller files.
+- Store comparison reports and hashes, flag unsaved edits and reject ambiguous local filenames.
+
+## 0.1.18
+
+- Add “Alles laden” to the HSES download picker to download all listed JBI, DAT, CND, PRM, SYS and LST files into one selected folder, retaining overwrite and unsaved-editor protection.
+
+## 0.1.17
+
+- Add HSES file listing, multi-file download and single-file upload commands with configurable IPv4 address, UDP port, timeouts and retries.
+- Preserve raw file bytes and handle multi-block transfers, duplicates, cancellation and controller error statuses.
+- Add upload backup, diff preview, JBI preflight, explicit target confirmation, remote-change checks and byte-for-byte readback verification with a persistent transfer report.
+- Test the protocol against a local UDP controller simulator; physical-controller validation remains outstanding.
+
 ## 0.1.16
 
 - Update the date in an existing `///COMM vMAJOR.MINOR.PATCH DD.MM.YYYY author` line whenever a changed JBI file is saved.

@@ -1,0 +1,598 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { StudioProject, validateProject, localFiles } = require('../src/studio-project');
+const { RobotSession, endpointLock } = require('../src/studio-session');
+const { StudioService, hash } = require('../src/studio-service');
+const { transferComparedFile } = require('../src/studio-compare-actions');
+const { buildProjectIndex } = require('../src/project-index');
+const device = { id: 'r1', name: 'Robot 1', host: '127.0.0.1', port: 10041, profile: 'yrc1000micro', folder: 'robots/r1', readOnly: false };
+const job = value => Buffer.from(`/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\nSET I000 ${value}\r\nEND\r\n`);
+
+async function workspaceHarness(t, { folders = [], remembered, global = new Map(), startup = false, client, storage = os.tmpdir(), confirmation = async () => undefined, picker = async () => undefined } = {}) {
+  const vm = require('node:vm'), { createRequire } = require('node:module');
+  const source = path.resolve(__dirname, '../src/studio.js'), realRequire = createRequire(source);
+  const project = new StudioProject(), commands = new Map(), calls = [], notices = [], subscriptions = [], state = new Map(), states = [];
+  if (remembered) state.set('studio.projectRoot', remembered);
+  let handle, selected, panels = 0, inputName = 'New project'; const disposable = { dispose() {} };
+  const uri = file => ({ scheme: 'file', fsPath: file, toString: () => file });
+  const feature = () => ({ view() {}, pause() {}, reset() {}, dispose() {}, async handle() {} });
+  const vscode = { EventEmitter: class { fire() {} dispose() {} }, StatusBarAlignment: { Left: 1 }, ViewColumn: { One: 1 }, Uri: { file: uri, parse: uri, joinPath: (_, name) => uri(name) },
+    window: { createOutputChannel: () => ({ ...disposable, appendLine() {} }), createStatusBarItem: () => ({ ...disposable, show() {} }), registerTreeDataProvider: () => disposable,
+      showErrorMessage: message => { notices.push(message); }, showOpenDialog: async () => selected ? [uri(selected)] : undefined, showInputBox: async () => inputName,
+      showWarningMessage: confirmation,
+      showQuickPick: picker,
+      createWebviewPanel: () => { panels++; return { dispose() {}, reveal() {}, webview: { asWebviewUri: u => u, postMessage(message) { states.push(message.state); }, onDidReceiveMessage: fn => { handle = fn; } }, onDidDispose() {} }; } },
+    workspace: { isTrusted: true, workspaceFolders: folders.map(f => ({ uri: uri(f) })), textDocuments: [], registerTextDocumentContentProvider: () => disposable, getConfiguration: () => ({ get: (key, fallback) => key === 'studio.openOnStartup' ? startup : fallback }) },
+    commands: { registerCommand: (name, fn) => { commands.set(name, fn); return disposable; }, executeCommand: async (...args) => { calls.push(args); } }, env: {} };
+  const loaded = { exports: {} }; vm.runInNewContext(await fs.readFile(source, 'utf8'), { module: loaded, require: name => {
+    if (name === './studio-project') return { ...realRequire(name), currentProject: project };
+    if (name === './studio-session' && client) return { ...realRequire(name), RobotSession: class extends RobotSession { constructor(device) { super(device, () => client, async () => async () => {}); } } };
+    if (name === './studio-engineering') return { createEngineering: feature };
+    if (name === './studio-robot') return { createRobotTools: feature };
+    if (name === './studio-mcp') return { createStudioMcp: () => ({ ...feature(), stop: async () => {}, cancel() {} }) };
+    return realRequire(name);
+  } }, { filename: source });
+  const memento = map => ({ get: key => map.get(key), update: async (key, value) => { if (value === undefined) map.delete(key); else map.set(key, value); } });
+  loaded.exports.registerStudio({ subscriptions, extensionUri: uri(rootForTest()), globalStorageUri: uri(storage), workspaceState: memento(state), globalState: memento(global) }, vscode);
+  t.after(() => { for (const s of subscriptions) s.dispose?.(); });
+  return { project, calls, notices, state, states, global, panels: () => panels, show: () => commands.get('inform.studio.open')(), choose: file => { selected = file; }, handle: input => handle(input) };
+}
+function rootForTest() { return path.resolve(__dirname, '..'); }
+
+test('archive and comparison exclusions persist per robot, normalize names and validate jobs', async t => {
+  const f = await fixture(t);
+  await f.project.saveDevice({ ...f.project.device(), archivedJobs: ['test.jbi', 'TEST.JBI'], comparisonExcludedFiles: ['var.dat'] });
+  await f.project.saveDevice({ ...device, id: 'r2', folder: 'robots/r2' });
+  const reopened = new StudioProject(); await reopened.open(f.root);
+  assert.deepEqual(reopened.device('r1').archivedJobs, ['TEST.JBI']);
+  assert.deepEqual(reopened.device('r1').comparisonExcludedFiles, ['VAR.DAT']);
+  assert.deepEqual(reopened.device('r2').archivedJobs, []);
+  await reopened.saveDevice({ ...reopened.device('r1'), name: 'Renamed' });
+  assert.deepEqual(reopened.device('r1').archivedJobs, ['TEST.JBI']);
+  for (const patch of [{ archivedJobs: ['VAR.DAT'] }, { archivedJobs: ['../TEST.JBI'] }, { comparisonExcludedFiles: 'VAR.DAT' }, { comparisonExcludedFiles: [null] }]) {
+    await assert.rejects(reopened.saveDevice({ ...reopened.device('r1'), ...patch }));
+  }
+});
+
+test('comparisons skip archived jobs and runtime files without reading either side, including explicit selections', async t => {
+  const f = await fixture(t);
+  f.remote.set('ACTIVE.JBI', job(1)); f.remote.set('VAR.DAT', Buffer.from('runtime'));
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), job(2));
+  const reads = [], download = f.client.download;
+  f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+  const service = new StudioService({ device: { ...device, archivedJobs: ['TEST.JBI'], comparisonExcludedFiles: ['VAR.DAT'] }, root: f.project.folder(), storage: path.join(f.root, 'reports'), dirty: () => { throw Error('Skipped local file must not be read'); } });
+  const report = await service.compare(f.client, ['JBI', 'DAT']);
+  assert.deepEqual(reads, ['ACTIVE.JBI']); assert.equal(report.state, 'complete');
+  assert.deepEqual(report.files.map(item => item.name), ['ACTIVE.JBI']);
+  assert.deepEqual(report.skipped, [{ name: 'TEST.JBI', reason: 'archived' }, { name: 'VAR.DAT', reason: 'excluded' }]);
+  const { StudioStore } = require('../src/studio-store');
+  const store = new StudioStore(service); await store.saveBaseline(report, 'Without ignored files');
+  const unmarked = { files: [{ name: 'TEST.JBI', onlineHash: hash(job(1)), offlineHash: hash(job(2)) }] };
+  await store.annotate(unmarked); assert.equal(unmarked.files[0].baseline, 'no-baseline');
+  reads.length = 0;
+  const selected = await service.compare(f.client, ['JBI'], undefined, ['TEST.JBI']);
+  assert.deepEqual(selected.files, []); assert.deepEqual(reads, []);
+  await assert.rejects(service.refreshComparedFile(f.client, report, 'TEST.JBI'), /ausgenommen/);
+  const normal = await f.service.compare(f.client, ['JBI', 'DAT']);
+  assert.equal(normal.files.length, 3); assert.equal(f.writes(), 0);
+});
+
+test('Studio marks online-only reference jobs offline, keeps the session and restores comparison inclusion', async t => {
+  const f = await fixture(t);
+  f.remote.set('VAR.DAT', Buffer.from('runtime'));
+  const reads = [], download = f.client.download;
+  f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+  const app = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'test-storage') });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' });
+  await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI', 'DAT'] }); reads.length = 0;
+  for (const [name, rule] of [['TEST.JBI', 'archivedJobs'], ['VAR.DAT', 'comparisonExcludedFiles']]) {
+    await app.handle({ action: 'setFileRule', deviceId: 'r1', name, rule, enabled: true });
+  }
+  assert.deepEqual(app.notices, []); assert.deepEqual(reads, []);
+  assert.equal(app.states.at(-1).connection.state, 'online');
+  await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI', 'DAT'] });
+  assert.equal(app.states.at(-1).comparison.files.length, 0); assert.deepEqual(reads, []);
+  await app.handle({ action: 'disconnect', deviceId: 'r1' });
+  await app.handle({ action: 'setFileRule', deviceId: 'r1', name: 'TEST.JBI', rule: 'archivedJobs', enabled: false });
+  assert.deepEqual(app.notices, []); assert.deepEqual(app.project.device().archivedJobs, []);
+  await app.handle({ action: 'connect', deviceId: 'r1' }); reads.length = 0;
+  await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI', 'DAT'] });
+  assert.deepEqual(reads, ['TEST.JBI']); assert.equal(app.states.at(-1).comparison.files[0].name, 'TEST.JBI');
+  assert.equal(f.writes(), 0); assert.equal(f.remote.size, 2); assert.equal((await localFiles(f.project.folder())).size, 0);
+});
+
+test('selected comparisons read only requested files regardless of type checkboxes', async t => {
+  const f = await fixture(t), reads = [], download = f.client.download;
+  f.remote.set('OTHER.JBI', job(8)); f.remote.set('ONLY.DAT', Buffer.from('online'));
+  await fs.writeFile(path.join(f.project.folder(), 'LOCAL.DAT'), 'local');
+  f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+  const app = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'test-storage') });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); reads.length = 0;
+  await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI'], names: ['ONLY.DAT', 'LOCAL.DAT', 'ONLY.DAT'] });
+  assert.deepEqual(app.notices, []); assert.deepEqual(reads, ['ONLY.DAT']);
+  assert.deepEqual(app.states.at(-1).comparison.files.map(f => [f.name, f.status]), [['LOCAL.DAT', 'offline-only'], ['ONLY.DAT', 'online-only']]);
+  await assert.rejects(f.service.compare(f.client, ['JBI'], undefined, ['../TEST.JBI']));
+  await assert.rejects(f.service.compare(f.client, ['JBI'], undefined, ['MISSING.JBI']), /weder lokal noch online/);
+  await assert.rejects(f.service.compare(f.client, ['JBI'], undefined, []), /auswählen/);
+});
+
+test('online picker downloads only chosen files and cancellation downloads nothing', async t => {
+  for (const chosen of [undefined, [], [{ label: 'ONLY.DAT' }]]) {
+    const f = await fixture(t), reads = [], download = f.client.download;
+    f.remote.set('ONLY.DAT', Buffer.from('online')); f.remote.set('OTHER.DAT', Buffer.from('other'));
+    f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+    let picks = 0;
+    const app = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'test-storage'), picker: async (items, options) => {
+      picks++; assert.deepEqual(Array.from(items, i => i.label), ['ONLY.DAT', 'OTHER.DAT']); assert.equal(options.canPickMany, true); return chosen;
+    } });
+    await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); reads.length = 0;
+    await app.handle({ action: 'downloadPick', deviceId: 'r1', types: ['DAT'], names: ['TEST.JBI'] });
+    assert.deepEqual(app.notices, []); assert.equal(picks, 1);
+    assert.deepEqual(reads, chosen?.length ? ['ONLY.DAT'] : []);
+    assert.deepEqual([...(await localFiles(f.project.folder())).keys()], chosen?.length ? ['ONLY.DAT'] : []);
+    if (chosen?.length) assert.equal(await fs.readFile(path.join(f.project.folder(), 'ONLY.DAT'), 'utf8'), 'online');
+  }
+});
+
+test('single-file download ignores unrelated type filters and keeps a local backup', async t => {
+  const f = await fixture(t), reads = [], download = f.client.download;
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), job(2));
+  f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+  const app = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'test-storage'), confirmation: async () => 'Laden' });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); reads.length = 0;
+  await app.handle({ action: 'download', deviceId: 'r1', names: ['TEST.JBI'], types: [] });
+  assert.deepEqual(app.notices, []); assert.deepEqual(reads, ['TEST.JBI']);
+  assert.deepEqual(await fs.readFile(path.join(f.project.folder(), 'TEST.JBI')), job(1));
+  const report = app.states.at(-1).history.find(item => item.kind === 'download');
+  assert.deepEqual(await fs.readFile(report.files[0].backup), job(2));
+});
+test('creating robots always allocates a new ID even if the form carries a previous device ID', async t => {
+  const f = await fixture(t), app = await workspaceHarness(t, { folders: [f.root], storage: path.join(f.root, 'test-storage') });
+  await app.show(); const original = JSON.parse(JSON.stringify(app.project.device()));
+  for (let n = 2; n <= 3; n++) {
+    await app.handle({ action: 'saveDevice', mode: 'create', deviceId: app.project.activeId, device: { ...device, id: original.id, name: `Robot ${n}`, host: `127.0.0.${n}`, folder: `robots/r${n}`, readOnly: true } });
+    assert.deepEqual(app.notices, []); assert.equal(app.project.data.devices.length, n); assert.notEqual(app.project.activeId, original.id);
+    assert.deepEqual(app.project.device(original.id), original); assert.equal(new Set(app.project.data.devices.map(d => d.id)).size, n);
+  }
+  const saved = JSON.parse(await fs.readFile(path.join(f.root, 'proinform.project.json'), 'utf8'));
+  assert.deepEqual(saved, JSON.parse(JSON.stringify(app.project.data)));
+});
+
+test('editing a robot preserves all other devices and rejects missing targets or ambiguous save modes', async t => {
+  const f = await fixture(t); await f.project.saveDevice({ ...device, id: 'r2', name: 'Robot 2', host: '127.0.0.2', folder: 'robots/r2', watches: ['B9'], installedOptions: ['test-option'] });
+  const app = await workspaceHarness(t, { folders: [f.root], storage: path.join(f.root, 'test-storage') }); await app.show();
+  const first = JSON.parse(JSON.stringify(app.project.device('r1'))), second = JSON.parse(JSON.stringify(app.project.device('r2')));
+  await app.handle({ action: 'saveDevice', mode: 'edit', deviceId: 'r2', device: { id: 'r2', name: 'Renamed' } });
+  assert.deepEqual(app.notices, []); assert.equal(app.project.data.devices.length, 2); assert.deepEqual(app.project.device('r1'), first);
+  assert.deepEqual(app.project.device('r2'), { ...second, name: 'Renamed' });
+  const before = await fs.readFile(path.join(f.root, 'proinform.project.json'), 'utf8');
+  for (const request of [{ mode: 'edit', device: { ...device, id: 'missing' } }, { mode: 'edit', device: { name: 'Missing ID' } }, { device: { ...device } }, { mode: 'unexpected', device: { ...device } }]) {
+    const notices = app.notices.length; await app.handle({ action: 'saveDevice', ...request });
+    assert.equal(app.notices.length, notices + 1); assert.equal(await fs.readFile(path.join(f.root, 'proinform.project.json'), 'utf8'), before);
+  }
+});
+
+async function emptyProjects(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pid-workspace-')); t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const roots = ['old', 'chosen', 'unrelated'].map(name => path.join(dir, name));
+  for (const root of roots) { await fs.mkdir(root); await new StudioProject().create(root, path.basename(root)); }
+  return roots;
+}
+
+test('opening a Studio project opens its actual folder and restores Studio after the host restarts', async t => {
+  const [old, chosen] = await emptyProjects(t), global = new Map();
+  const first = await workspaceHarness(t, { folders: [old], global }); await first.show(); first.choose(path.join(chosen, 'proinform.project.json'));
+  await first.handle({ action: 'openProject' });
+  const request = first.calls.find(([name]) => name === 'vscode.openFolder');
+  assert.ok(request, 'opening project metadata must also open its VS Code folder'); assert.equal(request[1].fsPath, chosen); assert.equal(request[2].forceReuseWindow, true);
+  assert.equal(first.state.get('studio.projectRoot'), old, 'do not store the selected project in the previous workspace');
+  assert.equal(first.project.root, old, 'cancelled folder switches must leave the previous project selected');
+  assert.equal(global.size, 1, 'persist the Studio view request across the extension-host restart');
+  const restarted = await workspaceHarness(t, { folders: [chosen], global });
+  for (let i = 0; i < 100 && restarted.panels() === 0; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(restarted.project.root, chosen); assert.equal(restarted.panels(), 1); assert.equal(global.size, 0); assert.equal(restarted.notices.length, 0);
+});
+
+test('an empty window opens the selected project folder; matching and enclosing workspaces do not reload', async t => {
+  const [old, chosen] = await emptyProjects(t);
+  for (const folders of [[], [chosen], [path.dirname(chosen)], [old, chosen]]) {
+    const app = await workspaceHarness(t, { folders }); await app.show(); app.choose(path.join(chosen, 'proinform.project.json')); await app.handle({ action: 'openProject' });
+    assert.equal(app.notices.length, 0);
+    assert.equal(app.calls.filter(([name]) => name === 'vscode.openFolder').length, folders.length ? 0 : 1);
+    if (folders.length) { assert.equal(app.project.root, chosen); assert.equal(app.state.get('studio.projectRoot'), chosen); assert.ok(app.calls.some(([name]) => name === 'workbench.view.explorer')); }
+  }
+});
+
+test('cancelled and invalid selections preserve the current workspace and project', async t => {
+  const [old, chosen] = await emptyProjects(t), app = await workspaceHarness(t, { folders: [old] }); await app.show();
+  await app.handle({ action: 'openProject' }); assert.equal(app.calls.length, 0);
+  app.choose(path.join(chosen, 'wrong.json')); await app.handle({ action: 'openProject' }); assert.match(app.notices.at(-1), /proinform.project.json/);
+  await fs.writeFile(path.join(chosen, 'proinform.project.json'), '{broken'); app.choose(path.join(chosen, 'proinform.project.json')); await app.handle({ action: 'openProject' });
+  assert.equal(app.calls.length, 0); assert.equal(app.project.root, old); assert.equal(app.state.get('studio.projectRoot'), old); assert.equal(app.global.size, 0);
+});
+
+test('startup chooses the current workspace instead of a stale project remembered for another folder', async t => {
+  const [old, chosen, unrelated] = await emptyProjects(t);
+  const app = await workspaceHarness(t, { folders: [chosen], remembered: old }); await app.show(); assert.equal(app.project.root, chosen); assert.equal(app.calls.length, 0);
+  const multi = await workspaceHarness(t, { folders: [old, chosen], remembered: chosen }); await multi.show(); assert.equal(multi.project.root, chosen);
+  const noManifest = path.join(unrelated, 'plain'); await fs.mkdir(noManifest);
+  const plain = await workspaceHarness(t, { folders: [noManifest], remembered: old }); await plain.show(); assert.equal(plain.project.root, undefined); assert.equal(plain.calls.length, 0);
+});
+
+test('creating a project opens its new folder without replacing the previous workspace memory', async t => {
+  const [old, chosen] = await emptyProjects(t), destination = path.join(chosen, 'new'); await fs.mkdir(destination);
+  const app = await workspaceHarness(t, { folders: [old] }); await app.show(); app.choose(destination); await app.handle({ action: 'newProject' });
+  assert.equal(app.notices.length, 0); assert.equal(JSON.parse(await fs.readFile(path.join(destination, 'proinform.project.json'), 'utf8')).name, 'New project');
+  assert.equal(app.calls.find(([name]) => name === 'vscode.openFolder')[1].fsPath, destination); assert.equal(app.state.get('studio.projectRoot'), old);
+});
+
+test('Studio releases action lock while an error notification remains open', async () => {
+  const vm = require('node:vm');
+  const { createRequire } = require('node:module');
+  const { EventEmitter } = require('node:events');
+  const source = path.resolve(__dirname, '../src/studio.js');
+  const realRequire = createRequire(source);
+  const project = new EventEmitter();
+  project.device = () => undefined;
+  let attempts = 0;
+  project.open = async () => { attempts++; throw new Error('Mehrdeutige Datei im Geräteordner: 0_ROB_MAIN.JBI.'); };
+  const feature = () => ({ view() {}, pause() {}, reset() {}, dispose() {} });
+  const commands = new Map(), states = [], notices = [];
+  let handle;
+  const disposable = { dispose() {} };
+  const vscode = {
+    EventEmitter: class { fire() {} dispose() {} }, StatusBarAlignment: { Left: 1 }, ViewColumn: { One: 1 },
+    Uri: { joinPath: (_, name) => name },
+    window: {
+      createOutputChannel: () => ({ ...disposable, appendLine() {} }),
+      createStatusBarItem: () => ({ ...disposable, show() {} }),
+      registerTreeDataProvider: () => disposable,
+      showErrorMessage: message => { notices.push(message); return new Promise(() => {}); },
+      createWebviewPanel: () => ({ webview: { asWebviewUri: uri => uri, postMessage: value => states.push(value.state), onDidReceiveMessage: fn => { handle = fn; } }, onDidDispose() {} }),
+    },
+    workspace: { isTrusted: true, textDocuments: [], registerTextDocumentContentProvider: () => disposable, getConfiguration: () => ({ get: () => false }) },
+    commands: { registerCommand: (name, fn) => { commands.set(name, fn); return disposable; } },
+  };
+  const loaded = { exports: {} };
+  vm.runInNewContext(await fs.readFile(source, 'utf8'), {
+    module: loaded, setInterval: () => ({ unref() {} }), clearInterval() {},
+    require: name => name === './studio-project' ? { currentProject: project } : name === './studio-engineering' ? { createEngineering: feature } : name === './studio-robot' ? { createRobotTools: feature } : realRequire(name),
+  }, { filename: source });
+  loaded.exports.registerStudio({ subscriptions: [], workspaceState: { get() {} }, extensionUri: 'test' }, vscode);
+  await commands.get('inform.studio.open')();
+  project.root = 'test-project';
+  // Leave the notification unresolved, just as a dismissed toast can remain in the notification center.
+  void handle({ action: 'refresh' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(notices.length, 1);
+  assert.equal(states.at(-1).busy, false, 'an open error notification must not hold the action lock');
+  void handle({ action: 'refresh' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attempts, 2, 'the next action must reach the host');
+});
+async function fixture(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'proinform-studio-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const project = new StudioProject(); await project.create(root, 'Test'); await project.saveDevice(device);
+  const storage = path.join(root, '.inform-studio');
+  const service = new StudioService({ device, root: project.folder(), storage });
+  const remote = new Map([['TEST.JBI', job(1)]]); let writes = 0;
+  const client = { list: async type => [...remote.keys()].filter(name => name.endsWith(type)), download: async name => { if (!remote.has(name)) throw new Error('Nicht gefunden'); return Buffer.from(remote.get(name)); }, upload: async (name, bytes) => { writes++; remote.set(name, Buffer.from(bytes)); } };
+  return { root, project, service, remote, client, writes: () => writes };
+}
+
+test('project validates device boundaries, overlapping roots and read-only defaults', () => {
+  const validate = devices => validateProject({ version: 1, name: 'X', devices });
+  assert.throws(() => validate([device, { ...device, id: 'r2', folder: 'robots/r1/nested' }]), /überlappen/);
+  assert.throws(() => validate([device, { ...device, id: 'r2', folder: 'robots/./r1' }]), /überlappen/);
+  for (const folder of ['../robot', '/robot', 'C:/robot', 'backups/robot']) assert.throws(() => validate([{ ...device, folder }]));
+  assert.equal(validate([{ ...device, readOnly: undefined }]).devices[0].readOnly, true);
+  assert.throws(() => validate([{ ...device, host: 'bad' }]));
+});
+
+test('two devices retain identical job names in isolated source indexes; backups excluded', async t => {
+  const { project } = await fixture(t);
+  await fs.writeFile(path.join(project.folder(), 'TEST.JBI'), job(1));
+  const first = project.folder();
+  await project.saveDevice({ ...device, id: 'r2', folder: 'robots/r2', name: 'Robot 2' });
+  await fs.writeFile(path.join(project.folder(), 'TEST.JBI'), job(2));
+  await fs.mkdir(path.join(first, 'backups')); await fs.writeFile(path.join(first, 'backups', 'TEST.JBI'), job(99));
+  await fs.mkdir(path.join(first, 'Backup')); await fs.writeFile(path.join(first, 'Backup', 'TEST.JBI'), job(98));
+  for (const [root, value] of [[first, 1], [project.folder(), 2]]) {
+    const files = await localFiles(root, ['JBI']); assert.equal(files.size, 1);
+    const index = buildProjectIndex(await Promise.all([...files.values()].map(async file => ({ path: file, text: await fs.readFile(file, 'utf8') }))));
+    assert.equal(index.jobs.size, 1); assert.equal(index.jobs.get('TEST').path, path.join(root, 'TEST.JBI'));
+    assert.ok((await fs.readFile(index.jobs.get('TEST').path, 'utf8')).includes(`I000 ${value}`));
+  }
+  await fs.mkdir(path.join(first, 'nested')); await fs.writeFile(path.join(first, 'nested', 'test.jbi'), job(3));
+  await assert.rejects(localFiles(first), /Mehrdeutig/);
+});
+
+test('session cancellation, stale status, disconnect and window endpoint locks', async () => {
+  let release;
+  const session = new RobotSession(device, () => ({ list: () => new Promise(resolve => { release = resolve; }) }), async () => async () => {});
+  const connecting = session.connect();
+  await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(session.run('Second', () => {}), /bereits/);
+  session.disconnect(); release([]); await connecting; assert.equal(session.state, 'offline');
+  session.state = 'online'; session.lastSeen = '2000-01-01T00:00:00Z'; assert.equal(session.snapshot().state, 'unknown');
+  const unlock = await endpointLock('127.0.0.2', 10441);
+  try { await assert.rejects(endpointLock('127.0.0.2', 10441), /anderen Fenster/); } finally { await unlock(); }
+  const again = await endpointLock('127.0.0.2', 10441); await again(); session.dispose();
+});
+
+test('comparison preserves raw bytes and originals, records one-sided files', async t => {
+  const { project, service, client, remote, writes } = await fixture(t);
+  const local = path.join(project.folder(), 'TEST.JBI'); await fs.writeFile(local, job(2));
+  await fs.writeFile(path.join(project.folder(), 'LOCAL.DAT'), Buffer.from([0xff, 0x82])); remote.set('REMOTE.DAT', Buffer.from([0x81, 0]));
+  const result = await service.compare(client, ['JBI', 'DAT']);
+  assert.equal(result.state, 'complete'); assert.equal(writes(), 0);
+  assert.deepEqual(result.files.map(item => [item.name, item.status]), [['LOCAL.DAT', 'offline-only'], ['REMOTE.DAT', 'online-only'], ['TEST.JBI', 'changed']]);
+  assert.deepEqual(await fs.readFile(local), job(2));
+});
+
+test('prepared upload backs up, verifies readback and refuses replay', async t => {
+  const { project, service, client, remote, writes } = await fixture(t);
+  await fs.writeFile(path.join(project.folder(), 'TEST.JBI'), job(2));
+  const plan = await service.prepare(client, ['TEST.JBI']); assert.equal(writes(), 0);
+  assert.deepEqual(await fs.readFile(plan.files[0].backup), job(1));
+  await service.apply(client, plan); assert.equal(plan.state, 'verified'); assert.deepEqual(remote.get('TEST.JBI'), job(2));
+  await assert.rejects(service.apply(client, plan), /Transferplan/); assert.equal(writes(), 1);
+});
+
+test('read-only profile, changed local or changed robot block prepared writes', async t => {
+  for (const mode of ['readOnly', 'local', 'remote', 'snapshot']) {
+    const { project, service, client, remote, writes } = await fixture(t);
+    const file = path.join(project.folder(), 'TEST.JBI'); await fs.writeFile(file, job(2));
+    const plan = await service.prepare(client, ['TEST.JBI']);
+    if (mode === 'readOnly') service.device.readOnly = true;
+    if (mode === 'local') await fs.writeFile(file, job(3));
+    if (mode === 'remote') remote.set('TEST.JBI', job(3));
+    if (mode === 'snapshot') await fs.writeFile(plan.files[0].payload, job(3));
+    await assert.rejects(service.apply(client, plan)); assert.equal(writes(), 0);
+  }
+});
+
+test('uncertain upload is recorded and remaining files are not transferred', async t => {
+  const { project, service, client, writes } = await fixture(t);
+  await fs.writeFile(path.join(project.folder(), 'TEST.JBI'), job(2));
+  await fs.writeFile(path.join(project.folder(), 'OTHER.DAT'), 'other');
+  const plan = await service.prepare(client, ['TEST.JBI', 'OTHER.DAT']);
+  client.upload = async () => { throw new Error('Timeout after send'); };
+  await assert.rejects(service.apply(client, plan), /Timeout/);
+  assert.equal(plan.state, 'failed'); assert.equal(plan.files[0].state, 'uncertain'); assert.equal(plan.files[1].state, 'prepared');
+  const reports = await service.history(); assert.equal(reports[0].files[0].state, 'uncertain'); assert.equal(writes(), 0);
+});
+
+test('download needs expected local hash, backs up originals and preserves dirty documents', async t => {
+  const { project, service, client } = await fixture(t);
+  const file = path.join(project.folder(), 'TEST.JBI'); await fs.writeFile(file, job(2));
+  await assert.rejects(service.download(client, ['TEST.JBI']), /Lokaler Stand/);
+  const expected = new Map([['TEST.JBI', hash(job(2))]]);
+  service.dirty = () => true; await assert.rejects(service.download(client, ['TEST.JBI'], undefined, expected), /ungespeicherte/);
+  service.dirty = () => false;
+  const report = await service.download(client, ['TEST.JBI'], undefined, expected);
+  assert.deepEqual(await fs.readFile(report.files[0].backup), job(2)); assert.deepEqual(await fs.readFile(file), job(1));
+});
+
+async function rowFixture(t, direction) {
+  const f = await fixture(t), file = path.join(f.project.folder(), 'TEST.JBI'); await fs.writeFile(file, job(2));
+  const report = await f.service.compare(f.client, ['JBI']);
+  const args = { direction, report, reportId: report.id, name: 'TEST.JBI', device: f.project.device(), service: f.service,
+    session: { run: async (_, fn) => fn(f.client, new AbortController().signal) }, checkCurrent() {} };
+  return { ...f, file, args };
+}
+
+test('comparison row actions transfer exactly one file directly and preserve backups', async t => {
+  for (const direction of ['download', 'upload']) {
+    const f = await rowFixture(t, direction); f.remote.set('OTHER.DAT', Buffer.from('untouched'));
+    assert.equal((await transferComparedFile(f.args)).outcome, 'transferred');
+    assert.deepEqual(f.remote.get('OTHER.DAT'), Buffer.from('untouched'));
+    const result = (await f.service.history()).find(r => r.kind === direction);
+    assert.equal(result.files.length, 1); assert.deepEqual(await fs.readFile(result.files[0].backup), job(direction === 'upload' ? 1 : 2));
+    assert.deepEqual(await fs.readFile(f.file), job(direction === 'upload' ? 2 : 1));
+    assert.deepEqual(f.remote.get('TEST.JBI'), job(direction === 'upload' ? 2 : 1)); assert.equal(f.writes(), direction === 'upload' ? 1 : 0);
+  }
+});
+
+test('one-sided comparison rows permit only a transfer from the existing side', async t => {
+  for (const direction of ['download', 'upload']) {
+    const f = await rowFixture(t, direction);
+    if (direction === 'download') await fs.unlink(f.file); else f.remote.delete('TEST.JBI');
+    f.args.report = await f.service.compare(f.client, ['JBI']); f.args.reportId = f.args.report.id;
+    await assert.rejects(transferComparedFile({ ...f.args, direction: direction === 'download' ? 'upload' : 'download' }), /Richtung/);
+    assert.equal((await transferComparedFile(f.args)).outcome, 'transferred');
+    assert.deepEqual(await fs.readFile(f.file), f.remote.get('TEST.JBI'));
+  }
+});
+
+test('row transfers reject stale reports, changed snapshots, read-only writes and cancelled actions', async t => {
+  for (const mode of ['report', 'snapshot', 'readOnly', 'cancel']) {
+    const f = await rowFixture(t, mode === 'snapshot' ? 'download' : 'upload');
+    if (mode === 'report') f.args.reportId = 'stale';
+    if (mode === 'snapshot') await fs.writeFile(f.args.report.files[0].onlineSnapshot, 'corrupted');
+    if (mode === 'readOnly') f.args.device.readOnly = true;
+    if (mode === 'cancel') f.args.checkCurrent = () => { throw Error('Cancelled'); };
+    await assert.rejects(transferComparedFile(f.args));
+    assert.equal(f.writes(), 0); assert.deepEqual(await fs.readFile(f.file), job(2)); assert.deepEqual(f.remote.get('TEST.JBI'), job(1));
+  }
+});
+
+test('direct row transfers recheck file changes, dirty documents and cancellation at execution', async t => {
+  for (const direction of ['download', 'upload']) for (const side of ['local', 'online', 'dirty', 'cancel', 'abort']) {
+    const f = await rowFixture(t, direction); let cancelled = false;
+    f.args.checkCurrent = () => { if (cancelled) throw Error('Cancelled'); };
+    f.args.session.run = async (label, fn) => {
+      const abort = new AbortController();
+      if (label !== 'Einzeldatei prüfen') {
+        if (side === 'local') await fs.writeFile(f.file, job(3));
+        if (side === 'online') f.remote.set('TEST.JBI', job(3));
+        if (side === 'dirty') f.service.dirty = () => true;
+        if (side === 'cancel') cancelled = true;
+        if (side === 'abort') abort.abort();
+      }
+      return fn(f.client, abort.signal);
+    };
+    if (direction === 'download' && ['local', 'online'].includes(side)) assert.equal((await transferComparedFile(f.args)).outcome, 'changed');
+    else await assert.rejects(transferComparedFile(f.args));
+    assert.equal(f.writes(), 0);
+    assert.deepEqual(await fs.readFile(f.file), job(side === 'local' ? 3 : 2)); assert.deepEqual(f.remote.get('TEST.JBI'), job(side === 'online' ? 3 : 1));
+  }
+  for (const side of ['local', 'online']) {
+    const f = await rowFixture(t, 'upload');
+    if (side === 'local') await fs.writeFile(f.file, job(3)); else f.remote.set('TEST.JBI', job(3));
+    assert.equal((await transferComparedFile(f.args)).outcome, 'changed'); assert.equal(f.writes(), 0);
+  }
+});
+
+test('Studio refreshes only the transferred row without clearing the comparison, changing tabs or opening a popup', async t => {
+  for (const direction of ['Download', 'Upload']) {
+    const f = await rowFixture(t, direction.toLowerCase());
+    f.remote.set('OTHER.JBI', job(3)); f.remote.set('OTHER.DAT', Buffer.from('other type'));
+    const reads = [], download = f.client.download; f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+    let confirmations = 0;
+    const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage'), confirmation: async () => { confirmations++; throw Error('Unexpected popup'); } });
+    await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI', 'DAT'] });
+    const id = app.states.at(-1).comparison.id;
+    const before = app.states.at(-1).comparison, firstState = app.states.length; reads.length = 0;
+    await app.handle({ action: 'compare' + direction, deviceId: 'r1', reportId: id, name: 'TEST.JBI', names: ['OTHER.DAT'], types: ['DAT'] });
+    assert.deepEqual(app.notices, []); const state = app.states.at(-1);
+    assert.equal(state.comparison.files.find(f => f.name === 'TEST.JBI').status, 'equal'); assert.equal(state.comparison.id, id);
+    assert.ok(reads.length > 0 && reads.every(name => name === 'TEST.JBI'), `Unrelated files downloaded: ${reads}`);
+    assert.equal(reads.length, direction === 'Upload' ? 3 : 1, 'use the existing transfer readback, never download again just to refresh the row');
+    assert.ok(app.states.slice(firstState).every(s => s.comparison?.files.length === before.files.length), 'comparison must stay visible throughout transfer and refresh');
+    assert.ok(app.states.slice(firstState).every(s => !s.showTab), 'row actions must preserve the current tab and selection');
+    for (const item of before.files.filter(f => f.name !== 'TEST.JBI')) assert.deepEqual(state.comparison.files.find(f => f.name === item.name), item);
+    assert.deepEqual(state.comparison.types, before.types);
+    const updated = state.comparison.files.find(file => file.name === 'TEST.JBI');
+    assert.notEqual(updated.onlineSnapshot, before.files.find(file => file.name === 'TEST.JBI').onlineSnapshot);
+    assert.equal(hash(await fs.readFile(updated.onlineSnapshot)), updated.onlineHash); assert.equal(updated.onlineHash, updated.offlineHash);
+    assert.deepEqual(await fs.readFile(before.files.find(file => file.name === 'TEST.JBI').onlineSnapshot), job(1), 'keep the earlier comparison snapshot immutable');
+    assert.deepEqual(state.history.find(report => report.id === id).files, JSON.parse(JSON.stringify(state.comparison.files)), 'persist the updated comparison for reports and manual diffs');
+    assert.equal(f.writes(), direction === 'Upload' ? 1 : 0); assert.equal(confirmations, 0); assert.equal(app.calls.filter(([name]) => name === 'vscode.diff').length, 0);
+    await app.handle({ action: 'diff', deviceId: 'r1', kind: 'compare', name: 'TEST.JBI' });
+    assert.deepEqual(app.notices, []); assert.equal(app.calls.filter(([name]) => name === 'vscode.diff').length, 1);
+    await app.handle({ action: 'compare' + direction, deviceId: 'r1', reportId: 'stale-' + id, name: 'TEST.JBI' }); assert.match(app.notices.at(-1), /nicht mehr aktuell/);
+  }
+});
+
+test('different upload readback updates only that row without an error popup or an extra read and can be accepted online', async t => {
+    const f = await rowFixture(t, 'upload'); f.remote.set('OTHER.JBI', job(4));
+    const upload = f.client.upload; f.client.upload = async name => upload(name, job(3));
+    const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage') });
+    await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI'] });
+    const before = app.states.at(-1).comparison, firstState = app.states.length, download = f.client.download;
+    let reads = 0;
+    f.client.download = async (...args) => {
+      assert.equal(args[0], 'TEST.JBI'); reads++;
+      return download(...args);
+    };
+    await app.handle({ action: 'compareUpload', deviceId: 'r1', reportId: before.id, name: 'TEST.JBI' });
+    const state = app.states.at(-1), item = state.comparison.files.find(file => file.name === 'TEST.JBI');
+    assert.equal(state.comparison.id, before.id); assert.equal(item.status, 'changed'); assert.equal(item.error, undefined);
+    assert.match(item.transferNote, /Rücklesung weicht ab/); assert.equal(state.connection.state, 'online'); assert.equal(reads, 3); assert.deepEqual(app.notices, []);
+    const transfer = state.history.find(report => report.kind === 'upload');
+    assert.equal(transfer.state, 'failed'); assert.equal(transfer.files[0].state, 'verification-mismatch');
+    assert.deepEqual(await fs.readFile(transfer.files[0].readback), job(3)); assert.deepEqual(await fs.readFile(item.onlineSnapshot), job(3));
+    assert.ok(app.states.slice(firstState).every(s => s.comparison?.files.length === 2 && !s.showTab));
+    assert.deepEqual(state.comparison.files.find(file => file.name === 'OTHER.JBI'), before.files.find(file => file.name === 'OTHER.JBI'));
+    assert.deepEqual(await fs.readFile(f.file), job(2)); assert.equal(f.writes(), 1);
+    await app.handle({ action: 'compareDownload', deviceId: 'r1', reportId: before.id, name: 'TEST.JBI' });
+    assert.equal(reads, 4); assert.deepEqual(app.notices, []); assert.deepEqual(await fs.readFile(f.file), job(3));
+    assert.equal(app.states.at(-1).comparison.files.find(file => file.name === 'TEST.JBI').status, 'equal');
+});
+
+test('stale local or online files refresh their own row and allow retry without another complete comparison', async t => {
+  for (const direction of ['Upload', 'Download']) for (const side of ['local', 'online']) {
+    const f = await rowFixture(t, direction.toLowerCase()); f.remote.set('OTHER.JBI', job(4));
+    const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage') });
+    await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI'] });
+    const before = app.states.at(-1).comparison;
+    if (side === 'local') await fs.writeFile(f.file, job(3)); else f.remote.set('TEST.JBI', job(3));
+    const download = f.client.download; let reads = 0;
+    f.client.download = async (...args) => { assert.equal(args[0], 'TEST.JBI'); reads++; return download(...args); };
+    const action = { action: 'compare' + direction, deviceId: 'r1', reportId: before.id, name: 'TEST.JBI' };
+    await app.handle(action);
+    assert.equal(reads, 1); assert.equal(f.writes(), 0); assert.deepEqual(app.notices, []);
+    assert.deepEqual(await fs.readFile(f.file), job(side === 'local' ? 3 : 2));
+    assert.match(app.states.at(-1).message, /Stand dieser Datei aktualisiert/);
+    await app.handle(action); assert.deepEqual(app.notices, []);
+    assert.equal(app.states.at(-1).comparison.files.find(file => file.name === 'TEST.JBI').status, 'equal');
+    assert.deepEqual(app.states.at(-1).comparison.files.find(file => file.name === 'OTHER.JBI'), before.files.find(file => file.name === 'OTHER.JBI'));
+    assert.equal(reads, direction === 'Upload' ? 4 : 2); assert.equal(f.writes(), direction === 'Upload' ? 1 : 0);
+  }
+});
+
+test('toolbar download and prepared upload retain comparison rows and use their existing transfer data', async t => {
+  for (const direction of ['download', 'upload']) {
+    const f = await rowFixture(t, direction);
+    await fs.writeFile(path.join(f.project.folder(), 'SECOND.DAT'), 'local'); f.remote.set('SECOND.DAT', Buffer.from('remote')); f.remote.set('UNTOUCHED.JBI', job(9));
+    const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage'), confirmation: async (_, __, accept) => accept });
+    await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI', 'DAT'] });
+    const before = app.states.at(-1).comparison, names = ['TEST.JBI', 'SECOND.DAT'], reads = [], download = f.client.download;
+    f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+    if (direction === 'upload') await app.handle({ action: 'prepare', deviceId: 'r1', names });
+    const firstState = app.states.length;
+    await app.handle({ action: direction === 'upload' ? 'apply' : 'download', deviceId: 'r1', names, types: ['JBI', 'DAT'] });
+    assert.deepEqual(app.notices, []); const state = app.states.at(-1);
+    assert.equal(state.comparison.id, before.id); assert.ok(app.states.slice(firstState).every(s => s.comparison?.files.length === 3 && !s.showTab));
+    for (const name of names) { assert.equal(reads.filter(n => n === name).length, direction === 'upload' ? 3 : 1); assert.equal(state.comparison.files.find(file => file.name === name).status, 'equal'); }
+    assert.ok(!reads.includes('UNTOUCHED.JBI')); assert.deepEqual(state.comparison.files.find(file => file.name === 'UNTOUCHED.JBI'), before.files.find(file => file.name === 'UNTOUCHED.JBI'));
+  }
+});
+
+test('missing readback never marks an upload equal and only the affected row needs explicit recovery', async t => {
+  const f = await rowFixture(t, 'upload'); f.remote.set('OTHER.JBI', job(9));
+  const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage') });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI'] });
+  const before = app.states.at(-1).comparison, download = f.client.download; let reads = 0;
+  f.client.download = async (...args) => { assert.equal(args[0], 'TEST.JBI'); if (++reads === 3) throw Error('Readback timeout'); return download(...args); };
+  await app.handle({ action: 'compareUpload', deviceId: 'r1', reportId: before.id, name: 'TEST.JBI' });
+  assert.equal(f.writes(), 1); assert.equal(reads, 3); assert.equal(app.states.at(-1).comparison.files.find(file => file.name === 'TEST.JBI').status, 'error');
+  await app.handle({ action: 'connect', deviceId: 'r1' });
+  await app.handle({ action: 'compareRefresh', deviceId: 'r1', reportId: before.id, name: 'TEST.JBI' });
+  assert.equal(reads, 4); assert.equal(f.writes(), 1); assert.equal(app.states.at(-1).comparison.files.find(file => file.name === 'TEST.JBI').status, 'equal');
+  assert.deepEqual(app.states.at(-1).comparison.files.find(file => file.name === 'OTHER.JBI'), before.files.find(file => file.name === 'OTHER.JBI'));
+});
+
+test('cancelled comparison records partial result instead of reporting success', async t => {
+  const { service, client } = await fixture(t); const abort = new AbortController();
+  const download = client.download; client.download = async name => { const bytes = await download(name); abort.abort(); return bytes; };
+  await assert.rejects(service.compare(client, ['JBI'], abort.signal), /abgebrochen/);
+  assert.equal((await service.history())[0].state, 'cancelled');
+});
+
+test('restore prepares a new checked transfer and retains the current robot backup', async t => {
+  const { project, service, client, remote, writes } = await fixture(t);
+  await fs.writeFile(path.join(project.folder(), 'TEST.JBI'), job(2));
+  const first = await service.prepare(client, ['TEST.JBI']); await service.apply(client, first);
+  const restore = await service.prepare(client, ['TEST.JBI'], undefined, new Map([['TEST.JBI', first.files[0].backup]]));
+  assert.equal(restore.kind, 'restore'); assert.notEqual(first.id, restore.id); assert.equal(writes(), 1);
+  assert.deepEqual(await fs.readFile(restore.files[0].backup), job(2));
+  await service.apply(client, restore); assert.equal(restore.state, 'verified');
+  assert.deepEqual(remote.get('TEST.JBI'), job(1)); assert.equal(writes(), 2);
+});
+
+test('acknowledged upload with unreadable verification is never reported as verified', async t => {
+  const { project, service, client } = await fixture(t);
+  await fs.writeFile(path.join(project.folder(), 'TEST.JBI'), job(2));
+  const plan = await service.prepare(client, ['TEST.JBI']);
+  const upload = client.upload;
+  client.upload = async (...args) => { await upload(...args); client.download = async () => { throw new Error('Readback unavailable'); }; };
+  await assert.rejects(service.apply(client, plan), /Readback unavailable/);
+  assert.equal(plan.state, 'failed'); assert.equal(plan.files[0].state, 'acknowledged');
+  assert.equal(plan.files[0].actualHash, undefined);
+});
+
+test('unchanged files are rechecked before reporting the transfer verified', async t => {
+  const { project, service, client, remote, writes } = await fixture(t);
+  await fs.writeFile(path.join(project.folder(), 'TEST.JBI'), job(1));
+  const plan = await service.prepare(client, ['TEST.JBI']); assert.equal(plan.files[0].state, 'unchanged');
+  remote.set('TEST.JBI', job(2));
+  await assert.rejects(service.apply(client, plan), /Roboterstand/);
+  assert.equal(plan.state, 'failed'); assert.equal(writes(), 0);
+});

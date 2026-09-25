@@ -1,0 +1,26 @@
+version = 1
+name = "pidRoboStudio"
+
+[setup]
+script = "npm run setup:worktree"
+
+[[actions]]
+name = "Tests"
+icon = "test"
+command = "npm test"
+
+[[actions]]
+name = "UI preview"
+icon = "run"
+command = "node tools/preview-studio.js"
+
+[[actions]]
+name = "Build assets"
+icon = "tool"
+command = "npm run build:assets"
+
+[[actions]]
+name = "Build Windows studio"
+icon = "tool"
+command = "npm run studio:build"
+platform = "win32"

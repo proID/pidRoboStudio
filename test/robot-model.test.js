@@ -1,0 +1,39 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const {parseUrdf,importModel,readModel,saveMapping,pulseJoints}=require('../src/robot-model');
+const {exportArchive,importArchive}=require('../src/studio-store');
+const {StudioProject}=require('../src/studio-project');
+async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-model-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const source=path.join(root,'source'),device=path.join(root,'device');await fs.mkdir(source);await fs.mkdir(device);return {root,source,device};}
+const simple='<robot name="test"><link name="base"/><link name="tool"/><joint name="j" type="revolute"><parent link="base"/><child link="tool"/><axis xyz="0 0 1"/><origin xyz="1 0 0"/><limit lower="-2" upper="2"/></joint></robot>';
+test('bundled HC20 variants resolve all visual/collision meshes and preserve upstream kinematics without guessed pulse calibration',async t=>{
+  const {device}=await fixture(t),{importPreset}=require('../src/robot-presets'),{forward}=await import('../frontend/kinematics.mjs');
+  for(const id of ['hc20','hc20dtp']){
+    const model=await importPreset(id,path.resolve(__dirname,'..'),device);assert.equal(model.name,`motoman_${id}`);assert.equal(model.joints.filter(j=>j.type==='revolute').length,6);assert.equal(Object.keys(model.assets).length,14);assert.equal(model.mapping.confirmed,false);
+    const matrices=forward(model,{}),tip=matrices.get('tool0');assert.ok(Math.abs(tip.elements[12]-1.08)<1e-9);assert.ok(Math.abs(tip.elements[14]-1.2)<1e-9);assert.equal(matrices.get('base').elements[14],0.38);
+    assert.equal(model.joints.find(j=>j.name==='joint_1_s').upper,(id==='hc20'?180:210)*Math.PI/180);assert.deepEqual(await readModel(device),model);
+  }
+});
+test('URDF validates graph, joint semantics, limits, numbers, macros and entities',()=>{
+  assert.equal(parseUrdf(simple).root,'base');
+  for(const text of [simple.replace('type="revolute"','type="floating"'),simple.replace('lower="-2"','lower="NaN"'),simple.replace('0 0 1','0 0 0'),simple.replace('<link name="base"/>','<link name="base"/><link name="base"/>'),simple.replace('parent link="base"','parent link="tool"'),simple.replace('</robot>','<link name="orphan"/></robot>'),'<!DOCTYPE robot [<!ENTITY e SYSTEM "file:///secret">]>'+simple,simple.replace('xyz="1 0 0"','xyz="${value} 0 0"')])assert.throws(()=>parseUrdf(text));
+});
+test('import resolves ROS packages and DAE textures, persists hashes and refuses external paths',async t=>{
+  const {source,device,root}=await fixture(t);await fs.mkdir(path.join(source,'pkg'));await fs.writeFile(path.join(source,'pkg','mesh.stl'),'solid triangle\nendsolid triangle');
+  const urdf=simple.replace('<link name="base"/>','<link name="base"><visual><geometry><mesh filename="package://pkg/mesh.stl"/></geometry></visual></link>');const file=path.join(source,'robot.urdf');await fs.writeFile(file,urdf);
+  const imported=await importModel(file,source,device);assert.equal(Object.keys(imported.assets).length,1);assert.ok(!imported.urdf.includes('package://'));assert.deepEqual(await readModel(device),imported);
+  const mapping={confirmed:true,group:1,joints:[{name:'j',scales:[0.001,-0.002,0,0,0,0,0,0],offset:0.1}]};await saveMapping(device,mapping);const saved=await readModel(device);assert.deepEqual(pulseJoints(saved,{type:0,axes:[200,100,0,0,0,0,0,0]}),{j:0.1});assert.throws(()=>pulseJoints(saved,{type:0,axes:[5000,0,0,0,0,0,0,0]}),/Grenzen/);await assert.rejects(saveMapping(device,{...mapping,joints:[]}),/alle/);
+  const name=Object.keys(imported.assets)[0];await fs.writeFile(path.join(device,'.inform-studio',`model-${imported.id}`,name),'changed');await assert.rejects(readModel(device),/verändert/);
+  await fs.writeFile(path.join(root,'outside.stl'),'x');await fs.writeFile(file,urdf.replace('package://pkg/mesh.stl','../outside.stl'));await assert.rejects(importModel(file,source,device),/außerhalb/);
+  await fs.writeFile(file,urdf.replace('package://pkg/mesh.stl','https://example.com/a.stl'));await assert.rejects(importModel(file,source,device),/lokale/);
+  await fs.writeFile(path.join(source,'pkg','mesh.dae'),'<COLLADA><library_images><image id="a"><init_from>texture.png</init_from></image></library_images></COLLADA>');await fs.writeFile(path.join(source,'pkg','texture.png'),Buffer.from([137,80,78,71]));await fs.writeFile(file,urdf.replace('mesh.stl','mesh.dae'));const dae=await importModel(file,source,device);assert.equal(Object.keys(dae.assets).length,2);assert.ok(Buffer.from(Object.entries(dae.assets).find(([n])=>n.endsWith('.dae'))[1],'base64').toString().includes('.png'));
+});
+test('project archive includes model, assets and coupling configuration',async t=>{
+  const {root,source,device}=await fixture(t);await fs.writeFile(path.join(source,'robot.urdf'),simple);const imported=await importModel(path.join(source,'robot.urdf'),source,device);await fs.writeFile(path.join(root,'proinform.project.json'),JSON.stringify({version:1,name:'Model',devices:[{id:'r',name:'R',host:'127.0.0.1',profile:'yrc1000micro',folder:'device'}]}));const project=new StudioProject();await project.open(root);await exportArchive(project,path.join(root,'a.pidarchive'));await importArchive(path.join(root,'a.pidarchive'),path.join(root,'restored'));assert.deepEqual(await readModel(path.join(root,'restored','device')),imported);
+});
+test('forward kinematics uses URDF ZYX and mimic; inverse returns converged and unreachable results honestly',async()=>{
+  const {forward,inverse}=await import('../frontend/kinematics.mjs');const model=parseUrdf(simple),m=forward(model,{j:Math.PI/2}).get('tool');assert.ok(Math.abs(m.elements[12]-1)<1e-9);assert.ok(Math.abs(m.elements[1]-1)<1e-9);
+  const reachable=inverse(model,'tool',[1,0,0,0,0,0.5],{j:0});assert.equal(reachable.converged,true);assert.ok(Math.abs(reachable.values.j-0.5)<0.001);
+  assert.equal(inverse(model,'tool',[5,0,0,0,0,0]).converged,false);
+  const coupled=parseUrdf('<robot name="coupled"><link name="a"/><link name="b"/><link name="c"/><joint name="driver" type="prismatic"><parent link="a"/><child link="b"/><axis xyz="1 0 0"/><limit lower="0" upper="2"/></joint><joint name="follower" type="prismatic"><parent link="b"/><child link="c"/><axis xyz="0 1 0"/><limit lower="0" upper="3"/><mimic joint="driver" multiplier="2" offset="0.1"/></joint></robot>');
+  const pose=forward(coupled,{driver:0.5}).get('c');assert.equal(pose.elements[12],0.5);assert.equal(pose.elements[13],1.1);
+});

@@ -1,0 +1,33 @@
+{
+  "repository": "https://github.com/ros-industrial/motoman",
+  "revision": "846fbbc57c60223f12bf4795ea6404982d57709e",
+  "license": "BSD-3-Clause",
+  "files": {
+    "motoman_hc20_support/meshes/hc20/collision/base_link.stl": "3fc1c087f3b926b90d3eabfed502c674ade8d29a8459e5ebf105119a9f86060e",
+    "motoman_hc20_support/meshes/hc20/collision/link_1_s.stl": "66a1d9fe6ace48590c83ceb85a2c4f9458e82018bad42d3f95540d63f322386c",
+    "motoman_hc20_support/meshes/hc20/collision/link_2_l.stl": "fdda9dcf2c4ca2683e8aa1342628fa640327420bfae7bc2fe92ae74973c5babc",
+    "motoman_hc20_support/meshes/hc20/collision/link_3_u.stl": "0583914cceed5e3254c1c1182f867d5baa13c5166059e363ec02de441b49c22d",
+    "motoman_hc20_support/meshes/hc20/collision/link_4_r.stl": "96b6acbb8ebd7794328afc4da55cf789015d8cbcf129f5c334fa3570d8665b70",
+    "motoman_hc20_support/meshes/hc20/collision/link_5_b.stl": "5c81e6c5815ed0462534b546f197a1e1ec915aa5940f96b837784ca67298c71e",
+    "motoman_hc20_support/meshes/hc20/collision/link_6_t.stl": "55be307955074d0aeedc72306f9d1fd139e603578b95e9ae2baa533be1f8531d",
+    "motoman_hc20_support/meshes/hc20/visual/base_link.dae": "83a000b143284e01a27631f2b7215df04666247da8d364bee4040845821aad32",
+    "motoman_hc20_support/meshes/hc20/visual/link_1_s.dae": "6248044dfa7bbda17fac3fbd9c599ae8b0df1f2eb67cb114ef420746f79c5125",
+    "motoman_hc20_support/meshes/hc20/visual/link_2_l.dae": "1de7c1370e2ec9a21a0a03425613b14e2999e366bf54242f1b1f866133d39d90",
+    "motoman_hc20_support/meshes/hc20/visual/link_3_u.dae": "6b5e19942715a2c2d204011ff883e8cf03edcddd63b22c1a40f2e8244ef41b35",
+    "motoman_hc20_support/meshes/hc20/visual/link_4_r.dae": "b9ea494b670d0fbe7b780cabc9826bfabb48a1cc7affd1f4b9735e944d32e640",
+    "motoman_hc20_support/meshes/hc20/visual/link_5_b.dae": "a2f9dea3366f42f0c6122023101faea1e0f88de27a30d2b6ccd15016da54184a",
+    "motoman_hc20_support/meshes/hc20/visual/link_6_t.dae": "20c630a549576a289c161560840059971fe77c5f25edd30b966608d6f42675ef",
+    "motoman_hc20_support/meshes/hc20dtp/collision/link_5_b.stl": "d73ee9448af00fdc0e33bdeb4b70039df1b8b4d5ab56053c787fece606d85ae6",
+    "motoman_hc20_support/meshes/hc20dtp/collision/link_6_t.stl": "2133c5313201a033a818118c3ba10ac0c4939f6ee094800f0490836f484a7620",
+    "motoman_hc20_support/meshes/hc20dtp/visual/link_5_b.dae": "957cf3aaca7478890c19a77e25da126ec1be20a801928f3b81fa0c68baddf409",
+    "motoman_hc20_support/meshes/hc20dtp/visual/link_6_t.dae": "0edae8862cd9ed17c7925338fd539aa060e1949b1b9f46ae39f83c87ab9597c1",
+    "motoman_hc20_support/package.xml": "a17b326eb9789b98b99fa6f48096f9e732e2b112b7e6d03d3622cce432e45407",
+    "motoman_hc20_support/urdf/hc20.xacro": "587972bea01ba3743e85cff879b4cf9cb6b37a1d08587eb5e88afd7e9612e921",
+    "motoman_hc20_support/urdf/hc20dtp.xacro": "a324e3ffc78af119fb600efcfe6156cf2d50bb9348c6931765ccd815055c9cad",
+    "motoman_hc20_support/urdf/hc20dtp_macro.xacro": "ce76f2b9fff52df6a9058b564a24c01a1c68badfb69239ac9459f6de18b2c219",
+    "motoman_hc20_support/urdf/hc20_macro.xacro": "dd9fea203c57465e11d450cccd94ab3af968333f4e8793ab8061d6acd62b88aa",
+    "motoman_resources/package.xml": "bf191795822fef539ba1d78b10f16a31ca7f6dc23c8634c8b6921a29760763db",
+    "motoman_resources/urdf/common_colors.xacro": "921f55628ebbc6e7ff076b1d9457e7ca517446334b63a2cb4a9d90ee78d1355f",
+    "motoman_resources/urdf/common_materials.xacro": "c4eb63b25899e02005a1662072cb54770dcb760638625ce4bfcc2ac8d9169fcc"
+  }
+}

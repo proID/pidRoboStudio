@@ -1,4 +1,8 @@
-# INFORM extension implementation roadmap
+# pidRoboStudio implementation roadmap
+
+Current release: **0.5.0**. Bundled HC20/HC20DTP models and a local MCP interface with explicit IDE approvals are implemented; see [MCP](docs/MCP.md). Added URDF/WebGL models, offline FK/IK, calibrated read-only live joints and all 44 documented HSES robot command codes. See [3D](docs/ROBOT-3D.md) and [HSES capabilities and validation](docs/HSES-CAPABILITIES.md). The researched feature roadmap is implemented as an internal engineering release: read-only diagnostics, semantic comparison, position/tool/frame inspection, portable baselines and conflict detection, dependent-job transfer preparation, traces, source/template helpers, archives and restores, static 3D targets, file-based simulation handoff and local/contextual help. See [implementation and explicit limits](docs/ENGINEERING.md), [research](docs/FEATURE-RESEARCH.md), and the original [IDE plan](docs/IDE-PLAN.md). Native vendor simulation, validated live source-line highlighting and signed automatic updates remain follow-up integrations.
+
+The historical phase/version labels below belong to the earlier language-extension roadmap; they do not describe the current package version.
 
 The roadmap is ordered around one shared semantic project index. Controller/JBI files remain read-only unless the user explicitly confirms an export or refactoring preview.
 
