@@ -15,6 +15,7 @@ const { createStudioMcp } = require('./studio-mcp');
 const { LivePoller } = require('./studio-polling');
 const { transferComparedFile } = require('./studio-compare-actions');
 const { fileName } = require('./hses-client');
+const { isNameFile } = require('./name-sync');
 
 function registerStudio(context, vscode) {
   let visibleTab = 'files', visibleScope, viewEpoch = 0;
@@ -284,17 +285,21 @@ function registerStudio(context, vscode) {
             if (!comparisons.has(device.id)) nextTab = 'history';
           } break;
         }
+        case 'importNames':
         case 'downloadAll':
         case 'downloadPick':
         case 'download': {
           const current = session(device); requireOnline(current);
           const downloaded = await current.run('Herunterladen', async (client, signal) => {
+            const nameImport = input.action === 'importNames';
             const all = input.action === 'downloadAll';
             const pick = input.action === 'downloadPick';
-            const requested = !all && !pick && input.names?.length ? input.names.map(fileName) : undefined;
+            const requested = !nameImport && !all && !pick && input.names?.length ? input.names.map(fileName) : undefined;
             const types = requested ? [...new Set(requested.map(name => name.split('.').pop()))] : input.types;
-            const available = await service(device).list(client, all ? TYPES : types, signal);
-            let names = requested || [...available];
+            const available = await service(device).list(client, nameImport ? ['DAT'] : all ? TYPES : types, signal);
+            let names = nameImport ? [...available].filter(isNameFile).sort() : requested || [...available];
+            if (signal.aborted || generation !== actionEpoch || project.device() !== device) throw new Error('Laden abgebrochen.');
+            if (nameImport && !names.length) return;
             if (pick) {
               if (!available.size) throw new Error('Keine Online-Dateien für die gewählten Dateitypen gefunden.');
               const chosen = await vscode.window.showQuickPick([...available].sort().map(name => ({ label: name })), { canPickMany: true, title: 'Dateien vom Roboter laden', placeHolder: 'Dateinamen suchen und eine oder mehrere Dateien auswählen' });
@@ -305,11 +310,11 @@ function registerStudio(context, vscode) {
             if (names.some(name => !available.has(name))) throw new Error('Auswahl enthält Dateien außerhalb der gewählten Online-Dateitypen.');
             const locals = await localFiles(project.folder(device)); const expected = new Map();
             for (const name of names) if (locals.has(name)) expected.set(name, hash(await service(device).readLocal(locals.get(name))));
-            if (expected.size && await vscode.window.showWarningMessage(`${expected.size} lokale Datei(en) ersetzen? Die bisherigen Dateien werden gesichert.`, { modal: true, detail: [...expected.keys()].join('\n') }, 'Laden') !== 'Laden') return;
+            if (!nameImport && expected.size && await vscode.window.showWarningMessage(`${expected.size} lokale Datei(en) ersetzen? Die bisherigen Dateien werden gesichert.`, { modal: true, detail: [...expected.keys()].join('\n') }, 'Laden') !== 'Laden') return;
             return service(device).download(client, names, signal, expected);
           });
           await updateTransferComparison(device, downloaded);
-          message = downloaded ? 'Dateien geladen; betroffene Dateizeilen aktualisiert.' : 'Laden abgebrochen.'; break;
+          message = downloaded ? input.action === 'importNames' ? `${device.name}: ${downloaded.files.length} Namensdatei(en) vom Roboter geladen, ${downloaded.files.reduce((sum, file) => sum + (file.nameSync?.count || 0), 0)} Namen importiert. Vorherige Stände gesichert.` : 'Dateien geladen; betroffene Dateizeilen aktualisiert.' : input.action === 'importNames' ? 'Keine unterstützten *NAME.DAT-Dateien auf diesem Roboter gefunden.' : 'Laden abgebrochen.'; break;
         }
         case 'report': {
           const report = history.find(item => item.id === input.id); if (!report) throw new Error('Bericht nicht gefunden.');
@@ -326,14 +331,14 @@ function registerStudio(context, vscode) {
           plans.delete(device.id);
           plans.set(device.id, await current.run('Wiederherstellung vorbereiten', (client, signal) => service(device).prepare(client, [...backupFiles.keys()], signal, backupFiles))); nextTab = 'plan'; break;
         }
-        case 'importNames': await vscode.commands.executeCommand('inform.importNameFiles', vscode.Uri.file(project.folder(device))); break;
+        case 'importNamesLocal': await vscode.commands.executeCommand('inform.importNameFiles', vscode.Uri.file(project.folder(device))); break;
         case 'graph': await vscode.commands.executeCommand('inform.showJobGraph', vscode.Uri.file(project.folder(device))); break;
         default: nextTab = await mcp.handle(input) || await robotTools.handle(input, device) || await engineering.handle(input, device); if (!nextTab) throw new Error('Unbekannte Studio-Aktion.');
       }
       // Archive baseline restoration must finish before the folder switch can
       // terminate this host. Demo/import callbacks load metadata first.
       if (['archiveImport', 'demoProject'].includes(input.action) && project.root && project.root !== previousRoot) await openWorkspace(project.root);
-      if (!['connect', 'select', 'openProject', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
+      if (!['connect', 'select', 'openProject', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
     } catch (error) {
       if (error.transferReport) {
         try { await updateTransferComparison(project.device(), error.transferReport); }

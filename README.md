@@ -4,9 +4,9 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`) and pidRoboStudio
 
 Repository: [proID/pidRoboStudio](https://github.com/proID/pidRoboStudio). Entwicklung mit Codex: [Worktree-Setup](docs/WORKTREES.md).
 
-## pidRoboStudio 0.5.12
+## pidRoboStudio 0.5.13
 
-**Namensdateien importieren …** steht direkt unter **Projektdateien** neben **Jobgraph** und unter **Werkzeuge & Hilfe**. Der Import übernimmt die Originaldateien in den gewählten Geräteordner und aktualisiert dessen Anzeigenamen. Unterstützt: VARNAME, IONAME, EXIONAME, TMNAME, IOMNAME und FLNAME.DAT.
+**Namen vom Roboter importieren** steht unter **Projektdateien** neben **Jobgraph** und unter **Werkzeuge & Hilfe**. Nach **Verbinden** lädt der Button automatisch alle unterstützten Online-Namensdateien, sichert bisherige lokale Stände und aktualisiert die Anzeigenamen dieses Roboters – ohne Dateiauswahldialog. Dateityp-Häkchen und ausgewählte Projektzeilen spielen dabei keine Rolle. Für Dateien vom PC gibt es separat **Werkzeuge & Hilfe → Lokale Namensdateien importieren …**. Unterstützt: VARNAME, IONAME, EXIONAME, TMNAME, IOMNAME und FLNAME.DAT.
 
 Beim Herunterladen einer solchen Datei werden die Namen automatisch für diesen Roboter aktualisiert. Beim Zuweisen eines roboterweiten Variablen-/Signalnamens im JBI-Editor wird die passende lokale DAT-Datei direkt mitgeschrieben. Dafür muss die originale Namensdatei mit einem passenden/freien Platz bereits geladen oder importiert sein. Jobbezogene Anzeigenamen bleiben auf den Job beschränkt. Die Dateien werden dabei nicht automatisch zum Roboter hochgeladen. Details: [Namenssynchronisierung](docs/NAME-SYNC.md).
 

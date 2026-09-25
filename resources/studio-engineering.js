@@ -107,7 +107,7 @@
     if (scope !== nextScope) { scope = nextScope; watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
     if (tab !== 'diagnostics') stopReplay();
     const active = document.activeElement, focus = root.contains(active) && active.id ? { id: active.id, start: active.selectionStart, end: active.selectionEnd } : undefined;
-    const button = (label, action, extra = {}, disabled = false) => { const node = el('button', label); node.disabled = !!state.busy || disabled; node.onclick = () => send(action, extra); return node; };
+    const button = (label, action, extra = {}, disabled = false) => { const node = el('button', label); node.disabled = !!state.busy || disabled || (action === 'importNames' && state.connection?.state !== 'online'); node.onclick = () => send(action, extra); return node; };
     const actions = (...nodes) => { const node = el('div', undefined, 'actions'); node.append(...nodes); return node; };
     detail.hidden = tab !== 'compare' || !data.semantic;
     if (!detail.hidden) {
@@ -121,7 +121,7 @@
       if(diagnosticView.root.parentNode!==root)root.replaceChildren(diagnosticView.root);
       diagnosticView.update(state,data);return;
     }
-    const nextStaticKey=JSON.stringify([scope,tab,state.busy,tab==='positions'?[data.inspection,data.projection]:data.help]);
+    const nextStaticKey=JSON.stringify([scope,tab,state.busy,tab==='help'?state.connection?.state:undefined,tab==='positions'?[data.inspection,data.projection]:data.help]);
     if(staticKey===nextStaticKey&&staticNode?.parentNode===root)return;
     staticKey=nextStaticKey;
     root.replaceChildren();
@@ -138,7 +138,7 @@
       }
     }
     if (tab === 'help') {
-      root.append(card('Projektwerkzeuge', actions(button('Namensdateien importieren …', 'importNames'), button('Roboterordner importieren', 'sourceImport'), button('Job aus Vorlage', 'template'), button('Formatierung vorschauen', 'formatPreview'), button('Projektarchiv exportieren', 'archiveExport'))));
+      root.append(card('Projektwerkzeuge', actions(button('Namen vom Roboter importieren', 'importNames'), button('Lokale Namensdateien importieren …', 'importNamesLocal'), button('Roboterordner importieren', 'sourceImport'), button('Job aus Vorlage', 'template'), button('Formatierung vorschauen', 'formatPreview'), button('Projektarchiv exportieren', 'archiveExport'))));
       const query = el('input'); query.id = 'helpQuery'; query.type = 'search'; query.value = queryDraft; query.placeholder = 'WAIT, MOVJ, Positionen …'; query.setAttribute('aria-label', 'Hilfe durchsuchen'); query.oninput = () => { queryDraft = query.value; };
       const search = () => send('helpSearch', { query: query.value }); query.onkeydown = event => { if (event.key === 'Enter') search(); }; const searchButton = button('Suchen', 'helpSearch'); searchButton.onclick = search;
       root.append(card('INFORM-Hilfe & eigene Dokumentation', actions(query, searchButton, button('Hilfe zur Editorzeile', 'contextHelp')), el('p', 'Eigene Markdown- und Textdateien im Geräteordner unter .inform-help ablegen. Die Suche zeigt passende Textstellen.', 'hint')));

@@ -53,7 +53,7 @@ async function setAlias(root,key,name,options={}){
   const stored=Object.keys(target).find(k=>canonical(k)===canonical(key))||key,old=target[stored];target[stored]=old&&typeof old==='object'?{...old,name}:{name};
   const changes=[];let filename;
   if(!options.job){filename=nameFileFor(key);if(!filename)throw new Error('Für diese Adresse ist nur ein jobbezogener Anzeigename möglich.');
-   const file=(await localFiles(root,['DAT'])).get(filename);if(!file)throw new Error('Zuerst '+filename+' für diesen Roboter laden oder über „Namensdateien importieren“ übernehmen.');
+   const file=(await localFiles(root,['DAT'])).get(filename);if(!file)throw new Error('Zuerst '+filename+' für diesen Roboter laden oder über „Namen vom Roboter importieren“ übernehmen.');
    const before=await read(file,root,options.dirty),source=parsed(filename,before);
    const result=exportNameFile(filename,source.text,{[signal?'signals':'globals']:{[key]:{name}}});
    if(result.warnings.length)throw new Error(result.warnings.join(' '));

@@ -1,10 +1,12 @@
-# Namensdateien und Anzeigenamen (0.5.12)
+# Namensdateien und Anzeigenamen (0.5.13)
 
 ## Import finden
 
-Im Studio den Roboter links wählen, dann **Projektdateien → Namensdateien importieren …** (neben **Jobgraph**). Derselbe Button steht unter **Werkzeuge & Hilfe**. Alternativ: **Strg+Umschalt+P → INFORM: Yaskawa-Namensdateien importieren**. Die Befehlspalette nutzt den Geräteordner des aktiven Editors, sonst den im Studio gewählten Roboter; der Studio-Button übergibt den ausgewählten Roboter ausdrücklich.
+Im Studio den Roboter links wählen und **Verbinden**. Unter **Projektdateien → Namen vom Roboter importieren** (neben **Jobgraph**) werden alle verfügbaren unterstützten Namensdateien automatisch ausgewählt, geladen und für genau diesen Roboter importiert. Derselbe Online-Button steht unter **Werkzeuge & Hilfe**. Es öffnet sich kein Dateiauswahldialog; Dateityp-Häkchen und markierte Projektdateien werden ignoriert. Vorherige lokale Stände werden automatisch gesichert. Unterstützt sind VARNAME, IONAME, EXIONAME, TMNAME, IOMNAME und FLNAME.DAT. Andere DAT-Dateien werden nicht geladen. Die Statuszeile nennt die importierten Datei- und Namenszahlen; bei fehlenden Namensdateien erscheint ein Hinweis.
 
-Der Dateidialog nennt das Zielgerät. Unterstützte lokale DAT-Dateien auswählen. Der Import kopiert die Originale in dessen Geräteordner und aktualisiert dort .inform-symbols.json. Bereits vorhandene Dateistände werden unter .inform-reports/name-sync-* gesichert.
+Für vorhandene Dateien auf dem PC: **Werkzeuge & Hilfe → Lokale Namensdateien importieren …** oder **Strg+Umschalt+P → INFORM: Yaskawa-Namensdateien importieren**. Nur diese lokale Option öffnet einen Dateidialog. Die Befehlspalette nutzt den Geräteordner des aktiven Editors, sonst den im Studio gewählten Roboter; der Studio-Button übergibt den ausgewählten Roboter ausdrücklich.
+
+Der lokale Dateidialog nennt das Zielgerät. Der Import kopiert die Originale in dessen Geräteordner und aktualisiert dort .inform-symbols.json. Bereits vorhandene Dateistände werden unter .inform-reports/name-sync-* gesichert.
 
 ## Download und direkte Bearbeitung
 

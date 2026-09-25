@@ -598,7 +598,7 @@ test('unchanged files are rechecked before reporting the transfer verified', asy
 });
 
 test('name import button passes the selected robot folder explicitly to the editor command',async t=>{
- const f=await fixture(t),h=await workspaceHarness(t,{folders:[f.root]});await h.show();await h.handle({action:'importNames',deviceId:'r1',tab:'files'});const call=h.calls.find(c=>c[0]==='inform.importNameFiles');assert.equal(call[1].fsPath,f.project.folder());
+ const f=await fixture(t),h=await workspaceHarness(t,{folders:[f.root]});await h.show();await h.handle({action:'importNamesLocal',deviceId:'r1',tab:'files'});const call=h.calls.find(c=>c[0]==='inform.importNameFiles');assert.equal(call[1].fsPath,f.project.folder());
 });
 
 test('diagnosis follows tab/panel visibility, connects on demand and cannot restore an abandoned tab',async t=>{
@@ -611,4 +611,24 @@ test('diagnosis follows tab/panel visibility, connects on demand and cannot rest
  await h.handle({action:'viewTab',deviceId:'r1',tab:'positions'});await h.handle({action:'viewTab',deviceId:'r1',tab:'diagnostics'});assert.equal(running,true);
  const pending=h.handle({action:'monitorRead',deviceId:'r1',tab:'diagnostics'});while(!pendingResolve)await new Promise(r=>setImmediate(r));await h.handle({action:'viewTab',deviceId:'r1',tab:'positions'});assert.equal(running,false);pendingResolve();await pending;assert.equal(reads,1);assert.notEqual(h.states.at(-1).showTab,'diagnostics');
  await h.handle({action:'disconnect',deviceId:'r1'});await h.handle({action:'viewTab',deviceId:'r1',tab:'diagnostics'});assert.equal(running,false);
+});
+
+test('online name import selects every supported name file automatically and preserves robot isolation and backups',async t=>{
+ const f=await fixture(t),{installNameFile}=require('../src/name-sync');await f.project.saveDevice({...device,id:'r2',folder:'robots/r2',name:'Other robot'});
+ const first=f.project.folder(f.project.device('r1')),second=f.project.folder(f.project.device('r2'));
+ const before=Buffer.from('//VARNAME\n///B\n0001 1,0,Old\n');await installNameFile(first,'VARNAME.DAT',before);await installNameFile(second,'VARNAME.DAT',before);
+ const remote=new Map([
+ ['VARNAME.DAT',Buffer.from('//VARNAME\n///B\n0001 1,0,Remote\n')],['IONAME.DAT',Buffer.from('/IONAME\n//IN\nInput,,,\n')],['EXIONAME.DAT',Buffer.from('/EXIONAME\n//EXIN\nExternal,,,\n')],['TMNAME.DAT',Buffer.from('//TMNAME\n///TM\nTimer,0\n')],['IOMNAME.DAT',Buffer.from('/IOMNAME\n//NAME\nRegister\n')],['FLNAME.DAT',Buffer.from('//FLNAME\nFlag\n')],['VAR.DAT',Buffer.from('runtime')],['OTHERNAME.DAT',Buffer.from('unsupported')]]);
+ const reads=[],lists=[],client={list:async type=>{lists.push(type);return type==='DAT'?[...remote.keys()]:[];},download:async name=>{reads.push(name);return remote.get(name);}};
+ const h=await workspaceHarness(t,{folders:[f.root],storage:path.join(f.root,'reports'),client,confirmation:async()=>{throw new Error('No replacement dialog expected');},picker:async()=>{throw new Error('No picker expected');}});await h.show();await h.handle({action:'connect',deviceId:'r1'});lists.length=0;
+ await h.handle({action:'importNames',deviceId:'r1',types:['JBI'],names:['TEST.JBI'],tab:'files'});
+ assert.deepEqual(h.notices,[]);assert.deepEqual(lists,['DAT']);assert.deepEqual(reads,[...remote.keys()].filter(n=>!['VAR.DAT','OTHERNAME.DAT'].includes(n)).sort());assert.ok(!h.calls.some(c=>c[0]==='inform.importNameFiles'));
+ assert.match(h.states.at(-1).message,/6 Namensdatei.*6 Namen importiert/);assert.match(await fs.readFile(path.join(first,'.inform-symbols.json'),'utf8'),/Remote/);assert.deepEqual(await fs.readFile(path.join(second,'VARNAME.DAT')),before);
+ const report=h.states.at(-1).history.find(r=>r.kind==='download');assert.equal(report.state,'complete');const replaced=report.files.find(r=>r.name==='VARNAME.DAT');assert.deepEqual(await fs.readFile(replaced.backup),before);assert.ok(replaced.nameSync.backup);
+});
+test('online name import requires connection, reports an empty match and stops cleanly when disconnected during listing',async t=>{
+ const f=await fixture(t);let lists=0,reads=0,release;const client={list:async type=>{lists++;return type==='DAT'?(release===null?new Promise(r=>{release=r;}):['VAR.DAT']):[];},download:async()=>{reads++;return Buffer.alloc(0);}};
+ const h=await workspaceHarness(t,{folders:[f.root],client});await h.show();await h.handle({action:'importNames',deviceId:'r1'});assert.equal(lists,0);assert.match(h.notices.at(-1),/Verbindung/);
+ await h.handle({action:'connect',deviceId:'r1'});await h.handle({action:'importNames',deviceId:'r1'});assert.equal(reads,0);assert.match(h.states.at(-1).message,/Keine unterstützten/);assert.equal(h.states.at(-1).connection.state,'online');
+ release=null;const pending=h.handle({action:'importNames',deviceId:'r1'});while(typeof release!=='function')await new Promise(r=>setImmediate(r));await h.handle({action:'disconnect',deviceId:'r1'});release(['VARNAME.DAT']);await pending;assert.equal(reads,0);assert.match(h.notices.at(-1),/abgebrochen/);
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.13
+
+- Make the Studio name-import button automatically list DAT files on the connected robot, select all supported name files, download and import them without file-picking or replacement dialogs.
+- Ignore unrelated file selections/type filters, retain original-file backups and dirty-editor/cancellation checks, and report imported file/name counts.
+- Keep local-file import as a separate Tools action and command-palette entry; disable online import while disconnected.
+- Test automatic selection, six formats, exact read counts, robot isolation, replacement backups, no matches and cancellation.
+
 ## 0.5.12
 
 - Add visible name-file import actions to Project Files and Tools, explicitly scoped to the selected device. Keep command-palette import available.
