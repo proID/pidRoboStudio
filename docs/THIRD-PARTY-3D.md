@@ -1,5 +1,9 @@
 # Bundled 3D and XML components
 
+## occt-import-js 0.0.23 / Open CASCADE
+
+Unmodified JS and WebAssembly binaries from occt-import-js 0.0.23 (LGPL-2.1). Source and build instructions: https://github.com/kovacsv/occt-import-js/tree/c2148e54b456b571238d35cac037d304053d64b2 . Open CASCADE (commit d2abb6d844231cb8f29be6894440874a4700e4a5) is linked by that upstream build, under LGPL-2.1 with [the OCCT exception](OCCT-LGPL-EXCEPTION.txt). OCCT source: https://github.com/Open-Cascade-SAS/OCCT/tree/d2abb6d844231cb8f29be6894440874a4700e4a5 . License: [OCCT-IMPORT-LICENSE.md](OCCT-IMPORT-LICENSE.md). The separate files in src/vendor/occt can be replaced with a compatible rebuilt version without rebuilding pidRoboStudio.
+
 ## three 0.186.0
 
 The MIT License

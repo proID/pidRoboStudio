@@ -17,6 +17,13 @@ const { transferComparedFile } = require('./studio-compare-actions');
 const { fileName } = require('./hses-client');
 
 function registerStudio(context, vscode) {
+  let visibleTab = 'files', visibleScope, viewEpoch = 0;
+  function syncDiagnosis() {
+    const active = visibleTab === 'diagnostics' && panel?.visible !== false;
+    engineering.setVisible?.(project.device(), active);
+    const current = sessions.get(project.activeId);
+    if (!active && current?.operation === 'Live-Diagnose lesen') current.cancel();
+  }
   let panel, working = false, message = 'Bereit · Offline', actionEpoch = 0, treeKey;
   const sessions = new Map();
   const comparisons = new Map();
@@ -65,7 +72,7 @@ function registerStudio(context, vscode) {
     } else { files = []; history = []; }
     publish();
   }
-  function resetSessions() { actionEpoch++; mcp.stop().catch(error => log.appendLine(error.message)); engineering.reset(); robotTools.reset(); for (const item of sessions.values()) item.dispose(); sessions.clear(); comparisons.clear(); plans.clear(); }
+  function resetSessions() { visibleScope = undefined; viewEpoch++; actionEpoch++; mcp.stop().catch(error => log.appendLine(error.message)); engineering.reset(); robotTools.reset(); for (const item of sessions.values()) item.dispose(); sessions.clear(); comparisons.clear(); plans.clear(); }
   const pendingKey = root => 'studio.openFolder.' + crypto.createHash('sha256').update(path.sep === '\\' ? root.toLowerCase() : root).digest('hex');
   async function workspaceRoots() {
     return Promise.all((vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => fs.realpath(folder.uri.fsPath).catch(() => path.resolve(folder.uri.fsPath))));
@@ -109,7 +116,9 @@ function registerStudio(context, vscode) {
     const asset = name => panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'resources', name)).toString();
     panel.webview.html = studioHtml({ nonce: crypto.randomBytes(24).toString('hex'), script: asset('studio.js'), engineeringScript: asset('studio-engineering.js'), robotScript: asset('robot-viewer.js'), style: asset('studio.css'), cspSource: panel.webview.cspSource });
     panel.webview.onDidReceiveMessage(handle, undefined, context.subscriptions);
-    panel.onDidDispose(() => { actionEpoch++; panel = undefined; mcp.stop().catch(error => log.appendLine(error.message)); engineering.pause(); robotTools.reset(); for (const item of sessions.values()) item.disconnect(); }, undefined, context.subscriptions);
+    let panelVisible = panel.visible !== false;
+    panel.onDidChangeViewState?.(() => { const visible = panel.visible !== false; if (visible === panelVisible) return; panelVisible = visible; viewEpoch++; syncDiagnosis(); publish(); }, undefined, context.subscriptions);
+    panel.onDidDispose(() => { actionEpoch++; visibleScope = undefined; visibleTab = 'files'; panel = undefined; mcp.stop().catch(error => log.appendLine(error.message)); engineering.pause(); robotTools.reset(); for (const item of sessions.values()) item.disconnect(); }, undefined, context.subscriptions);
     if (!project.root) {
       const root = await initialRoot();
       if (root) { try { await open(root); } catch (error) { if (error.code !== 'ENOENT') { message = error.message; publish(); } } }
@@ -129,6 +138,13 @@ function registerStudio(context, vscode) {
   }
   async function handle(input) {
     if (!input || typeof input.action !== 'string') return;
+    if (input.action === 'viewTab') {
+      if (!panel || !vscode.workspace.isTrusted || input.deviceId !== project.activeId || typeof input.tab !== 'string') return;
+      const scope = JSON.stringify([project.root, project.activeId, input.tab]);
+      if (visibleScope === scope) return;
+      visibleScope = scope; visibleTab = input.tab; viewEpoch++; syncDiagnosis();
+      publish(); return;
+    }
     if (input.action === 'ready') { publish(); return; }
     if (input.action === 'mcpStop') { await mcp.stop(); publish({ showTab: 'mcp' }); return; }
     if (input.action === 'robotStop') { robotTools.pause(); sessions.get(project.activeId)?.cancel(); publish(); return; }
@@ -145,11 +161,12 @@ function registerStudio(context, vscode) {
     if (!vscode.workspace.isTrusted) { await vscode.window.showErrorMessage('Studio benötigt einen vertrauenswürdigen Workspace.'); return; }
     working = true; publish();
     let nextTab;
-    const generation = actionEpoch;
+    const generation = actionEpoch, viewGeneration = viewEpoch;
     try {
       // Foreground clicks wait for the current background read instead of being dropped.
       await Promise.all([...sessions.values()].filter(item => item.busy).map(item => item.waitForIdle()));
       if (generation !== actionEpoch || !panel || !vscode.workspace.isTrusted) return;
+      if (['monitorStart','monitorRead','traceStart'].includes(input.action) && input.tab === 'diagnostics' && (visibleTab !== 'diagnostics' || panel.visible === false)) return;
       const device = project.device(), previousRoot = project.root;
       if (!['newProject', 'openProject', 'archiveImport', 'demoProject', 'saveDevice', 'select', 'refresh'].includes(input.action) && (!device || input.deviceId !== device.id)) throw new Error('Geräteauswahl ist nicht mehr aktuell.');
       switch (input.action) {
@@ -183,7 +200,7 @@ function registerStudio(context, vscode) {
         case 'refresh': if (project.root) await open(project.root); break;
         case 'connect':
           if (vscode.env.remoteName) throw new Error('Roboterverbindungen im Studio benötigen ein lokales VS-Code-Fenster. SSH/WSL ist für diesen Pilot nicht freigegeben.');
-          await session(device).connect(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
+          await session(device).connect(); if (visibleTab === 'diagnostics') syncDiagnosis(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
         case 'compare': {
           const current = session(device); requireOnline(current);
           comparisons.set(device.id, await current.run('Vergleichen', (client, signal) => service(device).compare(client, input.types, signal, input.names?.length ? input.names : undefined))); nextTab = 'compare'; break;
@@ -325,7 +342,7 @@ function registerStudio(context, vscode) {
       // Non-modal notifications resolve only when closed; never hold the action lock for that.
       void vscode.window.showErrorMessage(error.message);
     }
-    finally { working = false; try { await refresh(); } catch (error) { message = error.message; } publish({ showTab: nextTab }); }
+    finally { working = false; try { await refresh(); } catch (error) { message = error.message; } if (['monitorStart','monitorRead','traceStart'].includes(input.action) && (visibleTab !== 'diagnostics' || panel?.visible === false)) engineering.pause(); publish({ showTab: viewGeneration === viewEpoch ? nextTab : undefined }); }
   }
   function requireOnline(current) {
     if (vscode.env.remoteName) throw new Error('HSES-Studio nur im lokalen VS-Code-Fenster verwenden.');

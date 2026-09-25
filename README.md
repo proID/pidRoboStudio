@@ -4,7 +4,7 @@ Language support for Yaskawa/Motoman INFORM job files (`.JBI`) and pidRoboStudio
 
 Repository: [proID/pidRoboStudio](https://github.com/proID/pidRoboStudio). Entwicklung mit Codex: [Worktree-Setup](docs/WORKTREES.md).
 
-## pidRoboStudio 0.5.10
+## pidRoboStudio 0.5.11
 
 Neu in 0.5.10: Über **Markierung** in einer Dateizeile lassen sich JBI-Jobs **als archiviert markieren** und beliebige Einzeldateien **vom Vergleich ausschließen**. Archivierte Jobs dienen als Referenz; der Ausschluss eignet sich beispielsweise für Laufzeitdaten. Beide Markierungen blenden die Dateien sofort aus **Online / Offline** aus und überspringen ihre Inhalte bei späteren Vergleichen. **Ausgeblendete anzeigen** macht die Markierungen sichtbar und ermöglicht das Aufheben, auch ohne Verbindung. Die Anzahl ausgenommener Dateien bleibt sichtbar. Nach dem Aufheben eine zuvor übersprungene Datei erneut vergleichen.
 
@@ -44,6 +44,12 @@ Neu in 0.4.0: lesende Live-Diagnose und Watchlisten, Signalaufzeichnung mit Offl
 - Document symbols and an INFORM formatter (`Format Document`) using YRC1000micro indentation, three-digit direct variables such as `D000`, CRLF, and final-line conventions.
 - Project-wide reference counts appear only when hovering a variable, position, signal, or register; the hover link opens all live locations without adding permanent editor decorations. Rebuild the remaining project index on demand with **INFORM: Projektindex und Verweise aktualisieren**.
 - Virtual variable names from `.inform-symbols.json`: inlay hints, hover text and alias completion without changing the JBI file.
+
+## Gemeinsame 3D-Szene und automatische Diagnose (0.5.11)
+
+**Positionen & Bahn** zeigt jetzt das gespeicherte Robotermodell und eigene STEP-/STP-Modelle zusammen. Über **STEP hinzufügen** importieren; anschließend Position, Drehung, Skalierung, Sichtbarkeit und Bezug (Basis oder Roboter-Link) einstellen. **Job räumlich anzeigen** ergänzt die Zielpunkte nach ausdrücklicher Zuordnung des Bezugssystems. Einzelheiten: [3D-Bedienung](docs/ROBOT-3D.md).
+
+**Live-Diagnose** startet beim Öffnen automatisch, wenn das Gerät bereits verbunden ist. Tabwechsel und Ausblenden/Schließen des Studio-Fensters stoppen die Abfrage; beim Zurückkehren startet sie erneut. Eine Verbindung zum Roboter wird weiterhin ausdrücklich hergestellt.
 
 ## URDF und erweiterte HSES-Funktionen (0.4.0)
 

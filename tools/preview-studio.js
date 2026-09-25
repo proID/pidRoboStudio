@@ -24,8 +24,13 @@ const state = {
 };
 state.robot={catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};
 state.mcp={running:false,tools:require('../src/mcp-contract').TOOLS.map(t=>({name:t.name,readOnly:t.annotations.readOnlyHint}))};
-const mock = `const demo = ${JSON.stringify(state)}; window.previewMessages = []; function acquireVsCodeApi() { return { postMessage: message => {
+const previewMeshes=await require('../src/studio-scene').convertStep(fs.readFileSync(path.join(__dirname,'../node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp')));
+const mock = `let demoScene={models:[]}; const demo = ${JSON.stringify(state)}; window.previewMessages = []; function acquireVsCodeApi() { return { postMessage: message => {
   window.previewMessages.push(message);
+  if(message.action==='robotSceneImport'){demoScene.models.push({id:'demo-step',name:'Würfel.STEP',position:[600,0,150],rotation:[0,0,0],scale:1,anchor:'base',visible:true,meshes:${JSON.stringify(previewMeshes)}});}
+  if(message.action==='robotSceneUpdate'){if(message.change.remove)demoScene.models=demoScene.models.filter(m=>m.id!==message.id);else Object.assign(demoScene.models.find(m=>m.id===message.id),message.change);}
+  if(['robotLoad','robotSceneImport','robotSceneUpdate'].includes(message.action))setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotScene',deviceId:demo.activeId,root:demo.root,scene:structuredClone(demoScene)}})),30);
+  if(message.action==='viewTab')demo.engineering.enabled=message.tab==='diagnostics'&&demo.connection.state==='online';
   if (['robotLoad','robotDemo','robotImport','robotPreset'].includes(message.action)) { setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotModel',deviceId:demo.activeId,root:demo.root,model:${JSON.stringify(demoModel)}}})),20); }
   if (message.action === 'mcpStart') demo.mcp.running=true;
   if (message.action === 'mcpStop') demo.mcp.running=false;

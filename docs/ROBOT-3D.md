@@ -1,6 +1,21 @@
-# pidRoboStudio 0.5.2 – URDF und 3D
+# pidRoboStudio 0.5.11 – Roboter, STEP und Zielpunkte
 
-Unter **3D-Roboter** arbeitet jetzt eine lokale Three.js/WebGL-Szene mit URDF-Modell. Der bisherige Reiter **Positionen & Bahn** bleibt die getrennte statische JBI-Zielvorschau. Zwischen ihren Koordinaten und der URDF-Basis wird keine ungeprüfte Transformation angenommen.
+**Positionen & Bahn** und **3D-Roboter** verwenden dieselbe lokale Three.js/WebGL-Szene mit dem für das Gerät gespeicherten URDF-Modell. Positionen & Bahn ergänzt die Positionstabellen und Job-Zielpunkte.
+
+## STEP-Modelle hinzufügen
+
+1. **Positionen & Bahn → STEP hinzufügen**: eine oder mehrere lokale .step/.stp-Dateien wählen. Die Konvertierung läuft lokal in einem separaten Worker. STEP-Einheiten werden in Meter umgerechnet.
+2. Unter **STEP-Modelle** das Modell aufklappen. Position XYZ in mm, Drehung Roll/Pitch/Yaw in Grad (ZYX) und Skalierung eingeben.
+3. Als Bezug **URDF-Basis** für Werkstücke/Vorrichtungen oder einen **Roboter-Link** für beispielsweise einen Greifer wählen. **Platzierung speichern** übernimmt die Werte im Geräteprojekt; angehängte Modelle folgen den Gelenken. Ein nach einem URDF-Wechsel fehlender Link blendet das Modell aus, bis ein gültiger Bezug gewählt wird.
+4. Mit **Sichtbar** und Speichern aus-/einblenden oder **Aus Szene entfernen** wählen. Beim Entfernen werden die ursprünglichen STEP-Dateien und konvertierten Geometrien für eine mögliche Wiederherstellung behalten.
+
+Die Dateien liegen im Geräteordner unter .robot-scene: scene.json enthält die aktive Modellliste, Platzierungen und Bezüge; pro Modell werden das Original und ein Dreiecksmesh gespeichert. Maximal 24 Modelle, 32 MiB je STEP-Datei, 1 Million Dreiecke je Modell; Konvertierung höchstens 90 Sekunden. Abbrechen beendet den Konverter. Modellfarben werden übernommen; einzelne Flächenfarben und CAD-Baugruppenstruktur werden nicht separat bearbeitbar. STEP allein enthält keine Roboter-Achskinematik; hierfür URDF verwenden.
+
+## Job-Zielpunkte gemeinsam darstellen
+
+**Job räumlich anzeigen** wählt einen Job. Unter **Zielpunkte im 3D-Raum** die Frame-/Werkzeuggruppe auswählen, ihre Transformation zur URDF-Wurzel eingeben und **Bezug zur Roboterbasis übernehmen** wählen. Auch ROBOT wird nicht automatisch mit der URDF-Wurzel gleichgesetzt. Bei identischen Frames die Nulltransformation ausdrücklich übernehmen. Diese Ausrichtung gilt nur für die aktuelle Vorschau; bei Job-, Frame- oder Gerätewechsel erneut prüfen.
+
+Gelbe Punkte sind statische Ziele, blaue Linien verbinden aufeinanderfolgende Ziele derselben Gruppe. Keine MOVJ/MOVL/MOVC-Interpolation und keine automatische Nachführung des Roboters auf Job-Zielpunkte. Nicht auflösbare/dynamische Positionen und der ursprüngliche Bericht bleiben unter **Zielpunkte und Bezugssysteme im Detail** sichtbar.
 
 ## Modell importieren
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.11
+
+- Show the shared URDF robot and project STEP models in Positions & Paths, including joint controls and optional live pose reads.
+- Import STEP/STP locally through an isolated Open CASCADE worker; persist original files, triangle meshes, visibility, scale and placement per device. Attach models to the scene base or robot links.
+- Overlay static job targets only after explicit frame-to-URDF alignment; preserve frame/tool separation and the detailed target preview.
+- Start diagnostic polling when entering Live Diagnosis for a connected device; stop and invalidate pending results on leaving or hiding Studio. Avoid late actions changing the selected tab.
+- Cover real STEP unit conversion, persistence, invalid data, cancellation and recurring diagnostic lifecycle with regressions.
+
 ## 0.5.10
 
 - Add reversible, per-robot archived-job and comparison-exclusion lists to the project manifest. Archive labels apply only to JBI files; neither label changes or deletes robot/local files.

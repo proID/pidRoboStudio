@@ -77,3 +77,17 @@ test('Studio waits for a background read before a foreground action and cancels 
   release();await pending;await foreground;assert.equal(actions,before+(cancel?0:1));assert.equal(states.at(-1).busy,false);
  }
 });
+
+
+test('diagnostic tab starts recurring reads only when connected and discards a late response after leaving',async t=>{
+ const {createEngineering}=require('../src/studio-engineering');
+ const d={id:'diag',watches:['B1']},project={activeId:d.id,device:()=>d,folder:()=>os.tmpdir()};
+ const poller=new LivePoller({autoStart:false,now:()=>Date.now()+10000});t.after(()=>poller.dispose());
+ let connected=false,reads=0,release;const session={get connected(){return connected;},run:async(_,fn)=>fn({},undefined)};
+ const sample={quality:'good',values:[],finished:new Date().toISOString()};
+ const engine=createEngineering({project,vscode:{window:{}},session:()=>session,poller,publish(){},monitorFactory:()=>({sample:async()=>{reads++;if(reads===3)return new Promise(r=>{release=r;});return {...sample};}})});t.after(()=>engine.dispose());
+ engine.setVisible(d,true);await poller.tick();assert.equal(reads,0);
+ connected=true;engine.setVisible(d,true);await poller.tick();await poller.tick();assert.equal(reads,2);assert.equal(engine.view(d).enabled,true);
+ const pending=poller.tick();while(!release)await new Promise(r=>setImmediate(r));engine.setVisible(d,false);release({...sample});await pending;await poller.tick();assert.equal(reads,3);assert.equal(engine.view(d).enabled,false);assert.equal(engine.view(d).sample.quality,'unknown');
+ engine.setVisible(d,true);await poller.tick();assert.equal(reads,4);connected=false;await poller.tick();assert.equal(engine.view(d).enabled,false);
+});

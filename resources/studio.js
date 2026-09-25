@@ -2,6 +2,7 @@
 const api = acquireVsCodeApi();
 let state = { devices: [], files: [], history: [] };
 let tab = 'files';
+let notifiedTab;
 let showSkipped = false;
 let selected = new Set();
 let devicesKey, tableKey, mcpKey;
@@ -11,7 +12,7 @@ const labels = { equal: 'Gleich', changed: 'Geändert', 'online-only': 'Nur onli
 const $ = id => document.getElementById(id);
 Object.assign(labels, { archived: 'Archiviert · Referenzjob', excluded: 'Vom Vergleich ausgeschlossen', 'not-compared': 'Noch nicht verglichen' });
 const element = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
-const send = (action, extra = {}) => api.postMessage({ action, deviceId: state.activeId, types: [...document.querySelectorAll('#types input:checked')].map(input => input.value), names: [...selected], ...extra });
+const send = (action, extra = {}) => api.postMessage({ action, deviceId: state.activeId, types: [...document.querySelectorAll('#types input:checked')].map(input => input.value), names: [...selected], tab, ...extra });
 function button(text, action) { const node = element('button', text); node.disabled = !!state.busy; node.onclick = action; return node; }
 function renderSelection() {
   $('selection').textContent = `${selected.size} ausgewählt`;
@@ -19,6 +20,8 @@ function renderSelection() {
   $('download').textContent = selected.size ? `Auswahl laden (${selected.size})` : 'Dateitypen laden';
 }
 function render() {
+  const tabKey = JSON.stringify([state.root, state.activeId, tab]);
+  if (state.activeId && notifiedTab !== tabKey) { notifiedTab = tabKey; send('viewTab', { tab }); }
   $('projectName').textContent = state.projectName || 'Kein Projekt geöffnet'; $('projectPath').textContent = state.root || 'Offline arbeiten oder einen Roboter hinzufügen';
   const nextDevicesKey = JSON.stringify([state.devices,state.activeId]);
   if(devicesKey!==nextDevicesKey){devicesKey=nextDevicesKey;$('devices').replaceChildren(...state.devices.map(device => { const node = button(device.name, () => { selected.clear(); send('select', { id: device.id }); }); node.className = 'device' + (device.id === state.activeId ? ' selected' : ''); node.append(element('small', `${device.host} · ${device.profile}`)); return node; }));}

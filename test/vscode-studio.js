@@ -24,6 +24,13 @@ async function run() {
     const hc20 = await require(path.join(extension.extensionPath, 'src', 'robot-presets')).importPreset('hc20', extension.extensionPath, currentProject.folder());
     assert.equal(hc20.name, 'motoman_hc20'); assert.equal(Object.keys(hc20.assets).length, 14); assert.equal(hc20.mapping.confirmed, false);
     checks.push('bundled HC20 with all DAE/STL assets imported in native extension host');
+    const scene = require(path.join(extension.extensionPath, 'src', 'studio-scene'));
+    const stepFile = path.join(__dirname, '../node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp');
+    const stepId = await scene.importStep(stepFile, currentProject.folder());
+    await scene.updateModel(currentProject.folder(), stepId, { anchor: 'link:tool0', position: [0,0,100] });
+    const persistedScene = await scene.readScene(currentProject.folder());
+    assert.equal(persistedScene.models[0].anchor, 'link:tool0'); assert.ok(persistedScene.models[0].meshes[0].indices.length >= 36);
+    checks.push('bundled STEP WebAssembly worker imports real STEP and persists placement in native extension host');
     const nativeRoot = path.join(extension.extensionPath, 'resources/native/win32-x64');
     const manifest = JSON.parse((await fs.readFile(path.join(nativeRoot, 'manifest.json'), 'utf8')).replace(/^\uFEFF/, ''));
     for (const [name, hash] of Object.entries(manifest.files)) assert.equal(require('node:crypto').createHash('sha256').update(await fs.readFile(path.join(nativeRoot, name))).digest('hex'), hash, name);

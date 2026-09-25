@@ -11,14 +11,16 @@ const {PRESETS,importPreset}=require('./robot-presets');
 const {LivePoller,pollInterval}=require('./studio-polling');
 const {YmConnectClient}=require('./ymconnect-client');
 const {angleJoints}=require('./ymconnect-model');
+const {readScene,importStep,updateModel}=require('./studio-scene');
 function createRobotTools({project,vscode,context,session,service,publish,busy,requireOnline,post,poller,poseInterval=()=>500,poseSource=()=> 'auto',angleReaderFactory=root=>new YmConnectClient(root)}) {
-  const states=new Map();let epoch=0;
+  const states=new Map(),imports=new Set();let epoch=0;
   const extensionRoot=context?.extensionUri?.fsPath||path.resolve(__dirname,'..');
   const ownPoller=!poller;poller ||= new LivePoller({busy});
   const get=d=>{if(!states.has(d.id))states.set(d.id,{enabled:false,live:{quality:'unknown'},reader:angleReaderFactory(extensionRoot)});return states.get(d.id);};
-  function pause(){epoch++;for(const s of states.values()){s.enabled=false;s.live={quality:'unknown',reason:'Live-Modell angehalten'};s.ymNext=0;s.axisGroup=undefined;void s.reader.dispose();}}
+  function pause(){epoch++;for(const controller of imports)controller.abort();for(const s of states.values()){s.enabled=false;s.live={quality:'unknown',reason:'Live-Modell angehalten'};s.ymNext=0;s.axisGroup=undefined;void s.reader.dispose();}}
   function reset(){pause();states.clear();}
   function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,enabled:s.enabled,live:s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
+  async function loadScene(d){post({type:'robotScene',deviceId:d.id,root:project.root,scene:await readScene(project.folder(d))});}
   async function load(d){const s=get(d);s.model=await readModel(project.folder(d));s.live={quality:'unknown'};post({type:'robotModel',deviceId:d.id,root:project.root,model:s.model});}
   async function live(d,background=false){
     const s=get(d),generation=epoch,start=Date.now(),intervalMs=pollInterval(poseInterval(),500);
@@ -65,7 +67,9 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   async function handle(input,d){if(!input.action.startsWith('robot')&&!input.action.startsWith('hses'))return;
     const s=get(d);
     switch(input.action){
-      case 'robotLoad':await load(d);break;
+      case 'robotLoad':await load(d);await loadScene(d);break;
+      case 'robotSceneImport':{const controller=new AbortController();imports.add(controller);try{const files=await vscode.window.showOpenDialog({title:'STEP-Modelle zur Szene hinzufügen',filters:{STEP:['step','stp']},canSelectMany:true});for(const file of files||[]){controller.signal.throwIfAborted();if(file.scheme!=='file')throw new Error('Lokale STEP-Datei wählen.');await importStep(file.fsPath,project.folder(d),undefined,controller.signal);await loadScene(d);}}finally{imports.delete(controller);}break;}
+      case 'robotSceneUpdate':await updateModel(project.folder(d),input.id,input.change||{});await loadScene(d);break;
       case 'robotPreset':{const preset=await vscode.window.showQuickPick(PRESETS,{title:'Mitgeliefertes Robotermodell wählen'});if(preset){pause();await importPreset(preset.id,context.extensionUri.fsPath,project.folder(d));await load(d);}break;}
       case 'robotImport':{
         const file=(await vscode.window.showOpenDialog({title:'URDF importieren (Xacro vorher exportieren)',filters:{URDF:['urdf']},canSelectMany:false}))?.[0];if(!file)break;if(file.scheme!=='file')throw new Error('Lokale URDF wählen.');
@@ -110,7 +114,7 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
       case 'hsesBackup':{requireOnline(session(d));const file=await vscode.window.showSaveDialog({title:'Vorhandenes RAMDISK-Backup CMOSBK.BIN laden',filters:{Backup:['BIN']}});if(file){if(file.scheme!=='file')throw new Error('Lokale Datei wählen.');const bytes=await session(d).run('CMOS-Backup lesen',(client,signal)=>client.downloadBackup(signal));await fs.writeFile(file.fsPath,bytes,{flag:'wx'});s.result={operation:'backup',bytes:bytes.length,sha256:hash(bytes),file:file.fsPath};}return 'control';}
       case 'hsesAudit':{const dir=path.join(service(d).storage,'control');await fs.mkdir(dir,{recursive:true});await vscode.commands.executeCommand('revealFileInOS',vscode.Uri.file(dir));return 'control';}
       default:throw new Error('Unbekannte Roboteraktion.');
-    }return 'robot';
+    }return input.tab === 'positions' ? 'positions' : 'robot';
   }
   return {handle,view,pause,reset,dispose(){pause();removePoll();if(ownPoller)poller.dispose();}};
 }

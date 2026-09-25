@@ -6,7 +6,7 @@
     "url": "https://github.com/proID/pidRoboStudio.git"
   },
   "description": "Robot engineering for Yaskawa/Motoman INFORM: editor, graphical projects, HSES file transfers and online/offline comparison.",
-  "version": "0.5.10",
+  "version": "0.5.11",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -425,7 +425,7 @@
   },
   "scripts": {
     "setup:worktree": "node tools/setup-worktree.js",
-    "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/controller-diagnostics.test.js && node ./test/documentation.test.js && node ./test/job-graph-view.test.js && node ./test/comm-metadata.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js && node --test ./test/hses.test.js ./test/studio.test.js ./test/hses-monitor.test.js ./test/studio-engineering.test.js ./test/hses-robot.test.js ./test/robot-model.test.js ./test/mcp.test.js ./test/live-updates.test.js ./test/ymconnect.test.js",
+    "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/controller-diagnostics.test.js && node ./test/documentation.test.js && node ./test/job-graph-view.test.js && node ./test/comm-metadata.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js && node --test ./test/hses.test.js ./test/studio.test.js ./test/hses-monitor.test.js ./test/studio-engineering.test.js ./test/hses-robot.test.js ./test/robot-model.test.js ./test/mcp.test.js ./test/live-updates.test.js ./test/ymconnect.test.js ./test/studio-scene.test.js",
     "package": "npx --yes @vscode/vsce package --allow-missing-repository",
     "test:host": "node tools/test-studio-host.js",
     "studio:simulator": "node tools/studio-simulator.js",
@@ -438,6 +438,7 @@
     "@modelcontextprotocol/sdk": "1.30.1",
     "@xmldom/xmldom": "0.9.12",
     "esbuild": "0.28.2",
+    "occt-import-js": "0.0.23",
     "three": "0.186.0",
     "urdf-loader": "0.13.1",
     "zod": "4.6.5"

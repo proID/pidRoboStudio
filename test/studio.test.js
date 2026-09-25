@@ -12,12 +12,12 @@ const { buildProjectIndex } = require('../src/project-index');
 const device = { id: 'r1', name: 'Robot 1', host: '127.0.0.1', port: 10041, profile: 'yrc1000micro', folder: 'robots/r1', readOnly: false };
 const job = value => Buffer.from(`/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\nSET I000 ${value}\r\nEND\r\n`);
 
-async function workspaceHarness(t, { folders = [], remembered, global = new Map(), startup = false, client, storage = os.tmpdir(), confirmation = async () => undefined, picker = async () => undefined } = {}) {
+async function workspaceHarness(t, { folders = [], remembered, global = new Map(), startup = false, client, engineeringFactory, storage = os.tmpdir(), confirmation = async () => undefined, picker = async () => undefined } = {}) {
   const vm = require('node:vm'), { createRequire } = require('node:module');
   const source = path.resolve(__dirname, '../src/studio.js'), realRequire = createRequire(source);
   const project = new StudioProject(), commands = new Map(), calls = [], notices = [], subscriptions = [], state = new Map(), states = [];
   if (remembered) state.set('studio.projectRoot', remembered);
-  let handle, selected, panels = 0, inputName = 'New project'; const disposable = { dispose() {} };
+  let handle, selected, viewChange, testPanel, panels = 0, inputName = 'New project'; const disposable = { dispose() {} };
   const uri = file => ({ scheme: 'file', fsPath: file, toString: () => file });
   const feature = () => ({ view() {}, pause() {}, reset() {}, dispose() {}, async handle() {} });
   const vscode = { EventEmitter: class { fire() {} dispose() {} }, StatusBarAlignment: { Left: 1 }, ViewColumn: { One: 1 }, Uri: { file: uri, parse: uri, joinPath: (_, name) => uri(name) },
@@ -25,13 +25,13 @@ async function workspaceHarness(t, { folders = [], remembered, global = new Map(
       showErrorMessage: message => { notices.push(message); }, showOpenDialog: async () => selected ? [uri(selected)] : undefined, showInputBox: async () => inputName,
       showWarningMessage: confirmation,
       showQuickPick: picker,
-      createWebviewPanel: () => { panels++; return { dispose() {}, reveal() {}, webview: { asWebviewUri: u => u, postMessage(message) { states.push(message.state); }, onDidReceiveMessage: fn => { handle = fn; } }, onDidDispose() {} }; } },
+      createWebviewPanel: () => { panels++; return testPanel = { visible: true, onDidChangeViewState(fn) { viewChange=fn; }, dispose() {}, reveal() {}, webview: { asWebviewUri: u => u, postMessage(message) { states.push(message.state); }, onDidReceiveMessage: fn => { handle = fn; } }, onDidDispose() {} }; } },
     workspace: { isTrusted: true, workspaceFolders: folders.map(f => ({ uri: uri(f) })), textDocuments: [], registerTextDocumentContentProvider: () => disposable, getConfiguration: () => ({ get: (key, fallback) => key === 'studio.openOnStartup' ? startup : fallback }) },
     commands: { registerCommand: (name, fn) => { commands.set(name, fn); return disposable; }, executeCommand: async (...args) => { calls.push(args); } }, env: {} };
   const loaded = { exports: {} }; vm.runInNewContext(await fs.readFile(source, 'utf8'), { module: loaded, require: name => {
     if (name === './studio-project') return { ...realRequire(name), currentProject: project };
     if (name === './studio-session' && client) return { ...realRequire(name), RobotSession: class extends RobotSession { constructor(device) { super(device, () => client, async () => async () => {}); } } };
-    if (name === './studio-engineering') return { createEngineering: feature };
+    if (name === './studio-engineering') return { createEngineering: engineeringFactory || feature };
     if (name === './studio-robot') return { createRobotTools: feature };
     if (name === './studio-mcp') return { createStudioMcp: () => ({ ...feature(), stop: async () => {}, cancel() {} }) };
     return realRequire(name);
@@ -39,7 +39,7 @@ async function workspaceHarness(t, { folders = [], remembered, global = new Map(
   const memento = map => ({ get: key => map.get(key), update: async (key, value) => { if (value === undefined) map.delete(key); else map.set(key, value); } });
   loaded.exports.registerStudio({ subscriptions, extensionUri: uri(rootForTest()), globalStorageUri: uri(storage), workspaceState: memento(state), globalState: memento(global) }, vscode);
   t.after(() => { for (const s of subscriptions) s.dispose?.(); });
-  return { project, calls, notices, state, states, global, panels: () => panels, show: () => commands.get('inform.studio.open')(), choose: file => { selected = file; }, handle: input => handle(input) };
+  return { project, calls, notices, state, states, global, panels: () => panels, visibility: visible => { testPanel.visible=visible; viewChange(); }, show: () => commands.get('inform.studio.open')(), choose: file => { selected = file; }, handle: input => handle(input) };
 }
 function rootForTest() { return path.resolve(__dirname, '..'); }
 
@@ -595,4 +595,16 @@ test('unchanged files are rechecked before reporting the transfer verified', asy
   remote.set('TEST.JBI', job(2));
   await assert.rejects(service.apply(client, plan), /Roboterstand/);
   assert.equal(plan.state, 'failed'); assert.equal(writes(), 0);
+});
+
+test('diagnosis follows tab/panel visibility, connects on demand and cannot restore an abandoned tab',async t=>{
+ const f=await fixture(t);let running=false,reads=0,pendingResolve;
+ const h=await workspaceHarness(t,{folders:[f.root],client:f.client,engineeringFactory:({session})=>({view:()=>({enabled:running}),reset(){running=false;},pause(){running=false;},dispose(){},setVisible(d,visible){running=!!visible&&!!d&&session(d).connected;},async handle(input){if(input.action==='monitorRead'){reads++;await new Promise(r=>{pendingResolve=r;});return 'diagnostics';}}})});
+ await h.show();await h.handle({action:'viewTab',deviceId:'r1',tab:'diagnostics'});assert.equal(running,false);
+ await h.handle({action:'connect',deviceId:'r1'});assert.equal(running,true);
+ h.visibility(false);assert.equal(running,false);h.visibility(true);assert.equal(running,true);
+ await h.handle({action:'monitorStop',deviceId:'r1'});await h.handle({action:'viewTab',deviceId:'r1',tab:'diagnostics'});assert.equal(running,false,'duplicate renders do not override manual stop');
+ await h.handle({action:'viewTab',deviceId:'r1',tab:'positions'});await h.handle({action:'viewTab',deviceId:'r1',tab:'diagnostics'});assert.equal(running,true);
+ const pending=h.handle({action:'monitorRead',deviceId:'r1',tab:'diagnostics'});while(!pendingResolve)await new Promise(r=>setImmediate(r));await h.handle({action:'viewTab',deviceId:'r1',tab:'positions'});assert.equal(running,false);pendingResolve();await pending;assert.equal(reads,1);assert.notEqual(h.states.at(-1).showTab,'diagnostics');
+ await h.handle({action:'disconnect',deviceId:'r1'});await h.handle({action:'viewTab',deviceId:'r1',tab:'diagnostics'});assert.equal(running,false);
 });

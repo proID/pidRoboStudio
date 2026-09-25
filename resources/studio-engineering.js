@@ -127,7 +127,8 @@
     root.replaceChildren();
     if (tab === 'positions') {
       root.append(actions(button('Quellen analysieren', 'inspect'), button('Job räumlich anzeigen', 'projection'), button('An Simulator übergeben', 'simulationExport')));
-      root.append(card('Räumliche Zielvorschau', projection(data.projection)));
+      const sceneHost = el('div'); sceneHost.dataset.robotScene = 'true'; root.append(sceneHost);
+      const oldProjection = el('details'); oldProjection.append(el('summary', 'Zielpunkte und Bezugssysteme im Detail'), projection(data.projection)); root.append(oldProjection);
       const inspection = data.inspection;
       root.append(card('Gespeicherte Positionen', el('p', 'RECTAN: X/Y/Z in mm, Rx/Ry/Rz in Grad; zusätzliche Komponenten unverändert. PULSE: Achsrohwerte. Keine Laufzeitauflösung.', 'hint'), table(['Job / Position', 'Typ / Frame / Tool', 'Komponenten', 'Verwendungen'], (inspection?.positions || []).map(p => [button(`${p.job} · ${p.spelling}`, 'openFile', { name: p.file }), `${p.type} · ${p.frame} · ${p.tool ?? '?'}`, p.values.join(', '), p.usages.map(u => `Z${u.line}: ${u.text}`).join('\n') || 'Keine statische Verwendung']))));
       for (const definition of inspection?.definitions || []) {

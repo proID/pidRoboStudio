@@ -21,6 +21,11 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
   const unknown = reason => ({ at: new Date().toISOString(), quality: 'unknown', values: [], errors: { connection: reason } });
   function pause() { epoch++; for (const state of states.values()) { state.enabled = false; state.sample = unknown('Diagnose angehalten'); state.waits = []; state.trace?.stop(); } }
   function reset() { pause(); states.clear(); }
+  function setVisible(device, visible) {
+    if (!visible) { pause(); return; }
+    if (!device || !session(device).connected) return;
+    const state = get(device); if (!state.enabled) { state.enabled = true; state.next = 0; }
+  }
   function view(device) {
     if (!device) return {};
     const state = get(device); const sample = state.sample?.finished && Date.now() - Date.parse(state.sample.finished) > Math.max(5000, pollInterval(monitorInterval(),1000)*3) ? unknown('Werte veraltet') : state.sample;
@@ -166,6 +171,6 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
       default: return undefined;
     }
   }
-  return { handle, view, pause, reset, dispose: () => { removePoll(); if(ownPoller)poller.dispose(); editorSubscription?.dispose(); reset(); } };
+  return { handle, view, pause, reset, setVisible, dispose: () => { removePoll(); if(ownPoller)poller.dispose(); editorSubscription?.dispose(); reset(); } };
 }
 module.exports = { createEngineering };
