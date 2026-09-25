@@ -138,3 +138,20 @@ test('alias-only collisions, changed project metadata and symlink trees cannot b
   await fs.symlink(path.join(f.base, 'r2'), path.join(f.root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
   await assert.rejects(prepareRewire(f.root, 'B1', 'B2'), /Verknüpfung/);
 });
+
+
+test('editor invocation keeps its document until a preview is explicitly requested', async t => {
+  const f = await fixture(t), inputs = ['B1','B2'], snapshots = new Map(), shown = [], diffs = []; let step = 0;
+  const vscode = { ViewColumn: { Beside: -2 }, Uri: { parse: value => ({ toString: () => value }) }, workspace: { openTextDocument: async uri => uri }, window: {
+    showInputBox: async () => inputs.shift(), showTextDocument: async (doc, options) => shown.push(options),
+    showQuickPick: async choices => {
+      if (step++ === 0) { assert.equal(shown.length, 0); return choices.find(c => c.summary); }
+      if (step === 2) return choices.find(c => c.change);
+      return undefined;
+    }
+  }, commands: { executeCommand: async (...args) => diffs.push(args) } };
+  await createRewireUi({ vscode, project:f.project, snapshots, checkCurrent:()=>{}, preserveEditor:true })(f.project.device());
+  assert.equal(shown.length,1); assert.equal(shown[0].viewColumn,-2);
+  assert.equal(diffs.length,1); assert.equal(diffs[0].at(-1).viewColumn,-2);
+  assert.equal(await fs.readFile(path.join(f.root,'VARNAME.DAT'),'utf8'),names);
+});

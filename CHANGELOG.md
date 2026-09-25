@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.16
+
+- Keep the job editor visible when starting Umverdrahten from its context menu, without opening or revealing Studio.
+- Open summaries and diffs only on explicit selection, beside the job editor. Keep robot scope, busy-state and cancellation checks.
+
 ## 0.5.15
 
 - Add local robot-wide Umverdrahten for direct variables and I/O addresses, including job operands, controller names, display aliases and watches.

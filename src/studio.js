@@ -137,8 +137,9 @@ function registerStudio(context, vscode) {
     const right = await snapshot(kind === 'plan' ? item.payload : item.offlineSnapshot, item.name);
     await vscode.commands.executeCommand('vscode.diff', left, right, `${item.name}: ${kind === 'plan' ? 'Roboter → vorbereitet' : 'Online ↔ Offline'} · schreibgeschützte Momentaufnahme`);
   }
-  async function handle(input) {
+  async function handle(input, fromEditor = false) {
     if (!input || typeof input.action !== 'string') return;
+    const editorRewire = fromEditor === true && input.action === 'rewire';
     if (input.action === 'viewTab') {
       if (!panel || !vscode.workspace.isTrusted || input.deviceId !== project.activeId || typeof input.tab !== 'string') return;
       const scope = JSON.stringify([project.root, project.activeId, input.tab]);
@@ -166,7 +167,7 @@ function registerStudio(context, vscode) {
     try {
       // Foreground clicks wait for the current background read instead of being dropped.
       await Promise.all([...sessions.values()].filter(item => item.busy).map(item => item.waitForIdle()));
-      if (generation !== actionEpoch || !panel || !vscode.workspace.isTrusted) return;
+      if (generation !== actionEpoch || (!panel && !editorRewire) || !vscode.workspace.isTrusted) return;
       if (['monitorStart','monitorRead','traceStart'].includes(input.action) && input.tab === 'diagnostics' && (visibleTab !== 'diagnostics' || panel.visible === false)) return;
       const device = project.device(), previousRoot = project.root;
       if (!['newProject', 'openProject', 'archiveImport', 'demoProject', 'saveDevice', 'select', 'refresh'].includes(input.action) && (!device || input.deviceId !== device.id)) throw new Error('Geräteauswahl ist nicht mehr aktuell.');
@@ -219,9 +220,9 @@ function registerStudio(context, vscode) {
         case 'rewire': {
           engineering.pause(); robotTools.pause();
           const checkCurrent = () => {
-            if (generation !== actionEpoch || project.root !== previousRoot || project.device() !== device || !panel || !vscode.workspace.isTrusted) throw new Error('Umverdrahten abgebrochen oder Roboterprojekt geändert.');
+            if (generation !== actionEpoch || project.root !== previousRoot || project.device() !== device || (!panel && !editorRewire) || !vscode.workspace.isTrusted) throw new Error('Umverdrahten abgebrochen oder Roboterprojekt geändert.');
           };
-          const run = require('./rewire-ui').createRewireUi({ vscode, project, dirty, snapshots, checkCurrent });
+          const run = require('./rewire-ui').createRewireUi({ vscode, project, dirty, snapshots, checkCurrent, preserveEditor: editorRewire });
           const result = await run(device, input.address);
           if (result) {
             comparisons.delete(device.id); plans.delete(device.id);
@@ -414,7 +415,9 @@ function registerStudio(context, vscode) {
         const symbols = require('./symbol-map'), line = editor.document.lineAt(editor.selection.active.line).text, column = editor.selection.active.character;
         address = (symbols.findSignalAt(line, column) || symbols.findVariableAt(line, column))?.text.replace(/^[-+]/, '');
       }
-      await show(); await handle({ action: 'rewire', deviceId: project.activeId, address });
+      const fromEditor = editor?.document.languageId === 'yaskawa-inform';
+      if (!fromEditor) await show();
+      await handle({ action: 'rewire', deviceId: project.activeId, address }, fromEditor);
     }),
     vscode.commands.registerCommand('inform.studio.mcp.start', async () => { await show(); const file = await mcp.start(); publish({ showTab: 'mcp' }); return file; }),
     vscode.commands.registerCommand('inform.studio.mcp.stop', () => mcp.stop()),

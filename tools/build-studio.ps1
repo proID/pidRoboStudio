@@ -1,4 +1,4 @@
-param([string]$Version = '0.5.15')
+param([string]$Version = '0.5.16')
 $ErrorActionPreference = 'Stop'
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $outputRoot = Join-Path $repository 'dist'
