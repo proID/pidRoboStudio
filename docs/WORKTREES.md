@@ -19,4 +19,8 @@ Nützliche Befehle: `npm test`, `npm run build:assets`, `npm run build:native`, 
 
 Die Erweiterungs-ID `local.yaskawa-inform` und bestehende Projektdateinamen bleiben aus Kompatibilitätsgründen erhalten.
 
+## Einmalige Umbenennung des bisherigen Projektordners
+
+Falls Windows den Ordner `proInform` wegen laufender Prozesse sperrt, kann `tools/rename-project-root.ps1` aus einem anderen Arbeitsverzeichnis gestartet werden. Der Helfer wartet bis zu 30 Minuten, benennt ausschließlich den Hauptcheckout in den benachbarten Ordner `pidRoboStudio` um und erhält `proInform` als Junction für bestehende Codex-Aufgaben und gespeicherte Projektpfade. Ein bereits vorhandener Zielordner wird niemals überschrieben. Status: `%TEMP%/pidRoboStudio-root-rename.log`. Nach erfolgreicher Umbenennung für neue Werkzeuge den Pfad `pidRoboStudio` verwenden.
+
 Offizielle Dokumentation: [lokale Umgebungen](https://learn.chatgpt.com/docs/environments/local-environment), [Worktrees](https://learn.chatgpt.com/docs/environments/git-worktrees).
