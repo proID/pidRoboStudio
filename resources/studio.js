@@ -51,7 +51,7 @@ function render() {
   $('fileActions').hidden = !['files', 'compare'].includes(tab);
   $('comparisonFilter').hidden = tab !== 'compare';
   $('showSkipped').checked = showSkipped;
-  const advanced = ['diagnostics', 'positions', 'help', 'robot', 'control', 'mcp'].includes(tab);
+  const advanced = ['variables', 'ios', 'diagnostics', 'positions', 'help', 'robot', 'control', 'mcp'].includes(tab);
   $('advanced').hidden = !advanced; $('fileToolbar').hidden = advanced; $('fileTable').hidden = advanced;
   $('summary').hidden = advanced; $('tableHint').hidden = advanced;
   $('baselineActions').hidden = tab !== 'compare'; $('historyActions').hidden = tab !== 'history';

@@ -14,6 +14,52 @@
   let scope, watchesDraft, queryDraft = '', replayIndex = 0, replayTimer, lastContext, filter = '', yaw = 35, pitch = 25;
   const stopReplay = () => { clearInterval(replayTimer); replayTimer = undefined; };
   const valuesTable = values => table(['Adresse', 'Name', 'Wert', 'Qualität', 'Zeit'], (values || []).map(v => [v.key, v.name, v.quality === 'good' ? pretty(v.value) : 'Unbekannt', v.quality === 'good' ? 'Gültig' : 'Unbekannt', timestamp(v.at)]));
+  const catalogSelection = { variables: 'B', ios: 'IN' };
+  const catalogNamed = { variables: false, ios: false };
+  let catalogKey;
+  function renderCatalog(context) {
+    const { state, tab, root, send } = context;
+    const catalog = state.engineering?.symbols;
+    const types = tab === 'variables' ? ['B', 'I', 'D', 'S', 'P', 'R', 'BP', 'EX'] : ['IN', 'OT', 'IG', 'OG', 'IGH', 'OGH', 'IGU', 'OGU', 'EXIN', 'EXOUT', 'MREG'];
+    const key = JSON.stringify([scope, tab, catalog, state.busy, catalogSelection[tab], catalogNamed[tab]]);
+    if (catalogKey === key && root.querySelector('[data-symbol-catalog]')) return;
+    catalogKey = key;
+    const panel = el('section', undefined, 'engineering-card'); panel.dataset.symbolCatalog = tab;
+    panel.append(el('h3', tab === 'variables' ? 'Variablen' : 'IOs'));
+    const controls = el('div', undefined, 'actions'), label = el('label', 'Anzeigen: '), select = el('select');
+    select.setAttribute('aria-label', 'Namensfilter');
+    for (const [value, title] of [['all', 'Alle'], ['named', 'Nur mit Namen']]) { const option = el('option', title); option.value = value; select.append(option); }
+    select.value = catalogNamed[tab] ? 'named' : 'all';
+    select.onchange = () => { catalogNamed[tab] = select.value === 'named'; renderCatalog(lastContext); };
+    label.append(select); controls.append(label);
+    const refresh = el('button', 'Aktualisieren'); refresh.disabled = !!state.busy || !state.activeId; refresh.onclick = () => send('readSymbols'); controls.append(refresh); panel.append(controls);
+    const tabs = el('div', undefined, 'actions'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
+    const rows = catalog?.rows || [];
+    for (const type of types) {
+      const b = el('button', type, catalogSelection[tab] === type ? 'primary' : '');
+      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(catalogSelection[tab] === type));
+      b.tabIndex = catalogSelection[tab] === type ? 0 : -1;
+      b.onkeydown = event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? types.length - 1 : (types.indexOf(type) + (event.key === 'ArrowRight' ? 1 : -1) + types.length) % types.length;
+        catalogSelection[tab] = types[index]; renderCatalog(lastContext);
+        root.querySelector('[aria-selected="true"]')?.focus();
+      };
+      b.onclick = () => { catalogSelection[tab] = type; renderCatalog(lastContext); }; tabs.append(b);
+    }
+    panel.append(tabs);
+    const filtered = rows.filter(r => r.type === catalogSelection[tab] && (!catalogNamed[tab] || r.name.trim()));
+    panel.append(el('p', filtered.length + ' Einträge · Lokale Projektadressen aus Jobs und Namensdateien.', 'hint'));
+    panel.append(table(['Adresse', 'Name', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
+      const links = el('div');
+      for (const usage of r.usages) { const b = el('button', usage.job + ' · Z' + usage.line); b.disabled = !!state.busy; b.onclick = () => send('openFile', { name: usage.file }); links.append(b); }
+      return [r.address, r.name || '—', r.description || '—', r.usages.length ? links : 'Keine statische Verwendung'];
+    })));
+    if (!catalog) panel.append(el('p', state.activeId ? 'Projektadressen werden geladen. Bei Bedarf aktualisieren.' : 'Zuerst ein Gerät auswählen.', 'hint'));
+    for (const warning of catalog?.warnings || []) panel.append(el('p', warning, 'hint'));
+    root.replaceChildren(panel);
+  }
   let diagnosticView, diagnosticScope, staticKey, staticNode;
   function text(node,value){const next=String(value);if(node.textContent!==next)node.textContent=next;}
   function liveTable(headings){
@@ -132,7 +178,7 @@
   function render(context) {
     lastContext = context; const { state, tab, send, root, detail } = context, data = state.engineering || {};
     const nextScope = `${state.root}/${state.activeId}`;
-    if (scope !== nextScope) { scope = nextScope; watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
+    if (scope !== nextScope) { scope = nextScope; catalogSelection.variables = 'B'; catalogSelection.ios = 'IN'; catalogNamed.variables = catalogNamed.ios = false; watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
     if (tab !== 'diagnostics') stopReplay();
     const active = document.activeElement, focus = root.contains(active) && active.id ? { id: active.id, start: active.selectionStart, end: active.selectionEnd } : undefined;
     const button = (label, action, extra = {}, disabled = false) => { const node = el('button', label); node.disabled = !!state.busy || disabled || (action === 'importNames' && state.connection?.state !== 'online'); node.onclick = () => send(action, extra); return node; };
@@ -143,6 +189,7 @@
       detail.replaceChildren(card(`${semantic.name} · Online → Offline`, el('p', semantic.categories.join(' · ') || 'Bytegleich'), el('p', semantic.complete ? 'Erkannte Inhaltsunterschiede; maximal 100 Textänderungen.' : 'Enthält nicht vollständig interpretierte Bereiche. Byte-Diff zusätzlich prüfen.', 'hint'), table(['Bereich', 'Online', 'Offline'], semantic.changes.map(c => [c.category, c.before, c.after]))));
       if (semantic.positions?.length) detail.append(table(['Position', 'Vorher: Frame / Tool', 'Nachher: Frame / Tool', 'Differenz der gespeicherten Komponenten'], semantic.positions.map(p => [p.id, `${p.before.frame} / ${p.before.tool}`, `${p.after.frame} / ${p.after.tool}`, p.delta ? p.delta.map(v => Number(v.toFixed(6))).join(', ') : 'Nicht im gleichen Bezugssystem'])));
     }
+    if (['variables', 'ios'].includes(tab)) { renderCatalog(context); return; }
     if (!['diagnostics', 'positions', 'help'].includes(tab)) return;
     if(tab==='diagnostics'){
       if(!diagnosticView||diagnosticScope!==scope){diagnosticScope=scope;diagnosticView=makeDiagnostics();}

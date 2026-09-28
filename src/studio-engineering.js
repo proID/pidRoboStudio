@@ -33,7 +33,7 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
   function view(device) {
     if (!device) return {};
     const state = get(device); const sample = state.sample?.finished && Date.now() - Date.parse(state.sample.finished) > Math.max(5000, pollInterval(monitorInterval(),1000)*3) ? unknown('Werte veraltet') : state.sample;
-    return { enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
+    return { enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
   }
   async function sample(device, background = false) {
     const state = get(device), generation = epoch, start = Date.now(), intervalMs = pollInterval(monitorInterval(),1000);
@@ -133,6 +133,7 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
         const uri = (await vscode.window.showOpenDialog({ title: 'Signalaufzeichnung öffnen', canSelectMany: false, filters: { Signalaufzeichnung: ['jsonl'] } }))?.[0];
         if (uri) { pause(); const trace = await readTrace(uri.fsPath); state.playback = trace; } return 'diagnostics';
       }
+      case 'readSymbols': state.symbols = await require('./studio-symbols').readSymbolCatalog(project.folder(device)); return input.tab === 'ios' ? 'ios' : 'variables';
       case 'inspect': state.inspection = await inspectProject(project.folder(device)); state.waits = []; return 'positions';
       case 'projection': {
         state.inspection = await inspectProject(project.folder(device));

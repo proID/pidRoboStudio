@@ -25,7 +25,7 @@ function decodeColumn(value) {
   return value;
 }
 
-function parseGrid(text, headers) {
+function parseGrid(text, headers, { includeEmpty = false } = {}) {
   const entries = [];
   const warnings = [];
   let prefix = '';
@@ -47,7 +47,7 @@ function parseGrid(text, headers) {
     }
     for (let column = 0; column < 4; column++) {
       const name = decodeColumn(columns[column]).trim();
-      if (!name) continue;
+      if (!name && !includeEmpty) continue;
       const number = row * 4 + column + 1;
       const sourceVariable = `${prefix}#(${number})`;
       entries.push({ kind: 'signal', sourceVariable, canonical: canonicalSignal(sourceVariable), name, line: lineIndex + 1 });
@@ -77,7 +77,7 @@ function parseTimerNames(text) {
   return { entries, warnings };
 }
 
-function parseIomNames(text) {
+function parseIomNames(text, { includeEmpty = false } = {}) {
   const entries = [];
   const warnings = [];
   let active = false;
@@ -87,9 +87,9 @@ function parseIomNames(text) {
     if (/^\/\/NAME\s*$/i.test(line)) { active = true; number = 0; continue; }
     if (!active || /^\/{1,3}/.test(line)) continue;
     const name = line.trim();
-    if (name && !/^Reserve$/i.test(name)) {
+    if (includeEmpty || (name && !/^Reserve$/i.test(name))) {
       const sourceVariable = `MREG#(${number})`;
-      entries.push({ kind: 'signal', sourceVariable, canonical: canonicalSignal(sourceVariable), name, line: lineIndex + 1 });
+      entries.push({ kind: 'signal', sourceVariable, canonical: canonicalSignal(sourceVariable), name: /^Reserve$/i.test(name) ? '' : name, line: lineIndex + 1 });
     }
     number++;
   }
@@ -115,16 +115,16 @@ function parseFlagNames(text) {
   return { entries, warnings };
 }
 
-function parseNameFile(fileName, text) {
+function parseNameFile(fileName, text, options = {}) {
   switch (path.basename(fileName).toUpperCase()) {
     case 'VARNAME.DAT': {
-      const parsed = parseVarname(text);
+      const parsed = parseVarname(text, options);
       return { ...parsed, entries: parsed.entries.map(entry => ({ ...entry, kind: 'variable' })), type: 'VARNAME' };
     }
-    case 'IONAME.DAT': return { ...parseGrid(text, { IN: 'IN', OUT: 'OT' }), type: 'IONAME' };
-    case 'EXIONAME.DAT': return { ...parseGrid(text, { EXIN: 'EXIN', EXOUT: 'EXOUT' }), type: 'EXIONAME' };
+    case 'IONAME.DAT': return { ...parseGrid(text, { IN: 'IN', OUT: 'OT' }, options), type: 'IONAME' };
+    case 'EXIONAME.DAT': return { ...parseGrid(text, { EXIN: 'EXIN', EXOUT: 'EXOUT' }, options), type: 'EXIONAME' };
     case 'TMNAME.DAT': return { ...parseTimerNames(text), type: 'TMNAME' };
-    case 'IOMNAME.DAT': return { ...parseIomNames(text), type: 'IOMNAME' };
+    case 'IOMNAME.DAT': return { ...parseIomNames(text, options), type: 'IOMNAME' };
     case 'FLNAME.DAT': return { ...parseFlagNames(text), type: 'FLNAME' };
     default: throw new Error(`Nicht unterstützte Yaskawa-Namensdatei: ${path.basename(fileName)}`);
   }
