@@ -50,11 +50,16 @@
     }
     panel.append(tabs);
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (!catalogNamed[tab] || r.name.trim()));
-    panel.append(el('p', filtered.length + ' Einträge · Lokale Projektadressen aus Jobs und Namensdateien.', 'hint'));
+    panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und im Projekt bekannte Erweiterungen.' : ' · Lokale Projektadressen aus Jobs und Namensdateien.'), 'hint'));
     panel.append(table(['Adresse', 'Name', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
       const links = el('div');
       for (const usage of r.usages) { const b = el('button', usage.job + ' · Z' + usage.line); b.disabled = !!state.busy; b.onclick = () => send('openFile', { name: usage.file }); links.append(b); }
-      return [r.address, r.name || '—', r.description || '—', r.usages.length ? links : 'Keine statische Verwendung'];
+      const nameCell = el('div'); nameCell.append(el('span', r.name || '—'));
+      const rename = el('button', r.name ? 'Name ändern' : 'Name vergeben');
+      rename.setAttribute('aria-label', 'Name für ' + r.address + ' ändern');
+      rename.disabled = !!state.busy; rename.onclick = () => send('renameSymbol', { key: r.key });
+      nameCell.append(rename);
+      return [r.address, nameCell, r.description || '—', r.usages.length ? links : 'Keine statische Verwendung'];
     })));
     if (!catalog) panel.append(el('p', state.activeId ? 'Projektadressen werden geladen. Bei Bedarf aktualisieren.' : 'Zuerst ein Gerät auswählen.', 'hint'));
     for (const warning of catalog?.warnings || []) panel.append(el('p', warning, 'hint'));

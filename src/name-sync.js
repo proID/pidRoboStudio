@@ -3,7 +3,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {localFiles,inside}=require('./studio-project');
-const {canonicalSignal,canonicalVariable}=require('./symbol-map');
+const {canonicalSignal,canonicalVariable,isVariable,isSignal}=require('./symbol-map');
 const {SUPPORTED_FILES,exportNameFile,encodeNameFile}=require('./name-file-export');
 const {decodeNameFile,parseNameFile,importParsedFiles}=require('./name-file-import');
 const locks=new Map();
@@ -44,6 +44,7 @@ async function installNameFile(root,name,bytes,options={}){
  });
 }
 async function setAlias(root,key,name,options={}){
+ if(typeof key!=='string'||(!isVariable(key)&&!isSignal(key)))throw new Error('Ungültige Variablen- oder Signaladresse.');
  if(options.job && /^(?:__proto__|prototype|constructor)$/i.test(options.job))throw new Error('Ungültiger Jobname.');
  if(typeof name!=='string'||!name.trim()||/[\r\n\0]/.test(name))throw new Error('Gültigen einzeiligen Namen eingeben.');
  return locked(root,async root=>{
@@ -52,14 +53,20 @@ async function setAlias(root,key,name,options={}){
   if(!target||typeof target!=='object'||Array.isArray(target))throw new Error('Ungültige Namenszuordnung.');
   const stored=Object.keys(target).find(k=>canonical(k)===canonical(key))||key,old=target[stored];target[stored]=old&&typeof old==='object'?{...old,name}:{name};
   const changes=[];let filename;
-  if(!options.job){filename=nameFileFor(key);if(!filename)throw new Error('Für diese Adresse ist nur ein jobbezogener Anzeigename möglich.');
-   const file=(await localFiles(root,['DAT'])).get(filename);if(!file)throw new Error('Zuerst '+filename+' für diesen Roboter laden oder über „Namen vom Roboter importieren“ übernehmen.');
-   const before=await read(file,root,options.dirty),source=parsed(filename,before);
-   const result=exportNameFile(filename,source.text,{[signal?'signals':'globals']:{[key]:{name}}});
-   if(result.warnings.length)throw new Error(result.warnings.join(' '));
-   const verified=parseNameFile(filename,result.text).entries.find(e=>e.canonical===canonical(key));if(verified?.name!==name)throw new Error(filename+': kein passender Namensplatz für '+key+'. Vollständige Controllerdatei laden.');
-   let bytes=encodeNameFile(result.text,source.encoding);if(source.encoding==='utf-8'&&before.subarray(0,3).equals(Buffer.from([239,187,191])))bytes=Buffer.concat([Buffer.from([239,187,191]),bytes]);
-   changes.push({file,before,bytes});
+  if(!options.job){
+   const candidate=nameFileFor(key);
+   if(!candidate&&!options.allowLocalFallback)throw new Error('Für diese Adresse ist nur ein jobbezogener Anzeigename möglich.');
+   const file=candidate&&(await localFiles(root,['DAT'])).get(candidate);
+   if(!file&&!options.allowLocalFallback)throw new Error('Zuerst '+candidate+' für diesen Roboter laden oder über „Namen vom Roboter importieren“ übernehmen.');
+   if(file){
+    const before=await read(file,root,options.dirty),source=parsed(candidate,before);
+    const result=exportNameFile(candidate,source.text,{[signal?'signals':'globals']:{[key]:{name}}});
+    const verified=parseNameFile(candidate,result.text).entries.find(e=>e.canonical===canonical(key));
+    if(verified?.name===name&&!result.warnings.length){
+     let bytes=encodeNameFile(result.text,source.encoding);if(source.encoding==='utf-8'&&before.subarray(0,3).equals(Buffer.from([239,187,191])))bytes=Buffer.concat([Buffer.from([239,187,191]),bytes]);
+     changes.push({file,before,bytes});filename=candidate;
+    }else if(!options.allowLocalFallback)throw new Error(result.warnings.join(' ')||candidate+': kein passender Namensplatz für '+key+'. Vollständige Controllerdatei laden.');
+   }
   }
   changes.push({file:map.file,before:map.before,bytes:mapBytes(map.data)});
   const backup=await commit(root,changes,options);return {filename,backup};

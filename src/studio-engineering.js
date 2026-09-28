@@ -133,6 +133,21 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
         const uri = (await vscode.window.showOpenDialog({ title: 'Signalaufzeichnung öffnen', canSelectMany: false, filters: { Signalaufzeichnung: ['jsonl'] } }))?.[0];
         if (uri) { pause(); const trace = await readTrace(uri.fsPath); state.playback = trace; } return 'diagnostics';
       }
+      case 'renameSymbol': {
+        const folder = project.folder(device), generation = epoch;
+        const catalog = await require('./studio-symbols').readSymbolCatalog(folder);
+        const entry = catalog.rows.find(row => row.key === input.key);
+        if (!entry) throw new Error('Adresse gehört nicht zur aktuellen Variablen-/IO-Ansicht.');
+        const name = await vscode.window.showInputBox({ title: 'Name für ' + entry.address,
+          value: entry.name, prompt: 'Lokal für diesen Roboter speichern. Passende Namensdateien werden mit aktualisiert; ohne Namensplatz wird ein lokaler Anzeigename gespeichert.',
+          validateInput: value => !value.trim() || /[\r\n\0]/.test(value) ? 'Einen nicht leeren, einzeiligen Namen eingeben.' : undefined });
+        if (name === undefined) return input.tab === 'ios' ? 'ios' : 'variables';
+        if (generation !== epoch || project.device() !== device || project.folder(device) !== folder) throw new Error('Geräteauswahl wurde geändert.');
+        const result = await require('./name-sync').setAlias(folder, entry.key, name.trim(), { dirty, allowLocalFallback: true });
+        state.symbols = await require('./studio-symbols').readSymbolCatalog(folder);
+        void vscode.window.showInformationMessage(entry.address + ' heißt „' + name.trim() + '“. ' + (result.filename ? result.filename + ' lokal aktualisiert.' : 'Lokaler Anzeigename gespeichert; kein passender Platz in einer Namensdatei.'));
+        return input.tab === 'ios' ? 'ios' : 'variables';
+      }
       case 'readSymbols': state.symbols = await require('./studio-symbols').readSymbolCatalog(project.folder(device)); return input.tab === 'ios' ? 'ios' : 'variables';
       case 'inspect': state.inspection = await inspectProject(project.folder(device)); state.waits = []; return 'positions';
       case 'projection': {

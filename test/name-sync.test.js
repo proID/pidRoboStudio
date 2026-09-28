@@ -63,3 +63,23 @@ test('actual registered editor commands import into the explicit robot and renam
  await commands.get('inform.importNameFiles')(uri(a));assert.equal(errors.length,0);assert.ok(titles[0].includes('r1'));assert.equal((await readMap(a)).globals.B001.name,'Imported');assert.equal((await readMap(b)).globals.B001.name,'Robot2');
  await commands.get('inform.setVariableAlias')();assert.deepEqual(errors,[]);assert.equal((await readMap(b)).globals.B001.name,'Renamed');assert.match(await fs.readFile(path.join(b,'VARNAME.DAT'),'utf8'),/Renamed/);assert.equal((await readMap(a)).globals.B001.name,'Imported');
 });
+
+test('catalog rename falls back only for missing slots, preserving DAT bytes and strict callers', async t => {
+ const {a,b}=await fixture(t),options={allowLocalFallback:true};
+ await setAlias(a,'B099','Without template',options);
+ assert.equal((await readMap(a)).globals.B099.name,'Without template');
+ await fs.writeFile(path.join(a,'VARNAME.DAT'),'//VARNAME\n///B\n0001 1,0,Existing\n');
+ const before=await fs.readFile(path.join(a,'VARNAME.DAT'));
+ await setAlias(a,'B099','No slot',options);
+ assert.deepEqual(await fs.readFile(path.join(a,'VARNAME.DAT')),before);
+ await assert.rejects(setAlias(a,'B098','Strict'),/Slot|Namensplatz/);
+ await fs.writeFile(path.join(a,'IONAME.DAT'),'//IN\nOld,,,\n');
+ const result=await setAlias(a,'IN#(1)','Ready',options);assert.equal(result.filename,'IONAME.DAT');assert.ok(result.backup);
+ assert.equal(parseNameFile('IONAME.DAT',await fs.readFile(path.join(a,'IONAME.DAT'),'utf8')).entries[0].name,'Ready');
+ await setAlias(a,'IG#(1)','Grouped input',options);assert.equal((await readMap(a)).signals['IG#(1)'].name,'Grouped input');
+ await assert.rejects(setAlias(a,'IN#(1)','Dirty',{...options,dirty:f=>f.endsWith('IONAME.DAT')}),/ungespeicherte/);
+ await fs.writeFile(path.join(a,'VARNAME.DAT'),'malformed');
+ await assert.rejects(setAlias(a,'B099','Invalid template',options),/Namensabschnitte/);
+ await assert.rejects(setAlias(a,'__proto__','Invalid',options),/Ungültige/);
+ await assert.rejects(fs.readFile(path.join(b,'.inform-symbols.json')),/ENOENT/);
+});

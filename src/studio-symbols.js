@@ -6,6 +6,9 @@ const { decodeNameFile, parseNameFile } = require('./name-file-import');
 const { buildProjectIndex } = require('./project-index');
 const { resolveSymbols, standardVariableSpelling } = require('./symbol-map');
 
+// Standard allocation: YRC1000micro operator manual 181257-1CD, table 3-4.
+// https://www.motoman.com/getmedia/c33e5eac-0118-452e-833c-3efbf7b73a4d/181257-1CD
+const VARIABLE_COUNTS = { B: 100, I: 100, D: 100, R: 100, S: 100, P: 128, BP: 128, EX: 128 };
 async function readSymbolCatalog(folder) {
   const files = await localFiles(folder), jobs = [], entries = new Map(), warnings = [];
   const put = (key, name = '', description = '', usages) => {
@@ -33,6 +36,16 @@ async function readSymbolCatalog(folder) {
   const resolved = resolveSymbols({ globals: aliases.globals, signals: aliases.signals }, '');
   warnings.push(...resolved.errors);
   for (const collection of [resolved.symbols, resolved.signals]) for (const [key, entry] of collection) put(key, entry.name, entry.description);
+  // Names are sparse metadata, not the variable inventory. Fill every address,
+  // also between standard allocation and higher addresses found in the project.
+  for (const [type, count] of Object.entries(VARIABLE_COUNTS)) {
+    let end = count - 1;
+    for (const key of entries.keys()) {
+      const match = /^(B|I|D|R|S|P|BP|EX)(\d+)$/.exec(key);
+      if (match?.[1] === type && Number(match[2]) <= 65535) end = Math.max(end, Number(match[2]));
+    }
+    for (let index = 0; index <= end; index++) if (!entries.has(type + index)) put(type + index);
+  }
   const rows = [...entries.values()].map(entry => ({ ...entry, type: entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
   rows.sort((a,b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   return { rows, warnings };
