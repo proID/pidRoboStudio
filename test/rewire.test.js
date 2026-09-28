@@ -181,7 +181,7 @@ test('direct source asks only for target, and rejecting overwrite or final apply
       showWarningMessage:async(message,options,button)=>{confirmations.push({message,options,button});if(button==='Namen überschreiben')return decision==='rejectOverwrite'?undefined:button;return decision==='apply'?button:undefined;}
     }};
     const result=await createRewireUi({vscode,project:f.project,snapshots:new Map(),checkCurrent:()=>{},preserveEditor:true})(f.project.device(),'B1');
-    assert.equal(prompts.length,1);assert.equal(prompts[0].prompt,'Neue Adresse desselben Typs');assert.match(confirmations[0].options.detail,/Occupied/);
+    assert.equal(prompts.length,1);assert.match(prompts[0].prompt,/Adressnummer für B/);assert.match(confirmations[0].options.detail,/Occupied/);
     if(decision==='apply')assert.ok(result.backup);else{assert.equal(result,undefined);assert.equal(await fs.readFile(file,'utf8'),before);}
   }
 });
@@ -199,4 +199,41 @@ test('overwriting an alias without a source alias adopts the source controller n
   const f=await fixture(t),file=path.join(f.root,'.inform-symbols.json');await fs.writeFile(file,JSON.stringify({globals:{B002:{name:'Old'}}}));
   const plan=await prepareRewire(f.root,'B1','B2',{allowNameOverwrite:true});assert.equal(plan.nameConflicts[0].newName,'Source');
   await applyRewire(plan,{overwriteNames:true});assert.equal(JSON.parse(await fs.readFile(file)).globals.B002.name,'Source');
+});
+
+test('target number inherits the variable or IO family while preserving validation',()=>{
+  const {targetAddress}=require('../src/rewire');
+  for(const [from,input,wanted] of [['B10','20','B020'],['OT#(10)','20','OT#(20)'],['IN#(10)','0020','IN#(20)'],['I1','0','I000'],['MREG#(1)','0','MREG#(0)'],['B1','B20','B020']])assert.equal(targetAddress(from,input),wanted);
+  for(const [from,input] of [['B1','1'],['B1','I20'],['OT#(1)','0'],['TM1','60'],['B1',''],['B1','-1'],['B1','1.5']])assert.throws(()=>targetAddress(from,input));
+});
+
+test('used target requires separate approval and preserves existing references',async t=>{
+  const f=await fixture(t),used=path.join(f.root,'USED.JBI');await fs.writeFile(used,job('SET B002 9'));
+  const before=await fs.readFile(used),plan=await prepareRewire(f.root,'B1','B2',{allowUsedTarget:true});
+  assert.deepEqual(plan.targetUsages,[{file:'USED.JBI',count:1}]);
+  await assert.rejects(applyRewire(plan),/belegten Zieladresse wurde nicht bestätigt/);
+  await applyRewire(plan,{useOccupiedTarget:true});
+  assert.deepEqual(await fs.readFile(used),before);assert.match(await fs.readFile(path.join(f.root,'MAIN.JBI'),'utf8'),/SET B002 1/);
+});
+
+test('UI confirms both existing target usages and names; cancel keeps files unchanged',async t=>{
+  for(const approve of [false,true]){
+    const f=await fixture(t),used=path.join(f.root,'USED.JBI'),namesFile=path.join(f.root,'VARNAME.DAT');
+    await fs.writeFile(used,job('SET B2 7'));await fs.writeFile(namesFile,names.replace('0002 1,0,','0002 1,0,Occupied'));
+    const before=await fs.readFile(namesFile),questions=[],inputs=[];
+    const vscode={Uri:{parse:value=>({toString:()=>value})},workspace:{openTextDocument:async uri=>uri},window:{
+      showInputBox:async options=>{inputs.push(options);assert.equal(options.validateInput('2'),undefined);return '2';},
+      showTextDocument:async()=>{},showQuickPick:async choices=>choices.find(c=>c.apply),showWarningMessage:async(message,options,button)=>{questions.push({message,options,button});return approve?button:undefined;}
+    }};
+    const result=await createRewireUi({vscode,project:f.project,snapshots:new Map(),checkCurrent:()=>{},preserveEditor:true})(f.project.device(),'B1');
+    assert.equal(inputs.length,1);assert.equal(questions[0].button,'Zieladresse verwenden');assert.match(questions[0].options.detail,/USED.JBI/);assert.match(questions[0].options.detail,/Occupied/);assert.match(questions[0].options.detail,/dieselbe Adresse/);
+    if(approve){assert.equal(result.to,'B002');assert.match(await fs.readFile(namesFile,'utf8'),/0002 1,0,Source/);}else{assert.equal(result,undefined);assert.deepEqual(await fs.readFile(namesFile),before);}
+  }
+});
+
+test('occupied target confirmation cannot bypass changed target files',async t=>{
+  const f=await fixture(t),used=path.join(f.root,'USED.JBI');await fs.writeFile(used,job('SET B2 7'));
+  const plan=await prepareRewire(f.root,'B1','B2',{allowUsedTarget:true});await fs.writeFile(used,job('SET B2 8'));
+  await assert.rejects(applyRewire(plan,{useOccupiedTarget:true}),/seit der Vorschau geändert/);
+  assert.equal(await fs.readFile(path.join(f.root,'VARNAME.DAT'),'utf8'),names);
 });

@@ -30,6 +30,11 @@ function pair(from, to, profile) {
   if (from.key === to.key) throw new Error('Quell- und Zieladresse sind identisch.');
   return { from, to };
 }
+function targetAddress(source, value, profile) {
+  const from = address(source, profile), input = String(value ?? '').trim();
+  const target = /^\d+$/.test(input) ? (from.signal ? from.family + '#(' + input + ')' : from.family + input) : input;
+  return pair(source, target, profile).to.spelling;
+}
 function decode(bytes, file) {
   const decoded = decodeNameFile(bytes);
   const encoded = encode(decoded.text, decoded, bytes);
@@ -141,7 +146,7 @@ async function inventory(root) {
 async function prepareRewire(root, source, target, options = {}) {
   return withDeviceLock(root, async root => {
     const { from, to } = pair(source, target, options.profile);
-    const files = await inventory(root), original = new Map(), changes = [], warnings = [], nameConflicts = [];
+    const files = await inventory(root), original = new Map(), changes = [], warnings = [], nameConflicts = [], targetUsages = [];
     const take = async (file, boundary = root) => { const bytes = await read(file, boundary, options.dirty); original.set(file, { bytes, boundary }); return bytes; };
     const change = (file, before, bytes, count, kind) => { if (hash(before) !== hash(bytes)) changes.push({ file, before, bytes, count, kind }); };
     const mapFile = path.join(root, '.inform-symbols.json'), mapBefore = await take(mapFile);
@@ -165,7 +170,10 @@ async function prepareRewire(root, source, target, options = {}) {
         const decoded = decode(before, file);
         let result;
         try { result = rewriteJob(decoded.text, from, to); } catch (error) { throw new Error(name + ': ' + error.message); }
-        if (result.targetCount) throw new Error(to.spelling + ': Zieladresse wird bereits in ' + name + ' verwendet.');
+        if (result.targetCount) {
+          if (!options.allowUsedTarget) throw new Error(to.spelling + ': Zieladresse wird bereits in ' + name + ' verwendet.');
+          targetUsages.push({ file: name, count: result.targetCount });
+        }
         references += result.count;
         warnings.push(...result.warnings.map(warning => name + ': ' + warning));
         change(file, before, encode(result.text, decoded, before), result.count, 'Job');
@@ -200,14 +208,15 @@ async function prepareRewire(root, source, target, options = {}) {
       }
     }
     if (!references && !hadSourceAlias && !hadControllerName) throw new Error(from.spelling + ': Keine Verwendungen oder Namen im Roboterprojekt gefunden.');
-    const plan = { from: from.spelling, to: to.spelling, root, references, names, nameConflicts, warnings: [...new Set(warnings)], changes: changes.map(c => ({ path: c.file, name: path.relative(root, c.file), count: c.count, kind: c.kind, before: decode(c.before, c.file).text, after: decode(c.bytes, c.file).text })) };
-    plans.set(plan, { root, files: [...files.entries()], original, changes, overwriteRequired: nameConflicts.length > 0 });
+    const plan = { from: from.spelling, to: to.spelling, root, references, names, nameConflicts, targetUsages, warnings: [...new Set(warnings)], changes: changes.map(c => ({ path: c.file, name: path.relative(root, c.file), count: c.count, kind: c.kind, before: decode(c.before, c.file).text, after: decode(c.bytes, c.file).text })) };
+    plans.set(plan, { root, files: [...files.entries()], original, changes, overwriteRequired: nameConflicts.length > 0, usedTargetRequired: targetUsages.length > 0 });
     return plan;
   });
 }
 async function applyRewire(plan, options = {}) {
   const saved = plans.get(plan);
   if (!saved) throw new Error('Vorschau ist abgelaufen. Umverdrahten neu starten.');
+  if (saved.usedTargetRequired && options.useOccupiedTarget !== true) throw new Error('Verwendung der bereits belegten Zieladresse wurde nicht bestätigt.');
   if (saved.overwriteRequired && options.overwriteNames !== true) throw new Error('Überschreiben der Zielnamen wurde nicht bestätigt.');
   return withDeviceLock(saved.root, async root => {
     const verify = async () => {
@@ -256,4 +265,4 @@ async function applyRewire(plan, options = {}) {
     }
   });
 }
-module.exports = { address, pair, rewriteJob, moveNames, prepareRewire, applyRewire };
+module.exports = { address, pair, targetAddress, rewriteJob, moveNames, prepareRewire, applyRewire };

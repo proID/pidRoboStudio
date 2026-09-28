@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.18
+
+- Allow an already-used rewiring target after explicit confirmation listing existing job usages and name replacements. Existing target operands remain unchanged; source operands are redirected to the same address.
+- Accept a target number and inherit the source variable or I/O family, retaining same-type and range validation.
+- Preserve editor focus, automatic saving, byte backups and stale-preview checks.
+
 ## 0.5.17
 
 - Ask before replacing existing target names during rewiring, listing controller and display-name conflicts in the preview and retaining byte backups.
