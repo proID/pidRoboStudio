@@ -20,7 +20,7 @@ function decodeVarname(bytes) {
   }
 }
 
-function parseVarname(text) {
+function parseVarname(text, { includeEmpty = false } = {}) {
   const entries = [];
   const warnings = [];
   let section = '';
@@ -39,7 +39,7 @@ function parseVarname(text) {
       continue;
     }
     const name = match[4].trim();
-    if (!name) continue;
+    if (!name && !includeEmpty) continue;
     const sourceVariable = `${section}${match[1]}`;
     entries.push({
       section,

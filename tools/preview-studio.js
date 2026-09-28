@@ -22,6 +22,14 @@ const state = {
   engineering: { writableWatches: ['B9', 'I0'], watches: ['B9', 'I0', 'IN#(1)'], inspection: { jobs, positions: jobs.flatMap(j => j.positions.map(p => ({ ...p, job: j.name, file: j.filename }))), definitions: [] }, projection: pathPreview(jobs.find(j => j.name === 'PATH')), sample: { quality: 'unknown', values: [] }, help: [{ title: 'WAIT', text: 'Beobachtete Operanden mit Zeitstempel.', source: 'Demo' }] },
   connection: { state: 'offline', lastSeen: null }, history: [], message: 'UI-Test mit simulierten Daten · Kein Roboterzugriff'
 };
+state.engineering.symbols = { warnings: [], rows: [
+  { key: 'B0', address: 'B000', type: 'B', name: 'Freigabe', description: '', usages: [] },
+  { key: 'B1', address: 'B001', type: 'B', name: '', description: '', usages: [] },
+  { key: 'P0', address: 'P000', type: 'P', name: 'Home', description: '', usages: [] },
+  { key: 'IN#(1)', address: 'IN#(1)', type: 'IN', name: 'Bereit', description: '', usages: [] },
+  { key: 'IN#(2)', address: 'IN#(2)', type: 'IN', name: '', description: '', usages: [] },
+  { key: 'OT#(1)', address: 'OT#(1)', type: 'OT', name: 'Start', description: '', usages: [] }
+] };
 state.robot={catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};
 state.mcp={running:false,tools:require('../src/mcp-contract').TOOLS.map(t=>({name:t.name,readOnly:t.annotations.readOnlyHint}))};
 const previewMeshes=await require('../src/studio-scene').convertStep(fs.readFileSync(path.join(__dirname,'../node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp')));

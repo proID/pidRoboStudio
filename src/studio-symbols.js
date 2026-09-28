@@ -1,0 +1,40 @@
+'use strict';
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { localFiles } = require('./studio-project');
+const { decodeNameFile, parseNameFile } = require('./name-file-import');
+const { buildProjectIndex } = require('./project-index');
+const { resolveSymbols, standardVariableSpelling } = require('./symbol-map');
+
+async function readSymbolCatalog(folder) {
+  const files = await localFiles(folder), jobs = [], entries = new Map(), warnings = [];
+  const put = (key, name = '', description = '', usages) => {
+    const old = entries.get(key) || { key, name: '', description: '', usages: [] };
+    entries.set(key, { ...old, name: name.trim(), description, usages: usages || old.usages });
+  };
+  for (const [name, file] of files) {
+    if (!/\.JBI$|^(VAR|IO|EXIO|IOM)NAME\.DAT$/i.test(name)) continue;
+    const { text } = decodeNameFile(await fs.readFile(file));
+    if (/\.JBI$/i.test(name)) jobs.push({ path: file, text });
+    else {
+      const parsed = parseNameFile(name, text, { includeEmpty: true });
+      warnings.push(...parsed.warnings.map(w => name + ': ' + w));
+      for (const entry of parsed.entries) put(entry.canonical, entry.name);
+    }
+  }
+  const index = buildProjectIndex(jobs);
+  for (const collection of [index.variables, index.signals]) for (const item of collection.values()) {
+    const old = entries.get(item.key);
+    put(item.key, old?.name, old?.description, item.usages.map(u => ({ job: u.job, file: path.basename(u.path), line: u.line + 1, access: u.access })));
+  }
+  let aliases = {};
+  try { aliases = JSON.parse(await fs.readFile(path.join(folder, '.inform-symbols.json'), 'utf8')); }
+  catch (error) { if (error.code !== 'ENOENT') warnings.push('Namenszuordnung: ' + error.message); }
+  const resolved = resolveSymbols({ globals: aliases.globals, signals: aliases.signals }, '');
+  warnings.push(...resolved.errors);
+  for (const collection of [resolved.symbols, resolved.signals]) for (const [key, entry] of collection) put(key, entry.name, entry.description);
+  const rows = [...entries.values()].map(entry => ({ ...entry, type: entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
+  rows.sort((a,b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  return { rows, warnings };
+}
+module.exports = { readSymbolCatalog };

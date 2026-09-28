@@ -145,6 +145,11 @@ function registerStudio(context, vscode) {
       const scope = JSON.stringify([project.root, project.activeId, input.tab]);
       if (visibleScope === scope) return;
       visibleScope = scope; visibleTab = input.tab; viewEpoch++; syncDiagnosis();
+      if (['variables', 'ios'].includes(input.tab)) {
+        try { await engineering.handle({ action: 'readSymbols', tab: input.tab }, project.device()); }
+        catch (error) { message = error.message; }
+        if (visibleScope !== scope) return;
+      }
       publish(); return;
     }
     if (input.action === 'ready') { publish(); return; }
