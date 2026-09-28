@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2 — 2026-09-28
+
+- Read and edit values directly in variable and IO catalogs, including full position data and network input bytes.
+- Preserve read-only device profiles, explicit confirmation, original-value backups, readback verification and no automatic retry after uncertain writes.
+- Show timestamped value snapshots and protocol-specific read/write availability; normal IN/OT signals remain read-only.
+
 ## 0.6.1 — 2026-09-28
 
 - Show full standard variable ranges and fill gaps through higher project addresses, including variables absent from name files.
