@@ -107,3 +107,49 @@ test('archives preserve baseline blobs and restore three-way context at a new pr
   const restoredService = new StudioService({ device: restored.device(), root: restored.folder(), storage: path.join(root, 'restored-history') }), restoredStore = new StudioStore(restoredService);
   await restoreArchiveBaselines(restored, () => restoredStore); const compared = await restoredService.compare(client, ['JBI']); assert.ok(compared.files.every(f => f.baseline === 'unchanged')); assert.equal(compared.baseline.label, 'Portable baseline');
 });
+
+
+test('watch writes validate the entire batch and preserve supported address boundaries', () => {
+  const {prepareWatchWrites,writableWatches}=require('../src/watch-write');
+  assert.deepEqual(writableWatches(['B1','IN#(1)','OT#(1)','IO[2701]','IO[1001]','MREG#(559)','MREG#(560)']),['B1','IO[2701]','MREG#(559)']);
+  const prepare=entries=>prepareWatchWrites(entries,['B1','I2','R3','S4']);
+  assert.equal(prepare([{key:'R3',value:'1,25'}])[0].args.value,1.25);
+  assert.equal(prepare([{key:'S4',value:''}])[0].args.value,'');
+  for(const entries of [[],[{key:'B1',value:'256'}],[{key:'I2',value:'1.2'}],[{key:'R3',value:'Infinity'}],[{key:'B1',value:' '}],[{key:'B9',value:'1'}],[{key:'B1',value:'1'},{key:'B1',value:'2'}]])assert.throws(()=>prepare(entries));
+});
+
+async function writeFixture(t) {
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-watch-write-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const device={id:'r',name:'Mock',host:'127.0.0.1',readOnly:false,watches:['B1','I2'],profile:'yrc1000micro'};
+  const project={activeId:'r',device:()=>device,folder:()=>root};
+  const calls=[],values=new Map([[1,0],[2,0]]);let confirm=()=> 'Schreiben';
+  const robot={execute:async(operation,args,options)=>{calls.push({operation,args,options});if(operation.startsWith('write')){values.set(args.index,args.value);return {acknowledged:true};}return values.get(args.index);}};
+  const engine=createEngineering({project,vscode:{window:{showWarningMessage:async()=>confirm()}},service:()=>({storage:root}),session:()=>({connected:true,run:async(_,fn)=>fn({},new AbortController().signal)}),publish(){},requireOnline(){},poller:{add:()=>()=>{}},robotFactory:()=>robot,monitorFactory:()=>({sample:async()=>({quality:'good',values:[],finished:new Date().toISOString()})})});
+  t.after(()=>engine.dispose());
+  return {root,device,project,calls,values,robot,engine,setConfirm:fn=>{confirm=fn;},write:entries=>engine.handle({action:'writeWatches',entries},device)};
+}
+test('watch writes back up, write once, verify each value and record results',async t=>{
+  const f=await writeFixture(t);await f.write([{key:'B1',value:'42'},{key:'I2',value:'-7'}]);
+  assert.deepEqual(f.calls.map(c=>c.operation),['readB','writeB','readB','readI','writeI','readI']);
+  assert.ok(f.calls.filter(c=>c.operation.startsWith('write')).every(c=>c.options.allowWrite));
+  const [name]=await fs.readdir(path.join(f.root,'control'));const record=JSON.parse(await fs.readFile(path.join(f.root,'control',name)));
+  assert.ok(record.entries.every(e=>e.state==='verified'&&e.before===0));assert.match(f.engine.view(f.device).writeResult,/2 Watchwert/);
+});
+test('watch writes reject read-only, invalid batches, cancellation and changed device before sending',async t=>{
+  const f=await writeFixture(t),entries=[{key:'B1',value:'1'}];
+  f.device.readOnly=true;await assert.rejects(f.write(entries),/lesend/);f.device.readOnly=false;
+  await assert.rejects(f.write([...entries,{key:'I2',value:'invalid'}]));
+  f.setConfirm(()=>undefined);await f.write(entries);
+  f.setConfirm(()=>{f.project.device=()=>({...f.device});return 'Schreiben';});await assert.rejects(f.write(entries),/Geräteauswahl/);
+  assert.equal(f.calls.length,0);
+});
+test('watch batch stops after uncertain acknowledgement or verification mismatch without retry',async t=>{
+  for(const uncertain of [true,false]){
+    const f=await writeFixture(t),original=f.robot.execute;
+    f.robot.execute=async(op,args,options)=>{if(op==='writeB'){f.calls.push({operation:op});if(uncertain)throw Object.assign(new Error('timeout'),{uncertain:true});return {acknowledged:true};}return original(op,args,options);};
+    await assert.rejects(f.write([{key:'B1',value:'8'},{key:'I2',value:'9'}]),/0\/2 verifiziert/);
+    assert.equal(f.calls.filter(c=>c.operation==='writeB').length,1);assert.ok(!f.calls.some(c=>c.operation==='writeI'));
+    const [name]=await fs.readdir(path.join(f.root,'control'));const record=JSON.parse(await fs.readFile(path.join(f.root,'control',name)));
+    assert.equal(record.entries[0].state,uncertain?'uncertain':'unverified');assert.equal(record.entries[1].state,'pending');
+  }
+});

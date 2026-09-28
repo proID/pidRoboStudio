@@ -16,3 +16,6 @@
 /* Keep row actions readable at narrower editor widths. */
 #rows td:last-child { white-space: normal; min-width: 220px; }
 #rows td:last-child button { margin: 2px 5px 2px 0; }
+
+.engineering-card #watchAddresses{display:block;width:100%;box-sizing:border-box;margin-bottom:10px}.engineering-card #watchAddresses~button{margin:0 10px 10px 0}.engineering-card td input{width:150px;box-sizing:border-box}
+.watch-write-controls{display:flex;align-items:center;gap:8px}
