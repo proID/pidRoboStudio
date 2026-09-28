@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { compareContent } = require('./file-comparison');
 const { fileName } = require('./hses-client');
 const TYPES = ['JBI', 'DAT', 'CND', 'PRM', 'SYS', 'LST'];
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -47,7 +48,9 @@ async function compareFiles({ vscode, context, client, resource, progress, log }
         const offlineBytes = uri ? Buffer.from(await vscode.workspace.fs.readFile(uri)) : undefined;
         const onlineBytes = item.online ? await client.download(name, signal) : undefined;
         cancelled();
-        item.status = !item.online ? 'Nur offline' : !item.offline ? 'Nur online' : onlineBytes.equals(offlineBytes) ? 'Gleich' : 'Geändert';
+        const content = compareContent(name, onlineBytes, offlineBytes);
+        item.headerOnly = content.headerOnly;
+        item.status = !item.online ? 'Nur offline' : !item.offline ? 'Nur online' : content.equal ? 'Gleich' : 'Geändert';
         item.onlineSha256 = onlineBytes && hash(onlineBytes);
         item.offlineSha256 = offlineBytes && hash(offlineBytes);
         // Numbered snapshots avoid platform-specific filename collisions and never touch the originals.
@@ -74,7 +77,7 @@ async function compareFiles({ vscode, context, client, resource, progress, log }
   if (!report.files.length) { await vscode.window.showInformationMessage('Für diese Dateitypen wurden online und offline keine Dateien gefunden.'); return; }
   const results = report.files.map(item => ({
     label: item.name, description: item.status,
-    detail: item.error || (item.status === 'Geändert' ? 'Byteunterschied: einschließlich Codierung und Zeilenenden' : undefined), item
+    detail: item.error || (item.headerOnly ? 'Unterschiedliche Aktualwerte' : undefined) || (item.status === 'Geändert' ? 'Byteunterschied: einschließlich Codierung und Zeilenenden' : undefined), item
   }));
   while (true) {
     const selected = await vscode.window.showQuickPick(results, {

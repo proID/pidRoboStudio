@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { compareContent } = require('./file-comparison');
 const { localFiles, atomicJson, TYPES, inside } = require('./studio-project');
 const { fileName } = require('./hses-client');
 const { preflight } = require('./transfer-preflight');
@@ -42,7 +43,9 @@ class StudioService {
       const offline = item.offline ? await this.readLocal(item.localPath) : undefined;
       const online = item.online ? await client.download(item.name, signal) : undefined;
       checkAbort(signal);
-      item.status = !item.online ? 'offline-only' : !item.offline ? 'online-only' : online.equals(offline) ? 'equal' : 'changed';
+      const content = compareContent(item.name, online, offline);
+      item.headerOnly = content.headerOnly;
+      item.status = !item.online ? 'offline-only' : !item.offline ? 'online-only' : content.equal ? 'equal' : 'changed';
       item.onlineHash = online && hash(online); item.offlineHash = offline && hash(offline);
       item.semantic = semanticDiff(item.name, online, offline);
       item.onlineSnapshot = path.join(directory, `${snapshotId}-online.bin`);
@@ -79,7 +82,9 @@ class StudioService {
         let localBytes;
         try { localBytes = await this.readLocal(localPath); item.offline = true; } catch (error) { if (error.code !== 'ENOENT') throw error; }
         item.onlineHash = online ? expectedHash : undefined; item.offlineHash = localBytes && hash(localBytes);
-        item.status = !online ? 'offline-only' : !item.offline ? 'online-only' : remoteBytes.equals(localBytes) ? 'equal' : 'changed';
+        const content = compareContent(name, online ? remoteBytes : undefined, localBytes);
+        item.headerOnly = content.headerOnly;
+        item.status = !online ? 'offline-only' : !item.offline ? 'online-only' : content.equal ? 'equal' : 'changed';
         item.semantic = semanticDiff(name, online ? remoteBytes : undefined, localBytes);
         const snapshotId = crypto.randomBytes(12).toString('hex');
         item.onlineSnapshot = path.join(directory, `${snapshotId}-online.bin`); item.offlineSnapshot = path.join(directory, `${snapshotId}-offline.bin`);

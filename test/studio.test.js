@@ -659,3 +659,43 @@ test('editor rewiring saves dirty source first and stops on failed save or chang
     if(mode==='changed')assert.match(app.notices[0],/während des Speicherns geändert/);
   }
 });
+
+
+test('job comparison ignores only bytes before the first NOP instruction', () => {
+  const { compareContent } = require('../src/file-comparison');
+  const a = job(1), header = Buffer.from(a.toString().replace('//INST', '//POS\r\nC00000=1,2,3\r\n//INST'));
+  assert.deepEqual(compareContent('TEST.JBI', a, a), { equal: true, headerOnly: false });
+  assert.deepEqual(compareContent('test.jbi', a, header), { equal: true, headerOnly: true });
+  for (const [name, b] of [
+    ['TEST.DAT', header], ['TEST.JBI', job(2)],
+    ['TEST.JBI', Buffer.from(header.toString().replace('NOP', 'NOP\r\nNOP'))],
+    ['TEST.JBI', Buffer.from(header.toString().replace('NOP', "' NOP"))],
+    ['TEST.JBI', Buffer.from(header.toString().replace('NOP', 'NOPX'))],
+    ['TEST.JBI', Buffer.from(header.toString().replace('NOP', "NOP ' comment"))],
+    ['TEST.JBI', Buffer.from(header.toString().replace('END\r\n', 'END\n'))]
+  ]) assert.equal(compareContent(name, a, b).equal, false);
+  assert.equal(compareContent('TEST.JBI', a, undefined).equal, false);
+  assert.equal(compareContent('TEST.JBI', Buffer.from('//NAME A'), Buffer.from('//NAME B')).equal, false);
+});
+
+test('header-only comparison keeps snapshots and hashes and updates after refresh and transfer', async t => {
+  const f = await fixture(t), local = Buffer.from(job(1).toString().replace('//INST', '///DATE 2026/09/28\r\n//INST'));
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), local);
+  let report = await f.service.compare(f.client, ['JBI']);
+  const check = async report => {
+    const row = report.files.find(file => file.name === 'TEST.JBI');
+    assert.equal(row.status, 'equal'); assert.equal(row.headerOnly, true);
+    assert.notEqual(row.onlineHash, row.offlineHash);
+    assert.deepEqual(await fs.readFile(row.onlineSnapshot), job(1));
+    assert.deepEqual(await fs.readFile(row.offlineSnapshot), local);
+  };
+  await check(report);
+  report = await f.service.refreshComparedFile(f.client, report, 'TEST.JBI'); await check(report);
+  const transfer = await f.service.prepare(f.client, ['TEST.JBI']);
+  assert.equal(transfer.files[0].state, 'prepared');
+  await check(await f.service.updateComparisonFromTransfer(report, transfer));
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), job(2));
+  report = await f.service.refreshComparedFile(f.client, report, 'TEST.JBI');
+  assert.equal(report.files[0].status, 'changed'); assert.equal(report.files[0].headerOnly, false);
+  assert.equal(f.writes(), 0);
+});

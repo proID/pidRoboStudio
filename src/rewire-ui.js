@@ -47,9 +47,9 @@ function createRewireUi({ vscode, project, dirty, snapshots, checkCurrent, prese
     while (true) {
       checkCurrent();
       const choices = [
+        { label: 'Lokal umverdrahten', description: `${plan.from} → ${plan.to} · ${plan.changes.length} Dateien`, apply: true },
         ...(preserveEditor ? [{ label: 'Übersicht anzeigen', description: `${plan.references} Jobverwendungen · ${plan.names} Namen · ${plan.changes.length} Dateien`, detail: plan.warnings.length ? `${plan.warnings.length} Hinweise zu indirekten oder gruppierten Zugriffen` : 'Jobs und Namen lokal ändern; Variablenwerte bleiben unverändert.', summary: true }] : []),
         ...plan.changes.map(change => ({ label: path.basename(change.path), description: `${change.kind} · ${change.count} Änderung(en)`, detail: change.path, change })),
-        { label: 'Lokal umverdrahten', description: `${plan.from} → ${plan.to} · ${plan.changes.length} Dateien`, apply: true },
         { label: 'Abbrechen', cancel: true }
       ];
       const choice = await vscode.window.showQuickPick(choices, { title: `Vorschau · ${device.name} · ${plan.from} → ${plan.to}`, placeHolder: 'Datei für den Vorher/Nachher-Vergleich auswählen oder Änderungen übernehmen', ignoreFocusOut: true });
