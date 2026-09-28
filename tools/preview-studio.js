@@ -30,6 +30,9 @@ state.engineering.symbols = { warnings: [], rows: [
   { key: 'IN#(2)', address: 'IN#(2)', type: 'IN', name: '', description: '', usages: [] },
   { key: 'OT#(1)', address: 'OT#(1)', type: 'OT', name: 'Start', description: '', usages: [] }
 ] };
+state.engineering.symbols.rows.push({key:'IO[2701]',address:'IO[2701]',type:'IO',name:'',description:'',usages:[]});
+for (const row of state.engineering.symbols.rows) Object.assign(row,require('../src/symbol-values').symbolCapabilities(row.key));
+if (process.argv.includes('--writable')) state.devices[0].readOnly=false;
 state.robot={catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};
 state.mcp={running:false,tools:require('../src/mcp-contract').TOOLS.map(t=>({name:t.name,readOnly:t.annotations.readOnlyHint}))};
 const previewMeshes=await require('../src/studio-scene').convertStep(fs.readFileSync(path.join(__dirname,'../node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp')));
@@ -40,6 +43,10 @@ const mock = `let demoScene={models:[]}; const demo = ${JSON.stringify(state)}; 
   if(['robotLoad','robotSceneImport','robotSceneUpdate'].includes(message.action))setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotScene',deviceId:demo.activeId,root:demo.root,scene:structuredClone(demoScene)}})),30);
   if(message.action==='viewTab')demo.engineering.enabled=message.tab==='diagnostics'&&demo.connection.state==='online';
   if (['robotLoad','robotDemo','robotImport','robotPreset'].includes(message.action)) { setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotModel',deviceId:demo.activeId,root:demo.root,model:${JSON.stringify(demoModel)}}})),20); }
+  if (['readSymbolValue','editSymbolValue'].includes(message.action)) {
+    demo.engineering.symbolValues ||= {};
+    demo.engineering.symbolValues[message.key] = {value: message.action === 'editSymbolValue' ? 42 : 7,at:new Date().toISOString()};
+  }
   if (message.action === 'mcpStart') demo.mcp.running=true;
   if (message.action === 'mcpStop') demo.mcp.running=false;
   if (message.action === 'hsesExecute') { demo.robot.result={operation:message.operation,args:message.args,state:'synthetic-read'}; }

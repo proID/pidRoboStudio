@@ -122,11 +122,11 @@ async function writeFixture(t) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-watch-write-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const device={id:'r',name:'Mock',host:'127.0.0.1',readOnly:false,watches:['B1','I2'],profile:'yrc1000micro'};
   const project={activeId:'r',device:()=>device,folder:()=>root};
-  const calls=[],values=new Map([[1,0],[2,0]]);let confirm=()=> 'Schreiben';
+  const calls=[],values=new Map([[1,0],[2,0]]);let confirm=()=> 'Schreiben', input=()=>undefined;
   const robot={execute:async(operation,args,options)=>{calls.push({operation,args,options});if(operation.startsWith('write')){values.set(args.index,args.value);return {acknowledged:true};}return values.get(args.index);}};
-  const engine=createEngineering({project,vscode:{window:{showWarningMessage:async()=>confirm()}},service:()=>({storage:root}),session:()=>({connected:true,run:async(_,fn)=>fn({},new AbortController().signal)}),publish(){},requireOnline(){},poller:{add:()=>()=>{}},robotFactory:()=>robot,monitorFactory:()=>({sample:async()=>({quality:'good',values:[],finished:new Date().toISOString()})})});
+  const engine=createEngineering({project,vscode:{window:{showWarningMessage:async()=>confirm(),showInputBox:async options=>input(options)}},service:()=>({storage:root}),session:()=>({connected:true,run:async(_,fn)=>fn({},new AbortController().signal)}),publish(){},requireOnline(){},poller:{add:()=>()=>{}},robotFactory:()=>robot,monitorFactory:()=>({sample:async()=>({quality:'good',values:[],finished:new Date().toISOString()})})});
   t.after(()=>engine.dispose());
-  return {root,device,project,calls,values,robot,engine,setConfirm:fn=>{confirm=fn;},write:entries=>engine.handle({action:'writeWatches',entries},device)};
+  return {root,device,project,calls,values,robot,engine,setConfirm:fn=>{confirm=fn;},setInput:fn=>{input=fn;},write:entries=>engine.handle({action:'writeWatches',entries},device)};
 }
 test('watch writes back up, write once, verify each value and record results',async t=>{
   const f=await writeFixture(t);await f.write([{key:'B1',value:'42'},{key:'I2',value:'-7'}]);
@@ -152,4 +152,50 @@ test('watch batch stops after uncertain acknowledgement or verification mismatch
     const [name]=await fs.readdir(path.join(f.root,'control'));const record=JSON.parse(await fs.readFile(path.join(f.root,'control',name)));
     assert.equal(record.entries[0].state,uncertain?'uncertain':'unverified');assert.equal(record.entries[1].state,'pending');
   }
+});
+
+test('catalog writes cover scalar, string, position and network input values without changing watches',async t=>{
+ const cases=[['B99','42',0,42],['S3','', 'old',''],['IO[2701]','255',0,255],['P0',JSON.stringify({type:16,figure:0,tool:0,user:0,extended:0,axes:[1,2,3,4,5,6,0,0]}),{type:16,figure:0,tool:0,user:0,extended:0,axes:[0,0,0,0,0,0,0,0]},undefined]];
+ for(const [key,raw,before,expected] of cases){
+  const f=await writeFixture(t),{symbolAddress}=require('../src/symbol-values');f.values.set(symbolAddress(key).index,before);
+  const tab=key.startsWith('IO')?'ios':'variables';
+  assert.equal(await f.engine.handle({action:'writeSymbolValue',key,value:raw,tab},f.device),tab);
+  assert.equal(f.calls.length,3);assert.ok(f.calls[1].operation.startsWith('write'));assert.equal(f.calls[1].options.allowWrite,true);
+  assert.deepEqual(f.engine.view(f.device).symbolValues[key].value,expected===undefined?JSON.parse(raw):expected);
+  assert.deepEqual(f.device.watches,['B1','I2']);
+  const [name]=await fs.readdir(path.join(f.root,'control'));const record=JSON.parse(await fs.readFile(path.join(f.root,'control',name)));
+  assert.deepEqual(record.entries[0].before,before);assert.equal(record.entries[0].state,'verified');
+ }
+});
+test('catalog editing reads current value, validates input and requires confirmation',async t=>{
+ const f=await writeFixture(t);f.values.set(99,7);
+ f.setInput(options=>{assert.equal(options.value,'7');assert.match(options.validateInput('256'),/Ganzzahl/);assert.equal(options.validateInput('8'),undefined);return '8';});
+ await f.engine.handle({action:'editSymbolValue',key:'B99',tab:'variables'},f.device);
+ assert.deepEqual(f.calls.map(c=>c.operation),['readB','readB','writeB','readB']);
+ assert.equal(f.engine.view(f.device).symbolValues.B99.value,8);
+ f.engine.pause();assert.deepEqual(f.engine.view(f.device).symbolValues,{});
+});
+test('catalog rejects read-only, unsupported writes, invalid values, cancelled and stale requests',async t=>{
+ const f=await writeFixture(t),write=(key,value='1')=>f.engine.handle({action:'writeSymbolValue',key,value,tab:'variables'},f.device);
+ f.device.readOnly=true;await assert.rejects(write('B99'),/lesend/);f.device.readOnly=false;
+ for(const key of ['IN#(1)','OT#(1)','IO[2700]','IO[2957]','MREG#(560)'])await assert.rejects(write(key),/freigegeben/);
+ await assert.rejects(write('B99','256'),/Ganzzahl/);await assert.rejects(write('P0','{}'));
+ f.setConfirm(()=>undefined);await write('B99');assert.equal(f.calls.length,0);
+ f.setConfirm(()=>{f.engine.pause();return 'Schreiben';});await assert.rejects(write('B99'),/abgebrochen/);assert.equal(f.calls.length,0);
+});
+test('catalog clears displayed values on uncertain writes and does not retry',async t=>{
+ const f=await writeFixture(t);f.values.set(99,1);
+ await f.engine.handle({action:'readSymbolValue',key:'B99',tab:'variables'},f.device);
+ const original=f.robot.execute;f.robot.execute=async(op,args,options)=>{if(op==='writeB'){f.calls.push({operation:op});throw Object.assign(new Error('timeout'),{uncertain:true});}return original(op,args,options);};
+ await assert.rejects(f.engine.handle({action:'writeSymbolValue',key:'B99',value:'2',tab:'variables'},f.device),/0\/1 verifiziert/);
+ assert.equal(f.engine.view(f.device).symbolValues.B99,undefined);assert.equal(f.calls.filter(c=>c.operation==='writeB').length,1);
+});
+test('signal reads map bits and groups while preserving read-only boundaries',async()=>{
+ const {symbolCapabilities,symbolWrite,readSymbol}=require('../src/symbol-values');
+ const calls=[],robot={execute:async(op,args)=>{calls.push({op,args});return 2;}};
+ assert.equal(await readSymbol(robot,'IN#(2)'),true);assert.deepEqual(calls[0],{op:'readIO',args:{index:1}});
+ assert.equal(await readSymbol(robot,'OG#(2)'),2);assert.equal(calls[1].args.index,1002);
+ assert.equal(symbolCapabilities('OT#(1)').writable,false);assert.equal(symbolCapabilities('MREG#(559)').writable,true);assert.equal(symbolCapabilities('MREG#(560)').writable,false);
+ assert.throws(()=>symbolWrite('OT#(1)','1'),/lesbar/);assert.throws(()=>symbolWrite('IO[2957]','1'),/Bereich/);
+ assert.equal(symbolCapabilities('EXIN#(1)').readable,false);
 });

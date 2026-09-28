@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { HsesRobot, encode } = require('./hses-robot');
+const { symbolAddress, symbolWrite, readSymbol } = require('./symbol-values');
 const { writableWatches, prepareWatchWrites } = require('./watch-write');
 const { atomicJson } = require('./studio-project');
 const { randomUUID } = require('node:crypto');
@@ -23,7 +24,7 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
   const editorSubscription = vscode.window.onDidChangeActiveTextEditor?.(editor => { if (editor?.document.languageId === 'yaskawa-inform') lastEditor = editor; });
   const get = device => { if (!states.has(device.id)) states.set(device.id, { enabled: false, watches: device.watches || [], monitor: monitorFactory(device), sample: { quality: 'unknown', values: [] } }); return states.get(device.id); };
   const unknown = reason => ({ at: new Date().toISOString(), quality: 'unknown', values: [], errors: { connection: reason } });
-  function pause() { epoch++; for (const state of states.values()) { state.enabled = false; state.sample = unknown('Diagnose angehalten'); state.waits = []; state.trace?.stop(); } }
+  function pause() { epoch++; for (const state of states.values()) { state.enabled = false; state.symbolValues = {}; state.sample = unknown('Diagnose angehalten'); state.waits = []; state.trace?.stop(); } }
   function reset() { pause(); states.clear(); }
   function setVisible(device, visible) {
     if (!visible) { pause(); return; }
@@ -33,7 +34,7 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
   function view(device) {
     if (!device) return {};
     const state = get(device); const sample = state.sample?.finished && Date.now() - Date.parse(state.sample.finished) > Math.max(5000, pollInterval(monitorInterval(),1000)*3) ? unknown('Werte veraltet') : state.sample;
-    return { enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
+    return { enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbolValues: state.symbolValues || {}, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
   }
   async function sample(device, background = false) {
     const state = get(device), generation = epoch, start = Date.now(), intervalMs = pollInterval(monitorInterval(),1000);
@@ -77,14 +78,42 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
       case 'monitorStart': requireOnline(session(device)); state.enabled = true; await sample(device); return 'diagnostics';
       case 'monitorStop': pause(); publish(); return 'diagnostics';
       case 'monitorRead': requireOnline(session(device)); await sample(device); return 'diagnostics';
+      case 'readSymbolValue':
+      case 'editSymbolValue': {
+        requireOnline(session(device));
+        const generation = epoch, editing = input.action === 'editSymbolValue';
+        if (editing && device.readOnly !== false) throw new Error('Gerät ist nur lesend freigegeben.');
+        const catalog = await require('./studio-symbols').readSymbolCatalog(project.folder(device));
+        const row = catalog.rows.find(r => r.key === input.key);
+        if (!row?.readable || (editing && !row.writable)) throw new Error(row?.reason || 'Adresse nicht lesbar/schreibbar.');
+        const valid = () => { if (generation !== epoch || project.device() !== device) throw new Error('Geräteauswahl geändert oder Auftrag abgebrochen.'); };
+        valid(); state.symbolValues ||= {}; delete state.symbolValues[input.key];
+        const value = await session(device).run('Wert lesen', (_, signal) => readSymbol(robotFactory(device), input.key, signal));
+        valid(); state.symbolValues[input.key] = {value,at:new Date().toISOString()};
+        if (!editing) return input.tab === 'ios' ? 'ios' : 'variables';
+        const position = symbolAddress(input.key).position;
+        const raw = await vscode.window.showInputBox({ title: 'Wert für ' + row.address,
+          value: position ? JSON.stringify(value) : String(value),
+          prompt: position ? 'Positionsdaten als JSON bearbeiten. Achsrohwerte und Bezugssystem bleiben explizit; keine Bewegungsanweisung.' : 'Neuer Controllerwert. Schreiben erfolgt erst nach Bestätigung.',
+          validateInput: next => { try { symbolWrite(input.key,next,device.profile); } catch (error) { return error.message; } } });
+        if (raw === undefined) return input.tab === 'ios' ? 'ios' : 'variables';
+        valid(); return handle({...input,action:'writeSymbolValue',value:raw},device);
+      }
+      case 'writeSymbolValue':
       case 'writeWatches': {
         requireOnline(session(device));
         if (device.readOnly !== false) throw new Error('Gerät ist nur lesend freigegeben.');
-        const entries = prepareWatchWrites(input.entries, state.watches, device.profile), generation = epoch;
+        const catalogWrite = input.action === 'writeSymbolValue', targetTab = catalogWrite ? (input.tab === 'ios' ? 'ios' : 'variables') : 'diagnostics';
+        const generation = epoch;
+        if (catalogWrite) {
+          const catalog = await require('./studio-symbols').readSymbolCatalog(project.folder(device));
+          if (!catalog.rows.some(r => r.key === input.key && r.writable)) throw new Error('Adresse nicht zum Schreiben freigegeben.');
+        }
+        const entries = catalogWrite ? [symbolWrite(input.key,input.value,device.profile)] : prepareWatchWrites(input.entries, state.watches, device.profile);
         const yes = await vscode.window.showWarningMessage(
-          entries.length + ' Watchwert(e) auf ' + device.name + ' · ' + device.host + ':' + (device.monitorPort || 10040) + ' schreiben?',
+          entries.length + (catalogWrite ? ' Wert(e) auf ' : ' Watchwert(e) auf ') + device.name + ' · ' + device.host + ':' + (device.monitorPort || 10040) + ' schreiben?',
           { modal: true, detail: entries.map(item => item.key + ' = ' + JSON.stringify(item.args.value)).join('\n') + '\n\nWerte werden nacheinander geschrieben und zurückgelesen. Bei einem Fehler wird abgebrochen; bereits geschriebene Werte bleiben bestehen.' }, 'Schreiben');
-        if (yes !== 'Schreiben') return 'diagnostics';
+        if (yes !== 'Schreiben') return targetTab;
         const validate = signal => {
           if (generation !== epoch || project.device() !== device || signal?.aborted) throw new Error('Schreibauftrag abgebrochen oder Geräteauswahl geändert.');
           requireOnline(session(device));
@@ -95,6 +124,7 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
         const directory = path.join(service(device).storage, 'control'), file = path.join(directory, record.id + '.json');
         await fs.mkdir(directory, { recursive: true }); await atomicJson(file, record);
         state.writeResult = '';
+        if (catalogWrite) { state.symbolValues ||= {}; delete state.symbolValues[input.key]; }
         try {
           await session(device).run('Watchwerte schreiben', async (_, signal) => {
             const robot = robotFactory(device);
@@ -119,6 +149,10 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
           state.writeResult = record.entries.filter(item => item.state === 'verified').length + '/' + entries.length + ' verifiziert. Abbruch: ' + error.message + ' Vor erneutem Schreiben Istwerte prüfen.';
           throw new Error(state.writeResult);
         } finally { record.finished = new Date().toISOString(); await atomicJson(file, record); state.next = 0; }
+        if (catalogWrite) {
+          validate(); state.symbolValues[input.key] = {value:record.entries[0].after,at:record.finished};
+          return targetTab;
+        }
         await sample(device); return 'diagnostics';
       }
       case 'saveWatches': {

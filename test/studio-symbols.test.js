@@ -21,7 +21,7 @@ test('catalog combines unnamed slots, usages and aliases without mixing devices'
  assert.equal(rows.get('OT#(2)').usages[0].access,'write'); assert.equal(rows.get('P0').name,'Home');
  const second = await fs.mkdtemp(path.join(os.tmpdir(),'pid-symbols-other-'));t.after(()=>fs.rm(second,{recursive:true,force:true}));
  const emptyRows = (await readSymbolCatalog(second)).rows;
- assert.equal(emptyRows.length, 884); assert.ok(emptyRows.every(r => r.name === '' && r.usages.length === 0));
+ assert.equal(emptyRows.length, 1140); assert.ok(emptyRows.every(r => r.name === '' && r.usages.length === 0));
  for (const type of ['B','I','D','R','S']) assert.ok(emptyRows.some(r => r.key === type + '99'));
  for (const type of ['P','BP','EX']) assert.ok(emptyRows.some(r => r.key === type + '127'));
  assert.equal(rows.get('B99').name, ''); assert.equal(rows.get('S99').name, '');

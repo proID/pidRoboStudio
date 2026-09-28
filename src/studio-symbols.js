@@ -4,6 +4,7 @@ const path = require('node:path');
 const { localFiles } = require('./studio-project');
 const { decodeNameFile, parseNameFile } = require('./name-file-import');
 const { buildProjectIndex } = require('./project-index');
+const { symbolCapabilities } = require('./symbol-values');
 const { resolveSymbols, standardVariableSpelling } = require('./symbol-map');
 
 // Standard allocation: YRC1000micro operator manual 181257-1CD, table 3-4.
@@ -46,7 +47,8 @@ async function readSymbolCatalog(folder) {
     }
     for (let index = 0; index <= end; index++) if (!entries.has(type + index)) put(type + index);
   }
-  const rows = [...entries.values()].map(entry => ({ ...entry, type: entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
+  for (let index = 2701; index <= 2956; index++) put('IO[' + index + ']');
+  const rows = [...entries.values()].map(entry => ({ ...entry, ...symbolCapabilities(entry.key), type: entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
   rows.sort((a,b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   return { rows, warnings };
 }

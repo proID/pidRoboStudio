@@ -20,8 +20,8 @@
   function renderCatalog(context) {
     const { state, tab, root, send } = context;
     const catalog = state.engineering?.symbols;
-    const types = tab === 'variables' ? ['B', 'I', 'D', 'S', 'P', 'R', 'BP', 'EX'] : ['IN', 'OT', 'IG', 'OG', 'IGH', 'OGH', 'IGU', 'OGU', 'EXIN', 'EXOUT', 'MREG'];
-    const key = JSON.stringify([scope, tab, catalog, state.busy, catalogSelection[tab], catalogNamed[tab]]);
+    const types = tab === 'variables' ? ['B', 'I', 'D', 'S', 'P', 'R', 'BP', 'EX'] : ['IN', 'OT', 'IG', 'OG', 'IGH', 'OGH', 'IGU', 'OGU', 'EXIN', 'EXOUT', 'MREG', 'IO'];
+    const key = JSON.stringify([scope, tab, catalog, state.busy, state.connection?.state, state.devices, state.engineering?.symbolValues, catalogSelection[tab], catalogNamed[tab]]);
     if (catalogKey === key && root.querySelector('[data-symbol-catalog]')) return;
     catalogKey = key;
     const panel = el('section', undefined, 'engineering-card'); panel.dataset.symbolCatalog = tab;
@@ -36,7 +36,7 @@
     const tabs = el('div', undefined, 'actions'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
     const rows = catalog?.rows || [];
     for (const type of types) {
-      const b = el('button', type, catalogSelection[tab] === type ? 'primary' : '');
+      const b = el('button', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type, catalogSelection[tab] === type ? 'primary' : '');
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(catalogSelection[tab] === type));
       b.tabIndex = catalogSelection[tab] === type ? 0 : -1;
       b.onkeydown = event => {
@@ -51,15 +51,24 @@
     panel.append(tabs);
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (!catalogNamed[tab] || r.name.trim()));
     panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und im Projekt bekannte Erweiterungen.' : ' · Lokale Projektadressen aus Jobs und Namensdateien.'), 'hint'));
-    panel.append(table(['Adresse', 'Name', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
+    panel.append(table(['Adresse', 'Name', 'Wert / Zeitpunkt', 'Wert bearbeiten', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
       const links = el('div');
       for (const usage of r.usages) { const b = el('button', usage.job + ' · Z' + usage.line); b.disabled = !!state.busy; b.onclick = () => send('openFile', { name: usage.file }); links.append(b); }
       const nameCell = el('div'); nameCell.append(el('span', r.name || '—'));
       const rename = el('button', r.name ? 'Name ändern' : 'Name vergeben');
       rename.setAttribute('aria-label', 'Name für ' + r.address + ' ändern');
       rename.disabled = !!state.busy; rename.onclick = () => send('renameSymbol', { key: r.key });
-      nameCell.append(rename);
-      return [r.address, nameCell, r.description || '—', r.usages.length ? links : 'Keine statische Verwendung'];
+      if (r.type !== 'IO') nameCell.append(rename);
+      const sample = state.engineering?.symbolValues?.[r.key], online = state.connection?.state === 'online';
+      const valueCell = el('div', sample && online ? (typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : 'Nicht gelesen');
+      if (sample && online) valueCell.append(el('small', ' · Gelesen ' + timestamp(sample.at)));
+      const edits = el('div', undefined, 'actions'), read = el('button', 'Lesen'), write = el('button', 'Wert ändern');
+      read.setAttribute('aria-label', r.address + ' lesen'); write.setAttribute('aria-label', 'Wert für ' + r.address + ' ändern');
+      read.disabled = !!state.busy || !online || !r.readable;
+      write.disabled = !!state.busy || !online || !r.writable || state.devices.find(d => d.id === state.activeId)?.readOnly !== false;
+      read.onclick = () => send('readSymbolValue', {key:r.key}); write.onclick = () => send('editSymbolValue', {key:r.key});
+      edits.append(read, write); if (r.reason) edits.append(el('small', r.reason));
+      return [r.address, nameCell, valueCell, edits, r.description || '—', r.usages.length ? links : 'Keine statische Verwendung'];
     })));
     if (!catalog) panel.append(el('p', state.activeId ? 'Projektadressen werden geladen. Bei Bedarf aktualisieren.' : 'Zuerst ein Gerät auswählen.', 'hint'));
     for (const warning of catalog?.warnings || []) panel.append(el('p', warning, 'hint'));
