@@ -14,6 +14,35 @@ async function run() {
     await vscode.commands.executeCommand('inform.studio.open'); checks.push('studio webview opened');
     const root = vscode.workspace.workspaceFolders[0].uri.fsPath;
     const { currentProject } = require(path.join(extension.extensionPath, 'src', 'studio-project')); await currentProject.open(root);
+    assert.ok(commands.includes('inform.openCalledJob'));
+    assert.ok(commands.includes('inform.jobNavigation.back'));
+    const navigationFolder = currentProject.folder();
+    const navigationDocs = [];
+    for (let i = 0; i <= 8; i++) {
+      const file = path.join(navigationFolder, `NAV${i}.JBI`);
+      await fs.writeFile(file, `/JOB\n//NAME NAV${i}\n//INST\nNOP\nCALL JOB:NAV${i + 1}\nEND\n`);
+      navigationDocs.push(await vscode.workspace.openTextDocument(file));
+    }
+    let navigationEditor = await vscode.window.showTextDocument(navigationDocs[0], { preview: false });
+    await navigationEditor.edit(builder => builder.insert(new vscode.Position(6, 0), "' unsaved navigation test\n"));
+    for (let i = 0; i < 8; i++) {
+      navigationEditor = vscode.window.activeTextEditor;
+      navigationEditor.selection = new vscode.Selection(4, 5, 4, 13);
+      await vscode.commands.executeCommand('inform.openCalledJob');
+      assert.equal(vscode.window.activeTextEditor.document.uri.toString(), navigationDocs[i + 1].uri.toString());
+    }
+    for (let i = 7; i >= 0; i--) {
+      await vscode.commands.executeCommand('inform.jobNavigation.back');
+      navigationEditor = vscode.window.activeTextEditor;
+      assert.equal(navigationEditor.document.uri.toString(), navigationDocs[i].uri.toString());
+      assert.equal(navigationEditor.selection.start.line, 4);
+      assert.equal(navigationEditor.selection.start.character, 5);
+      assert.equal(navigationEditor.selection.end.character, 13);
+    }
+    assert.equal(navigationDocs[0].isDirty, true);
+    assert.match(navigationDocs[0].getText(), /unsaved navigation test/);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    checks.push('CALL navigation: eight levels and back, original selection restored, unsaved edits retained');
     const models = require(path.join(extension.extensionPath, 'src', 'robot-model'));
     const modelRoot = path.join(extension.extensionPath, 'resources', 'demo');
     const model = await models.importModel(path.join(modelRoot, 'robot.urdf'), modelRoot, currentProject.folder());

@@ -156,6 +156,7 @@ async function preferredWorkspaceSpellings() {
 }
 
 function activate(context) {
+  require('./job-navigation').registerJobNavigation(context, vscode);
   require('./studio').registerStudio(context, vscode);
   require('./file-explorer').registerFileExplorer(context, vscode, currentProject);
   require('./hses-commands').registerHsesCommands(context, vscode);

@@ -280,6 +280,16 @@
     },
     "commands": [
       {
+        "command": "inform.openCalledJob",
+        "title": "INFORM: Aufgerufenen Job öffnen"
+      },
+      {
+        "command": "inform.jobNavigation.back",
+        "title": "INFORM: Zurück zum aufrufenden Job",
+        "icon": "$(arrow-left)",
+        "enablement": "inform.jobNavigation.canGoBack"
+      },
+      {
         "command": "inform.studio.open",
         "title": "INFORM: pidRoboStudio öffnen",
         "icon": "$(circuit-board)"
@@ -359,6 +369,13 @@
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "inform.jobNavigation.back",
+          "when": "editorLangId == yaskawa-inform",
+          "group": "navigation@1"
+        }
+      ],
       "commandPalette": [
         {
           "command": "inform.hses.compare",
@@ -400,6 +417,11 @@
         }
       ],
       "editor/context": [
+        {
+          "command": "inform.openCalledJob",
+          "when": "editorLangId == yaskawa-inform",
+          "group": "navigation@1"
+        },
         {
           "command": "inform.hses.compare",
           "when": "editorLangId == yaskawa-inform && isWorkspaceTrusted",
@@ -454,6 +476,7 @@
     ]
   },
   "scripts": {
+    "pretest": "node --test ./test/job-navigation.test.js",
     "setup:worktree": "node tools/setup-worktree.js",
     "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/controller-diagnostics.test.js && node ./test/documentation.test.js && node ./test/job-graph-view.test.js && node ./test/comm-metadata.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js && node --test ./test/hses.test.js ./test/studio.test.js ./test/hses-monitor.test.js ./test/studio-engineering.test.js ./test/hses-robot.test.js ./test/robot-model.test.js ./test/mcp.test.js ./test/live-updates.test.js ./test/ymconnect.test.js ./test/studio-scene.test.js ./test/name-sync.test.js && node --test ./test/file-explorer.test.js && node --test ./test/rewire.test.js",
     "package": "npx --yes @vscode/vsce package --allow-missing-repository",
