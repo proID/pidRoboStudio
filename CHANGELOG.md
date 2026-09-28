@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — 2026-09-28
+
+- Show full standard variable ranges and fill gaps through higher project addresses, including variables absent from name files.
+- Edit variable and IO names from their catalog views, updating matching local name files with backups or saving a local display name when no slot exists.
+
 ## 0.6.0 — 2026-09-28
 
 - Add dedicated variable and IO views with type subtabs and filters for all or named project addresses, including unnamed slots from controller name files.
