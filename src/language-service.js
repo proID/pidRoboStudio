@@ -70,6 +70,7 @@ function analyze(text, options = {}) {
   const labels = new Map();
   const labelReferences = [];
   const jobReferences = [];
+  let instructionSection = false;
 
   const add = (line, value, message, severity = 'error', code = '') => {
     diagnostics.push({ line, ...rangeOf(lines[line], value), message, severity, code });
@@ -77,6 +78,11 @@ function analyze(text, options = {}) {
 
   for (let lineNumber = 0; lineNumber < lines.length; lineNumber++) {
     const line = lines[lineNumber];
+    if (/^\s*\/\/(?!\/)/.test(line)) instructionSection = /^\s*\/\/INST\s*$/i.test(line);
+    const finalEol = lineNumber === lines.length - 1 && line === '';
+    if (instructionSection && !line.trim() && !finalEol) {
+      add(lineNumber, line, "Leerzeile im INFORM-Programm ist nicht zulässig. Zeile entfernen oder mit einem Apostroph (') als Kommentar kennzeichnen.", 'error', 'empty-instruction-line');
+    }
     const codeLine = stripComment(line);
     const token = firstToken(line);
     const commentIndex = commentStart(line);

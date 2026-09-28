@@ -281,3 +281,55 @@ test('comparison rejects ambiguous local names and cancellation produces no comp
     assert.equal(h.uploads(), 0);
   }
 });
+
+
+test('controller additional status is measured in words, never truncated to one byte', () => {
+  for (const [size,code] of [[1,0xfff6],[1,0xe2b3],[2,0x1234fff6]]) {
+    const bytes=reply(packet(0x15,7),0);bytes[25]=0x1f;bytes[26]=size;bytes.writeUInt32LE(code,28);
+    assert.throws(()=>response(bytes,0x15,7), error=>{
+      assert.equal(error.addedStatus,code);assert.equal(error.controller,true);
+      assert.ok(error.message.includes('0x'+code.toString(16)));return true;
+    });
+  }
+});
+test('upload rejection names the file and explains busy without automatic retry',async t=>{
+  let requests=0;
+  const client=await server(t,(request,send)=>{requests++;const bytes=reply(request,0);bytes[25]=0x1f;bytes[26]=1;bytes.writeUInt16LE(0xfff6,28);send(bytes);});
+  await assert.rejects(client.upload('FC_CALCOPENING.JBI',Buffer.from('test')),error=>{
+    assert.match(error.message,/FC_CALCOPENING.JBI/);assert.match(error.message,/Hochladen/);assert.match(error.message,/beschäftigt/);assert.match(error.message,/0xfff6/);assert.equal(error.controller,true);return true;
+  });
+  assert.equal(requests,1);assert.equal(client.busy,false);
+});
+test('unknown and absent controller codes remain explicit instead of guessing a reason',()=>{
+  for(const [size,code] of [[1,0x00f6],[0,0xe2b3]]){
+    const bytes=reply(packet(0x16,2),0);bytes[25]=0x1f;bytes[26]=size;bytes.writeUInt16LE(code,28);
+    assert.throws(()=>response(bytes,0x16,2),error=>{
+      assert.doesNotMatch(error.message,/Datei nicht gefunden|zu viele Anfragen/);
+      assert.match(error.message,size?/nicht zugeordnet/:/ohne Zusatzstatus/);return true;
+    });
+  }
+});
+
+
+test('known errors and malformed status lengths are readable without using unrelated codes',()=>{
+  const bytes=reply(packet(0x16,3),0);bytes[25]=0x1f;bytes[26]=1;bytes.writeUInt16LE(0xe2b3,28);
+  assert.throws(()=>response(bytes,0x16,3),/Datei nicht gefunden/);
+  bytes[25]=0x08;assert.throws(()=>response(bytes,0x16,3),error=>{assert.match(error.message,/Befehl nicht unterstützt/);assert.doesNotMatch(error.message,/Datei nicht gefunden/);return true;});
+  bytes[26]=3;assert.throws(()=>response(bytes,0x16,3),/Antwortlänge/);
+});
+
+
+test('diagnostic errors use the complete word and reject malformed status sizes safely',async t=>{
+  const {HsesMonitor}=require('../src/hses-monitor');let malformed=false;
+  const client=await server(t,(request,send)=>{const bytes=reply(request,0);bytes[9]=1;bytes[25]=0x1f;bytes[26]=malformed?3:1;bytes.writeUInt16LE(0xfff6,28);send(bytes);});
+  const monitor=new HsesMonitor({host:'127.0.0.1',monitorPort:client.port,timeoutMs:100,retries:0});
+  await assert.rejects(monitor.status(),/beschäftigt.*0xfff6/);
+  malformed=true;await assert.rejects(monitor.status(),/Ungültige Diagnoseantwort/);
+});
+
+
+test('upload preflight rejects blank instruction lines with a readable line number',()=>{
+  const bytes=Buffer.from('/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\n \t\r\nEND\r\n');
+  assert.throws(()=>preflight('TEST.JBI',bytes,{}),/Zeile 5:.*Leerzeile/);
+  assert.doesNotThrow(()=>preflight('TEST.JBI',Buffer.from("/JOB\n//NAME TEST\n//INST\nNOP\n'\nEND\n"),{}));
+});

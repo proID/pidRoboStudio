@@ -49,6 +49,12 @@ Neu in 0.4.0: lesende Live-Diagnose und Watchlisten, Signalaufzeichnung mit Offl
 - Project-wide reference counts appear only when hovering a variable, position, signal, or register; the hover link opens all live locations without adding permanent editor decorations. Rebuild the remaining project index on demand with **INFORM: Projektindex und Verweise aktualisieren**.
 - Virtual variable names from `.inform-symbols.json`: inlay hints, hover text and alias completion without changing the JBI file.
 
+## Watchwerte und Programmprüfung (0.5.19)
+
+In **Live-Diagnose** steht neben jedem Istwert ein Schreibfeld mit **Schreiben**. **Alle schreiben** übernimmt die eingegebenen Werte; Live-Updates behalten Eingaben bei. Das Gerät muss verbunden und zum Schreiben freigegeben sein. Der Bestätigungsdialog listet Ziel und Werte. Vorwerte werden lokal gesichert, Schreibwerte zurückgelesen. Sammelaufträge stoppen beim ersten Fehler; bereits geschriebene Werte bleiben bestehen. IN#/OT# sind nur lesbar; IO-Bytes 2701–2956 und Register 0–559 sind gemäß HSES-Schreibgrenzen freigegeben.
+
+Leerzeilen (auch nur Leerzeichen/Tabs) im `//INST`-Teil werden mit `empty-instruction-line` als Fehler markiert und von der Upload-Prüfung abgewiesen. Zeile entfernen oder mit `'` als Kommentar kennzeichnen. Ein abschließender Zeilenumbruch ist gültig.
+
 ## Gemeinsame 3D-Szene und automatische Diagnose (0.5.11)
 
 **Positionen & Bahn** zeigt jetzt das gespeicherte Robotermodell und eigene STEP-/STP-Modelle zusammen. Über **STEP hinzufügen** importieren; anschließend Position, Drehung, Skalierung, Sichtbarkeit und Bezug (Basis oder Roboter-Link) einstellen. **Job räumlich anzeigen** ergänzt die Zielpunkte nach ausdrücklicher Zuordnung des Bezugssystems. Einzelheiten: [3D-Bedienung](docs/ROBOT-3D.md).
@@ -78,7 +84,7 @@ In den VS-Code-Einstellungen `inform.hses.host` auf die IPv4-Adresse des Control
 
 Uploads speichern Original, Upload-Snapshot und `transfer.json` im globalen Erweiterungsspeicher unter `hses/<Zeitstempel>/`. Der genaue Pfad steht im Ausgabekanal **INFORM HSES**. Die Vergleichsansicht zeigt Textänderungen; die Bestätigung nennt erkannte Codierung und Zeilenenden. Übertragene Bytes werden nicht umcodiert oder formatiert. DAT/CND/PRM/SYS/LST erhalten keine inhaltliche Controllerprüfung. Statische JBI-Prüfungen garantieren keine sichere Roboterbewegung.
 
-HSES-Aktionen benötigen Workspace-Vertrauen und laufen einzeln. Fortschrittsmeldungen bieten einen Abbruch. Bei einem Mehrfachdownload bleiben bereits vollständig gespeicherte Dateien erhalten. Nach abgebrochenem oder fehlgeschlagenem Upload kann der Roboterstand ungewiss sein; Bericht, Backup und Controller prüfen. Ein Rückleseunterschied wird gemeldet, auch wenn der Controller die Datei beim Laden normalisiert. Es gibt kein automatisches Löschen, Zurückrollen oder Starten von Jobs. Ob bestehende Dateien überschrieben werden dürfen, entscheidet der Controller; Fehler zeigen Status und Zusatzstatus an.
+HSES-Aktionen benötigen Workspace-Vertrauen und laufen einzeln. Fortschrittsmeldungen bieten einen Abbruch. Bei einem Mehrfachdownload bleiben bereits vollständig gespeicherte Dateien erhalten. Nach abgebrochenem oder fehlgeschlagenem Upload kann der Roboterstand ungewiss sein; Bericht, Backup und Controller prüfen. Ein Rückleseunterschied wird gemeldet, auch wenn der Controller die Datei beim Laden normalisiert. Es gibt kein automatisches Löschen, Zurückrollen oder Starten von Jobs. Ob bestehende Dateien überschrieben werden dürfen, entscheidet der Controller; Fehler zeigen deutsche Beschreibungen, Dateiname und Übertragungsrichtung sowie den vollständigen Status und Zusatzstatus an. Unbekannte Codes bleiben ausdrücklich als nicht zugeordnet gekennzeichnet.
 
 Protokollreferenz: [Yaskawa HSES File Operations](https://knowledge.motoman.com/hc/en-us/articles/21743066078871-High-Speed-Ethernet-Server-File-Operations). Die Implementierung wurde mit einem lokalen UDP-Simulator getestet; die Inbetriebnahme an einem realen Controller steht noch aus.
 

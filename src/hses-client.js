@@ -2,6 +2,7 @@
 
 const dgram = require('node:dgram');
 const net = require('node:net');
+const { controllerError } = require('./hses-errors');
 const MAX_DATA = 479;
 const MAX_FILE = 32 * 1024 * 1024;
 const LAST = 0x80000000;
@@ -36,10 +37,7 @@ function response(bytes, service, id) {
   if (bytes.readUInt16LE(6) !== bytes.length - 32 || bytes.length > 32 + MAX_DATA || bytes[26] > 2) {
     throw new Error('Ungültige HSES-Antwortlänge.');
   }
-  if (bytes[25]) {
-    const added = bytes[26] === 2 ? bytes.readUInt16LE(28) : bytes[26] === 1 ? bytes[28] : 0;
-    throw new Error(`HSES-Controllerfehler: Status 0x${bytes[25].toString(16)}, Zusatzstatus 0x${added.toString(16).padStart(4, '0')}.`);
-  }
+  if (bytes[25]) throw controllerError(bytes);
   return { block: bytes.readUInt32LE(12), data: bytes.subarray(32) };
 }
 
@@ -123,6 +121,10 @@ class HsesClient {
         send();
         arm();
       });
+    } catch (error) {
+      const action = service === 0x15 ? 'Hochladen zum Roboter' : service === 0x16 ? 'Herunterladen vom Roboter' : 'Dateiliste lesen';
+      error.message = name + ' – ' + action + ': ' + error.message;
+      throw error;
     } finally {
       clearTimeout(timer);
       this.removeAbort?.();
@@ -153,7 +155,7 @@ class HsesClient {
       socket.on('message', (bytes, remote) => {
         if (remote.address !== this.host || remote.port !== this.port) return;
         try { const result = response(bytes, 0x09, id); if (!result) return; if (result.data.length || ![0, LAST].includes(result.block)) throw new Error('Ungültige Löschbestätigung.'); resolve(); }
-        catch (error) { if (error.message.startsWith('HSES-Controllerfehler')) error.controller = true; fail(error); }
+        catch (error) { error.message = name + ' – Job löschen: ' + error.message; fail(error); }
       });
       socket.send(packet(0x09, id, 0, Buffer.from(name, 'ascii')), this.port, this.host, error => { if (error) fail(error); });
       timer = setTimeout(() => fail(new Error('Löschbestätigung fehlt; Auftrag wird nicht wiederholt.')), this.timeoutMs);

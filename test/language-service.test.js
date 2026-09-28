@@ -79,3 +79,12 @@ assert.equal(formatControllerVariables('SET R[D72] P00001'), 'SET R[D072] P001')
 assert.equal(formatControllerVariables('P00001=0.000,0.000,0.000'), 'P00001=0.000,0.000,0.000');
 assert.equal(format("' \nEND"), "' \r\nEND\r\n");
 console.log('language-service tests passed');
+
+// Empty physical lines in the instruction section are invalid; a final EOL is not a line.
+for (const eol of ['\n','\r\n']) {
+  const source=['/JOB','//NAME TEST','//POS','','//INST','///ATTR SC,RW','NOP','',' \t','END',''].join(eol);
+  const blanks=analyze(source).diagnostics.filter(d=>d.code==='empty-instruction-line');
+  assert.deepEqual(blanks.map(d=>d.line),[7,8]);
+  assert.ok(blanks.every(d=>d.severity==='error'&&/Leerzeile/.test(d.message)));
+  for(const ending of ['END','END'+eol])assert.deepEqual(analyze('/JOB'+eol+'//NAME TEST'+eol+'//INST'+eol+'NOP'+eol+"'"+eol+ending).diagnostics,[]);
+}

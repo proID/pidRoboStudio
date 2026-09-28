@@ -4,10 +4,11 @@
 // References and verified wire layout: docs/HSES-MONITOR.md.
 const dgram = require('node:dgram');
 const net = require('node:net');
+const { controllerError } = require('./hses-errors');
 const { TextDecoder } = require('node:util');
 const COMMANDS = new Set([0x70, 0x72, 0x73, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x89]);
 const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-const string = bytes => new TextDecoder('shift_jis').decode(bytes).replace(/\0.*$/s, '').trimEnd();
+const string = (bytes, trim = true) => { const text = new TextDecoder('shift_jis').decode(bytes).replace(/\0.*$/s, ''); return trim ? text.trimEnd() : text; };
 
 function readPacket(command, instance, attribute, id) {
   if (!COMMANDS.has(command) || !integer(instance, 0, 65535) || !integer(attribute, 0, 4)) throw new Error('Nicht erlaubte Diagnoseabfrage.');
@@ -58,8 +59,8 @@ class HsesMonitor {
         socket.on('error', reject);
         socket.on('message', (bytes, remote) => {
           if (remote.address !== this.host || remote.port !== this.port || bytes.length < 32 || bytes.toString('ascii', 0, 4) !== 'YERC' || bytes[11] !== request[11] || bytes[9] !== 1 || bytes[10] !== 1 || bytes[24] !== (request[29] | 0x80)) return;
-          if (bytes.readUInt16LE(4) !== 32 || bytes[8] !== 3 || bytes.readUInt16LE(6) !== bytes.length - 32 || ![0, 0x80000000].includes(bytes.readUInt32LE(12))) { reject(new Error(`Ungültige Diagnoseantwort: Header=${bytes.subarray(0, 32).toString('hex')}, Nutzdaten=${bytes.length - 32}.`)); return; }
-          if (bytes[25]) { const error = new Error(`HSES-Diagnose: Status 0x${bytes[25].toString(16)}, Zusatz 0x${bytes.readUInt16LE(28).toString(16)}.`); error.controller = true; reject(error); return; }
+          if (bytes.readUInt16LE(4) !== 32 || bytes[8] !== 3 || bytes[26] > 2 || bytes.readUInt16LE(6) !== bytes.length - 32 || ![0, 0x80000000].includes(bytes.readUInt32LE(12))) { reject(new Error(`Ungültige Diagnoseantwort: Header=${bytes.subarray(0, 32).toString('hex')}, Nutzdaten=${bytes.length - 32}.`)); return; }
+          if (bytes[25]) { reject(controllerError(bytes)); return; }
           if (bytes.length !== 32 + size) { reject(new Error(`Diagnoseantwort: ${bytes.length - 32} statt ${size} Bytes.`)); return; }
           resolve(Buffer.from(bytes.subarray(32)));
         });
@@ -91,7 +92,7 @@ class HsesMonitor {
     const info = { B: [0x7a, 1], I: [0x7b, 2], D: [0x7c, 4], R: [0x7d, 4], S: [0x7e, 16], IO: [0x78, 1], MREG: [0x79, 2] }[item.kind];
     if (!info) throw new Error('Ungültiger Watchtyp.');
     const bytes = await this.read(info[0], item.index, 1, info[1], signal);
-    let value = item.kind === 'S' ? string(bytes) : item.kind === 'I' ? bytes.readInt16LE() : item.kind === 'D' ? bytes.readInt32LE() : item.kind === 'R' ? bytes.readFloatLE() : item.kind === 'MREG' ? bytes.readUInt16LE() : bytes[0];
+    let value = item.kind === 'S' ? string(bytes, false) : item.kind === 'I' ? bytes.readInt16LE() : item.kind === 'D' ? bytes.readInt32LE() : item.kind === 'R' ? bytes.readFloatLE() : item.kind === 'MREG' ? bytes.readUInt16LE() : bytes[0];
     if (item.bit !== undefined) value = !!(value & (1 << item.bit));
     if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('Ungültiger numerischer Watchwert.');
     return value;

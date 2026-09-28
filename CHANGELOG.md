@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.19 — 2026-09-28
+
+- Flag empty and whitespace-only lines in the INFORM instruction section as errors, including upload preflight; preserve valid final line endings and apostrophe comments.
+- Add per-watch write fields and buttons plus a batch write action, with type checks, read-only enforcement, backups, confirmation and readback verification.
+- Decode complete HSES status words and show German error descriptions with filename and transfer direction; retain raw codes and explicitly identify unknown statuses.
+
 ## 0.5.18
 
 - Allow an already-used rewiring target after explicit confirmation listing existing job usages and name replacements. Existing target operands remain unchanged; source operands are redirected to the same address.
