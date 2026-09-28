@@ -2,8 +2,9 @@
 // Typed command surface for HW1484452, chapter 3.3.3. No arbitrary packet API.
 const dgram = require('node:dgram');
 const net = require('node:net');
+const { controllerError } = require('./hses-errors');
 const { TextDecoder } = require('node:util');
-const string = b => new TextDecoder('shift_jis').decode(b).replace(/\0.*$/s, '').trimEnd();
+const string = (b, trim = true) => { const text = new TextDecoder('shift_jis').decode(b).replace(/\0.*$/s, ''); return trim ? text.trimEnd() : text; };
 function int(v, min, max, name) { if (!Number.isInteger(v) || v < min || v > max) throw new Error(`${name}: Ganzzahl ${min} … ${max} erforderlich.`); return v; }
 function choice(v, values, name) { if (!values.includes(v)) throw new Error(`${name}: ${values.join(', ')} erforderlich.`); return v; }
 function vector(v, n, name) { if (!Array.isArray(v) || v.length !== n) throw new Error(`${name}: ${n} Werte erforderlich.`); return v.map(x => int(x, -2147483648, 2147483647, name)); }
@@ -51,7 +52,7 @@ function scalar(kind, v) {
   return b;
 }
 function decodeScalar(kind, b) {
-  if (kind.startsWith('S')) return string(b);
+  if (kind.startsWith('S')) return string(b, false);
   if (['P','BP','EX'].includes(kind)) { const a=Array.from({length:b.length/4},(_,i)=>b.readInt32LE(i*4)); return kind === 'P' ? {type:a[0],figure:a[1],tool:a[2],user:a[3],extended:a[4],axes:a.slice(5)} : {type:a[0],axes:a.slice(1)}; }
   const v = kind === 'R' ? b.readFloatLE() : kind === 'D' ? b.readInt32LE() : kind === 'I' ? b.readInt16LE() : kind === 'MREG' ? b.readUInt16LE() : b[0];
   if (!Number.isFinite(v)) throw new Error('Controller liefert nicht endlichen Wert.'); return v;
@@ -125,7 +126,7 @@ class HsesRobot {
       socket.on('message',(b,r)=>{
         if(r.address!==this.host||r.port!==this.port||b.length<32||b.toString('ascii',0,4)!=='YERC'||b[11]!==outgoing[11]||b[9]!==1||b[10]!==1||b[24] !== (request.service|0x80))return;
         try { if(b.readUInt16LE(4)!==32||b[8]!==3||b.readUInt16LE(6)!==b.length-32||![0,0x80000000].includes(b.readUInt32LE(12))||b[26]>2)throw new Error('Ungültiger HSES-Antwortheader.');
-          if(b[25]){const e=new Error(`Controllerfehler 0x${b[25].toString(16)} / 0x${b.readUInt16LE(28).toString(16)}.`);e.controller=true;throw e;}
+          if(b[25])throw controllerError(b);
           if(!request.sizes.includes(b.length-32))throw new Error(`HSES-Antwortlänge ${b.length-32}, erwartet ${request.sizes.join('/')}.`);
           resolve(request.decode(b.subarray(32)));
         } catch(e){fail(e);}

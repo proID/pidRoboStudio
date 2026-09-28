@@ -44,11 +44,11 @@ test('watch decodes signed integers, floats, strings, bits and unsupported field
     if (command === 0x7b) { data = Buffer.alloc(2); data.writeInt16LE(-42); }
     if (command === 0x7c) { data = Buffer.alloc(4); data.writeInt32LE(-100000); }
     if (command === 0x7d) { data = Buffer.alloc(4); data.writeFloatLE(1.25); }
-    if (command === 0x7e) { data = Buffer.alloc(16); data.write('test'); }
+    if (command === 0x7e) { data = Buffer.alloc(16); data.write('test '); }
     if (command === 0x78) data = Buffer.from([0x81]);
     send(reply(req, data || Buffer.alloc(0), data ? 0 : 0x1f));
   });
-  for (const [key, value] of [['I0', -42], ['D1', -100000], ['R2', 1.25], ['S3', 'test'], ['IN#(1)', true], ['IN#(2)', false], ['IN#(8)', true]]) assert.equal(await monitor.watch(parseWatch(key)), value);
+  for (const [key, value] of [['I0', -42], ['D1', -100000], ['R2', 1.25], ['S3', 'test '], ['IN#(1)', true], ['IN#(2)', false], ['IN#(8)', true]]) assert.equal(await monitor.watch(parseWatch(key)), value);
   const result = await monitor.sample(['I0', 'B0']); assert.equal(result.quality, 'partial'); assert.equal(result.status, undefined); assert.equal(result.values[0].value, -42); assert.equal(result.values[1].quality, 'unknown');
 });
 test('loopback demo integrates multiblock file reads and robot diagnosis, rejects upload', async t => {

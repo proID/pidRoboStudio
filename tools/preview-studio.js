@@ -19,7 +19,7 @@ const state = {
   projectName: 'Engineering-Demo', root: 'C:\\Projekte\\Anlage 01', activeId: 'r1', busy: false,
   devices: [{ id: 'r1', name: 'Roboter 1', host: '192.0.2.10', port: 10041, profile: 'yrc1000micro', folder: 'robots/r1', readOnly: true }, { id: 'r2', name: 'Roboter 2', host: '192.0.2.11', port: 10041, profile: 'yrc1000', folder: 'robots/r2', readOnly: true }],
   files: [{ name: 'MAIN.JBI' }, { name: 'HANDLING.JBI' }, { name: 'VARNAME.DAT' }],
-  engineering: { watches: ['B9', 'I0', 'IN#(1)'], inspection: { jobs, positions: jobs.flatMap(j => j.positions.map(p => ({ ...p, job: j.name, file: j.filename }))), definitions: [] }, projection: pathPreview(jobs.find(j => j.name === 'PATH')), sample: { quality: 'unknown', values: [] }, help: [{ title: 'WAIT', text: 'Beobachtete Operanden mit Zeitstempel.', source: 'Demo' }] },
+  engineering: { writableWatches: ['B9', 'I0'], watches: ['B9', 'I0', 'IN#(1)'], inspection: { jobs, positions: jobs.flatMap(j => j.positions.map(p => ({ ...p, job: j.name, file: j.filename }))), definitions: [] }, projection: pathPreview(jobs.find(j => j.name === 'PATH')), sample: { quality: 'unknown', values: [] }, help: [{ title: 'WAIT', text: 'Beobachtete Operanden mit Zeitstempel.', source: 'Demo' }] },
   connection: { state: 'offline', lastSeen: null }, history: [], message: 'UI-Test mit simulierten Daten · Kein Roboterzugriff'
 };
 state.robot={catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};
@@ -40,6 +40,13 @@ const mock = `let demoScene={models:[]}; const demo = ${JSON.stringify(state)}; 
   if (message.action === 'monitorStart' || message.action === 'monitorRead') { demo.engineering.enabled = message.action === 'monitorStart'; demo.engineering.sample = { at: new Date().toISOString(), finished: new Date().toISOString(), quality: 'good', status: { teach: true, running: false, servo: false, alarm: false }, job: { name: 'MAIN', line: 2 }, system: { model: 'Demo', software: 'Synthetic', parameters: '1.0' }, values: [{ key: 'B9', name: 'Zähler', value: 7, quality: 'good', at: new Date().toISOString() }] }; }
   if (message.action === 'monitorStop') { demo.engineering.enabled = false; demo.engineering.sample = { quality: 'unknown', values: [] }; }
   if (message.action === 'saveWatches') demo.engineering.watches = message.watches.split(/[,;\\n]+/);
+  demo.engineering.writableWatches = demo.engineering.watches.filter(key => /^[BIDRS]\\d+$/.test(key));
+  if (message.action === 'writeWatches') {
+    const samples = new Map((demo.engineering.sample.values || []).map(value => [value.key, value]));
+    for (const entry of message.entries) samples.set(entry.key, { key: entry.key, value: entry.key.startsWith('S') ? entry.value : Number(entry.value.replace(',', '.')), quality: 'good', at: new Date().toISOString() });
+    demo.engineering.sample.values = [...samples.values()];
+    demo.engineering.writeResult = message.entries.length + ' synthetische Watchwerte übernommen.';
+  }
   if (message.action === 'traceOpen') { demo.engineering.playback = { header: { at: new Date().toISOString(), intervalMs: 500, device: { name: 'Demo-Trace' } }, samples: Array.from({ length: 4 }, (_, i) => ({ at: new Date(Date.now() + i * 1000).toISOString(), gap: i === 3, values: [{ key: 'IN#(1)', value: !!(i % 2), quality: 'good' }] })) }; }
   if (message.action === 'semantic') demo.engineering.semantic = { name: 'HANDLING.JBI', ...${JSON.stringify(semanticDiff('PATH.JBI', demoFiles().get('PATH.JBI'), Buffer.from(demoFiles().get('PATH.JBI').toString().replace('V=100.0', 'V=200.0'))))} };
   if (message.action === 'select') demo.activeId = message.id;

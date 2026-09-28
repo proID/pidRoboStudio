@@ -47,3 +47,11 @@ test('Studio gates real wire writes by device policy, confirmation, cancellation
   accept=()=> 'Ausführen';await assert.rejects(studio.handle({action:'hsesExecute',operation:'start',args:{}},d),/Servo/);assert.ok(!sim.requests.some(b=>b.readUInt16LE(24)===0x86));
   await studio.handle({action:'hsesExecute',operation:'servo',args:{on:true}},d);assert.equal(sim.requests.filter(b=>b.readUInt16LE(24)===0x83).length,1);const audit=await fs.readdir(path.join(root,'control'));const records=await Promise.all(audit.map(n=>fs.readFile(path.join(root,'control',n),'utf8').then(JSON.parse)));assert.ok(records.some(r=>r.operation==='servo'&&r.state==='acknowledged'));
 });
+
+
+test('string variables preserve trailing spaces for byte-exact write verification',()=>{
+ for(const kind of ['S','S32'])for(const value of ['', 'ABC ', '   ']){
+  const payload=encode('write'+kind,{index:0,value}).data;
+  assert.equal(encode('read'+kind,{index:0}).decode(payload),value);
+ }
+});
