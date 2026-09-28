@@ -12,6 +12,7 @@ const { RefreshState } = require('./refresh-state');
 const { unnamedSymbolGroups } = require('./unnamed-symbols');
 const { generateJobGraphHtml } = require('./job-graph-view');
 const studioScope = require('./studio-scope');
+const { visibleJobIndex } = require('./job-visibility');
 const { currentProject: studioProject } = require('./studio-project');
 
 const POSITION = /^(?:L?(?:P|BP)|PX|EX)/;
@@ -111,7 +112,7 @@ class ProjectTreeProvider {
     return item;
   }
   getChildren(node) {
-    const index = this.model.index;
+    const index = visibleJobIndex(this.model.index, studioProject);
     if (!node) return [
       { label: `Jobs (${index.jobs.size})`, children: 'jobs' },
       { label: `Variablen (${[...index.variables.keys()].filter(key => !POSITION.test(key)).length})`, children: 'variables' },
@@ -188,21 +189,22 @@ class JobGraphProvider {
     return item;
   }
   getChildren(node) {
-    const index = this.model.index;
+    const index = visibleJobIndex(this.model.index, studioProject);
+    const graph = analyzeJobGraph(index, vscode.workspace.getConfiguration('inform').get('project.entryJobs', []));
     if (!node) {
-      const roots = this.model.graph.entries.length ? this.model.graph.entries : [...index.jobs.keys()];
-      return roots.map(name => this.jobNode(name, []));
+      const roots = graph.entries.length ? graph.entries : [...index.jobs.keys()];
+      return roots.map(name => this.jobNode(name, [], undefined, index, graph));
     }
     if (!node.expandable || node.cycle) return [];
     return (index.jobs.get(node.name)?.calls || []).map(call => {
       if (!index.jobs.has(call.target)) return { label: `${call.kind} ${call.target}`, description: 'fehlt', command: locationCommand({ path: index.jobs.get(node.name).path, ...call }) };
-      return this.jobNode(call.target, [...node.ancestry, node.name], call.kind);
+      return this.jobNode(call.target, [...node.ancestry, node.name], call.kind, index, graph);
     });
   }
-  jobNode(name, ancestry, kind) {
+  jobNode(name, ancestry, kind, index, graph) {
     const cycle = ancestry.includes(name);
-    const job = this.model.index.jobs.get(name);
-    return { name, label: kind ? `${kind} ${name}` : name, description: cycle ? 'Zyklus' : `${this.model.graph.callers.get(name)?.length || 0} Aufrufer`, ancestry, cycle, kind, expandable: !cycle && Boolean(job?.calls.length), command: job ? locationCommand({ path: job.path, line: 0, start: 0 }) : undefined };
+    const job = index.jobs.get(name);
+    return { name, label: kind ? `${kind} ${name}` : name, description: cycle ? 'Zyklus' : `${graph.callers.get(name)?.length || 0} Aufrufer`, ancestry, cycle, kind, expandable: !cycle && Boolean(job?.calls.length), command: job ? locationCommand({ path: job.path, line: 0, start: 0 }) : undefined };
   }
 }
 
@@ -292,7 +294,7 @@ function registerProjectFeatures(context, selector) {
     try { files = await readJbiFiles(source); }
     catch (error) { vscode.window.showErrorMessage(`INFORM-Quellordner konnte nicht gelesen werden: ${error.message}`); return; }
     if (!files.length) { vscode.window.showWarningMessage('Im gewählten Quellordner wurden keine JBI-Dateien gefunden.'); return; }
-    const index = buildProjectIndex(files);
+    const index = visibleJobIndex(buildProjectIndex(files), studioProject);
     const graph = analyzeJobGraph(index, vscode.workspace.getConfiguration('inform').get('project.entryJobs', []));
     const panel = vscode.window.createWebviewPanel('informJobGraph', `INFORM Jobgraph · ${path.basename(source.fsPath)}`, vscode.ViewColumn.Beside, { enableScripts: true });
     const nonce = Math.random().toString(36).slice(2);
