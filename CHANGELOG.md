@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.20
+
+- Hide archived jobs from the project job list, dependency tree and graphical job graph, including calls to archived jobs. Keep robot-specific archive scope and retain the full analysis index.
+
+## 0.5.19
+
+- Show JBI jobs as equal when only the header before the first NOP differs, with the note "Unterschiedliche Aktualwerte" in Studio and the HSES comparison. Keep full byte snapshots, hashes and transfer verification.
+- Put "Lokal umverdrahten" first in the rewiring preview selection.
+
 ## 0.5.18
 
 - Allow an already-used rewiring target after explicit confirmation listing existing job usages and name replacements. Existing target operands remain unchanged; source operands are redirected to the same address.

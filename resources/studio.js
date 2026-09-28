@@ -118,6 +118,7 @@ function render() {
     if (item.archived && item.excluded) name.append(element('small', 'Zusätzlich vom Vergleich ausgeschlossen'));
     if (item.semantic?.categories?.length) name.append(element('small', item.semantic.categories.join(' · ')));
     const statusCell = element('td', labels[status] || status, status);
+    if (status === 'equal' && item.headerOnly) statusCell.append(element('small', 'Unterschiedliche Aktualwerte'));
     if (item.baseline && item.baseline !== 'no-baseline') statusCell.append(element('small', ({ unchanged: 'Zur Basis unverändert', 'same-change': 'Beidseitig identisch geändert', 'local-changed': 'Offline geändert', 'online-changed': 'Online geändert', conflict: 'KONFLIKT zur Basis', unknown: 'Ungeklärt' })[item.baseline] || item.baseline));
     row.append(boxCell, name, statusCell);
     const actions = element('td');
