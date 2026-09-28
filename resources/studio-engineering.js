@@ -34,10 +34,38 @@
     const timing=el('p',undefined,'hint'),system=el('p',undefined,'hint'),statusLine=el('p',undefined,'hint'),errors=el('p',undefined,'error');
     const watches=el('textarea');watches.id='watchAddresses';watches.rows=3;watches.value=watchesDraft??(lastContext.state.engineering?.watches||[]).join('\n');watches.placeholder='B9, I0, IN#(1), OT#(1)';watches.setAttribute('aria-label','Watchadressen');watches.oninput=()=>{watchesDraft=watches.value;};
     const save=button('Watchliste speichern','saveWatches');save.onclick=()=>send('saveWatches',{watches:watches.value});
-    const values=liveTable(['Adresse','Name','Wert','Qualität','Zeit']),edges=liveTable(['Zeit','Signal','Vorher','Nachher']),waits=liveTable(['Quellzeile','Anweisung','Beobachtete Operanden']);
+    const values={root:table(['Adresse','Name','Wert','Schreibwert','Qualität','Zeit'],[])},watchBody=values.root.querySelector('tbody'),writeRows=new Map();
+    watchBody.replaceChildren();
+    const writeAll=el('button','Alle schreiben'),writeStatus=el('p',undefined,'hint');writeStatus.setAttribute('role','status');
+    let canWrite=false;
+    const pending=()=>[...writeRows.values()].filter(row=>row.writable&&row.dirty&&(row.key.startsWith('S')||row.input.value.trim()!==''));
+    function updateWriteButtons(){for(const row of writeRows.values())row.button.disabled=!canWrite||!pending().includes(row);writeAll.disabled=!canWrite||!pending().length;}
+    const write=rows=>send('writeWatches',{entries:rows.map(row=>({key:row.key,value:row.input.value}))});
+    writeAll.onclick=()=>write(pending());
+    function updateWatches(state,data){
+      canWrite=state.connection?.state==='online'&&!state.busy&&state.devices?.find(device=>device.id===state.activeId)?.readOnly===false;
+      const samples=new Map((data.sample?.values||[]).map(value=>[value.key,value])),keys=data.watches||[];
+      for(const [key,row] of writeRows)if(!keys.includes(key)){row.node.remove();writeRows.delete(key);}
+      keys.forEach((key,index)=>{
+        let row=writeRows.get(key);
+        if(!row){
+          const node=el('tr'),cells=Array.from({length:6},()=>el('td'));node.append(...cells);
+          const input=el('input'),button=el('button','Schreiben');input.type='text';input.setAttribute('aria-label','Schreibwert für '+key);button.setAttribute('aria-label',key+' schreiben');
+          row={key,node,cells,input,button,dirty:false};const controls=el('div',undefined,'watch-write-controls');controls.append(input,button);cells[3].append(controls);
+          input.oninput=()=>{row.dirty=true;updateWriteButtons();};button.onclick=()=>write([row]);
+          writeRows.set(key,row);
+        }
+        if(watchBody.children[index]!==row.node)watchBody.insertBefore(row.node,watchBody.children[index]||null);
+        const value=samples.get(key);row.writable=(data.writableWatches||[]).includes(key);
+        text(row.cells[0],key);text(row.cells[1],value?.name||'—');text(row.cells[2],value?.quality==='good'?pretty(value.value):'Unbekannt');text(row.cells[4],value?.quality==='good'?'Gültig':'Unbekannt');text(row.cells[5],timestamp(value?.at));
+        row.input.disabled=!row.writable||!!state.busy;row.input.placeholder=row.writable?'Neuer Wert':'Nur lesbar';row.button.title=row.writable?'Wert schreiben und zurücklesen':'Adresse ist über HSES nur lesbar';
+      });
+      updateWriteButtons();text(writeStatus,data.writeResult||'Alle schreiben übernimmt die eingegebenen Schreibwerte.');
+    }
+    const edges=liveTable(['Zeit','Signal','Vorher','Nachher']),waits=liveTable(['Quellzeile','Anweisung','Beobachtete Operanden']);
     const traceActions=el('div',undefined,'actions'),traceInfo=el('p',undefined,'hint');traceActions.append(button('Aufzeichnen','traceStart'),button('Aufzeichnung stoppen','traceStop'),button('Aufzeichnung öffnen','traceOpen'));
     const playback=el('div'),waitCard=card('WAIT-Operanden im aktiven Job',waits.root,el('p','Alle statisch erkannten Warteanweisungen des Jobs; keine Bestätigung einer aktiven WAIT-Zeile oder Auswertung der gesamten Bedingung.','hint'));
-    root.append(actions,metrics,timing,system,statusLine,errors,card('Variablen & I/O',el('p','Bis zu 32 Adressen: B/I/D/R/S, IN#(n), OT#(n), MREG#(n), IO[Byteadresse].','hint'),watches,save,values.root),card('Signalaufzeichnung',traceActions,traceInfo,edges.root),playback,waitCard);
+    root.append(actions,metrics,timing,system,statusLine,errors,card('Variablen & I/O',el('p','Bis zu 32 Adressen: B/I/D/R/S, IN#(n), OT#(n), MREG#(n), IO[Byteadresse].','hint'),watches,save,writeAll,writeStatus,values.root),card('Signalaufzeichnung',traceActions,traceInfo,edges.root),playback,waitCard);
     let playbackKey,slider,replayLabel,replayValues;
     const watchRows=items=>(items||[]).map(v=>[v.key,v.name,v.quality==='good'?pretty(v.value):'Unbekannt',v.quality==='good'?'Gültig':'Unbekannt',timestamp(v.at)]);
     function showReplay(){const data=lastContext.state.engineering.playback,sample=data.samples[replayIndex];slider.value=replayIndex;text(replayLabel,`${data.samples.length?replayIndex+1:0} / ${data.samples.length} · ${sample?.at||'Leer'}${sample?.gap?' · ERFASSUNGSLÜCKE':''}`);replayValues.update(watchRows(sample?.values));}
@@ -53,7 +81,7 @@
       text(statusLine,status?`Remote: ${pretty(status.remote)} · Hold (Pendant / extern / Befehl): ${pretty(status.holdPendant)} / ${pretty(status.holdExternal)} / ${pretty(status.holdCommand)} · Fehler: ${pretty(status.error)}`:'');statusLine.hidden=!status;
       text(errors,Object.values(sample.errors||{}).join(' · '));errors.hidden=!errors.textContent;
       if(watchesDraft===undefined)watches.value=(data.watches||[]).join('\n');
-      values.update(watchRows(sample.values));
+      updateWatches(state,data);
       text(traceInfo,data.trace?`${data.trace.active?'Aufnahme läuft':'Aufnahme beendet'} · ${data.trace.count} Samples · ${data.trace.gaps} Lücken · ${data.trace.file}`:'Lokale JSONL-Aufzeichnung mit Zeitstempeln, Signaländerungen und Erfassungslücken.');
       edges.update((data.trace?.edges||[]).map(e=>[timestamp(e.at),e.key,pretty(e.before),pretty(e.after)]));
       waitCard.hidden=!data.waits?.length;waits.update((data.waits||[]).map(w=>[w.line,w.text,w.values.map(v=>`${v.key}: ${v.quality==='good'?pretty(v.value):'Unbekannt'}`).join(' · ')]));
