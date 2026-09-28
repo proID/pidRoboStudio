@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — 2026-09-28
+
+- Add dedicated variable and IO views with type subtabs and filters for all or named project addresses, including unnamed slots from controller name files.
+- Show names, descriptions and job usages from robot-specific local project sources.
+- Navigate called jobs with multi-level back history.
+
 ## 0.5.20
 
 - Hide archived jobs from the project job list, dependency tree and graphical job graph, including calls to archived jobs. Keep robot-specific archive scope and retain the full analysis index.
