@@ -31,6 +31,13 @@ state.engineering.symbols = { warnings: [], rows: [
   { key: 'OT#(1)', address: 'OT#(1)', type: 'OT', name: 'Start', description: '', usages: [] }
 ] };
 state.engineering.symbols.rows.push({key:'IO[2701]',address:'IO[2701]',type:'IO',name:'',description:'',usages:[]});
+if (process.argv.includes('--catalog-scroll')) {
+  for (let index = 2; index < 128; index++) state.engineering.symbols.rows.push({key:'B'+index,address:'B'+String(index).padStart(3,'0'),type:'B',name:'',description:'',usages:[]});
+  state.engineering.symbols.rows[0].usages = [
+    {job:'MAIN',file:'MAIN.JBI',line:15}, {job:'MAIN',file:'MAIN.JBI',line:48},
+    {job:'HANDLING',file:'HANDLING.JBI',line:9}
+  ];
+}
 for (const row of state.engineering.symbols.rows) Object.assign(row,require('../src/symbol-values').symbolCapabilities(row.key));
 if (process.argv.includes('--writable')) state.devices[0].readOnly=false;
 state.robot={catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};

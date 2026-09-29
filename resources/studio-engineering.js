@@ -17,6 +17,7 @@
   const catalogSelection = { variables: 'B', ios: 'IN' };
   const catalogNamed = { variables: false, ios: false };
   let catalogKey;
+  const expandedUsages = new Set();
   function renderCatalog(context) {
     const { state, tab, root, send } = context;
     const catalog = state.engineering?.symbols;
@@ -52,8 +53,30 @@
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (!catalogNamed[tab] || r.name.trim()));
     panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und im Projekt bekannte Erweiterungen.' : ' · Lokale Projektadressen aus Jobs und Namensdateien.'), 'hint'));
     panel.append(table(['Adresse', 'Name', 'Wert / Zeitpunkt', 'Wert bearbeiten', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
-      const links = el('div');
-      for (const usage of r.usages) { const b = el('button', usage.job + ' · Z' + usage.line); b.disabled = !!state.busy; b.onclick = () => send('openFile', { name: usage.file }); links.append(b); }
+      const links = el('ul', undefined, 'usage-tree'), jobs = new Map();
+      for (const usage of r.usages) {
+        if (!jobs.has(usage.file)) jobs.set(usage.file, []);
+        jobs.get(usage.file).push(usage);
+      }
+      for (const [file, usages] of jobs) {
+        const item = el('li');
+        const usageButton = (usage, label) => {
+          const b = el('button', label); b.disabled = !!state.busy;
+          b.onclick = () => send('openFile', { name: usage.file });
+          return b;
+        };
+        if (usages.length === 1) item.append(usageButton(usages[0], usages[0].job + ' · Z' + usages[0].line));
+        else {
+          const id = JSON.stringify([scope, r.key, file]), group = el('details');
+          group.open = expandedUsages.has(id);
+          group.ontoggle = () => { if (group.open) expandedUsages.add(id); else expandedUsages.delete(id); };
+          group.append(el('summary', usages[0].job + ' (' + usages.length + ')'));
+          const children = el('ul');
+          for (const usage of usages) { const child = el('li'); child.append(usageButton(usage, 'Zeile ' + usage.line)); children.append(child); }
+          group.append(children); item.append(group);
+        }
+        links.append(item);
+      }
       const nameCell = el('div'); nameCell.append(el('span', r.name || '—'));
       const rename = el('button', r.name ? 'Name ändern' : 'Name vergeben');
       rename.setAttribute('aria-label', 'Name für ' + r.address + ' ändern');
@@ -72,7 +95,15 @@
     })));
     if (!catalog) panel.append(el('p', state.activeId ? 'Projektadressen werden geladen. Bei Bedarf aktualisieren.' : 'Zuerst ein Gerät auswählen.', 'hint'));
     for (const warning of catalog?.warnings || []) panel.append(el('p', warning, 'hint'));
+    const previous = root.querySelector('[data-symbol-catalog]');
+    const oldScroll = previous?.querySelector('.table-wrap');
+    const scrollTop = previous?.dataset.symbolCatalog === tab ? oldScroll?.scrollTop || 0 : 0;
+    const scrollLeft = previous?.dataset.symbolCatalog === tab ? oldScroll?.scrollLeft || 0 : 0;
     root.replaceChildren(panel);
+    const scroll = panel.querySelector('.table-wrap');
+    scroll.tabIndex = 0; scroll.setAttribute('role', 'region');
+    scroll.setAttribute('aria-label', tab === 'variables' ? 'Variableneinträge' : 'IO-Einträge');
+    scroll.scrollTop = scrollTop; scroll.scrollLeft = scrollLeft;
   }
   let diagnosticView, diagnosticScope, staticKey, staticNode;
   function text(node,value){const next=String(value);if(node.textContent!==next)node.textContent=next;}

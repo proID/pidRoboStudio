@@ -19,3 +19,26 @@
 
 .engineering-card #watchAddresses{display:block;width:100%;box-sizing:border-box;margin-bottom:10px}.engineering-card #watchAddresses~button{margin:0 10px 10px 0}.engineering-card td input{width:150px;box-sizing:border-box}
 .watch-write-controls{display:flex;align-items:center;gap:8px}
+/* Keep the project header outside the scrolling workspace. */
+body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+body>header,body>footer{flex:none}
+.workspace{flex:1;min-height:0;overflow:hidden;grid-template-columns:225px minmax(0,1fr)}
+.workspace>aside,.workspace>main{min-height:0;overflow:auto}
+/* Catalog controls remain visible while only the entries scroll. */
+#engineering:has([data-symbol-catalog]){height:100%;display:flex;flex-direction:column;min-height:0;min-width:0}
+#engineering:has([data-symbol-catalog])> *{flex-shrink:0}
+#engineering:has([data-symbol-catalog])>#advanced{flex:1;min-height:160px;display:flex;flex-direction:column}
+[data-symbol-catalog]{flex:1;min-height:0;display:flex;flex-direction:column;margin-bottom:0}
+[data-symbol-catalog]> *{flex-shrink:0}
+[data-symbol-catalog]>.table-wrap{flex:1;min-height:0;overflow:auto}
+[data-symbol-catalog] table{min-width:1050px}
+[data-symbol-catalog] td:nth-child(2){min-width:180px}
+[data-symbol-catalog] td:nth-child(4){min-width:180px}
+[data-symbol-catalog] th{position:sticky;top:0;z-index:1;background:var(--panel)}
+.usage-tree,.usage-tree ul{list-style:none;margin:0;padding:0}
+.usage-tree{min-width:180px}
+.usage-tree li+li{margin-top:4px}
+.usage-tree ul{margin:4px 0 6px 9px;padding-left:14px;border-left:1px solid var(--border)}
+.usage-tree summary{padding:3px 0;white-space:nowrap}
+.usage-tree summary:focus-visible,.table-wrap:focus-visible{outline:2px solid var(--vscode-focusBorder,#54b9ca);outline-offset:-2px}
+@media(max-width:800px){.workspace{grid-template-columns:170px minmax(0,1fr)}}
