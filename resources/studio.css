@@ -27,10 +27,13 @@ body>header,body>footer{flex:none}
 /* Catalog controls remain visible while only the entries scroll. */
 #engineering:has([data-symbol-catalog]){height:100%;display:flex;flex-direction:column;min-height:0;min-width:0}
 #engineering:has([data-symbol-catalog])> *{flex-shrink:0}
-#engineering:has([data-symbol-catalog])>#advanced{flex:1;min-height:160px;display:flex;flex-direction:column}
+#engineering:has([data-symbol-catalog])>#advanced{flex:1;min-height:460px;display:flex;flex-direction:column}
 [data-symbol-catalog]{flex:1;min-height:0;display:flex;flex-direction:column;margin-bottom:0}
 [data-symbol-catalog]> *{flex-shrink:0}
 [data-symbol-catalog]>.table-wrap{flex:1;min-height:0;overflow:auto}
+.catalog-warnings{padding:0 14px;color:var(--muted)}
+.catalog-warning-list{max-height:120px;overflow:auto;overscroll-behavior:contain}
+.catalog-warning-list p{margin:8px 0}
 [data-symbol-catalog] table{min-width:1050px}
 [data-symbol-catalog] td:nth-child(2){min-width:180px}
 [data-symbol-catalog] td:nth-child(4){min-width:180px}

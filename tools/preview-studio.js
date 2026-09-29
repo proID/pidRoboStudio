@@ -32,6 +32,7 @@ state.engineering.symbols = { warnings: [], rows: [
 ] };
 state.engineering.symbols.rows.push({key:'IO[2701]',address:'IO[2701]',type:'IO',name:'',description:'',usages:[]});
 if (process.argv.includes('--catalog-scroll')) {
+  state.engineering.symbols.warnings = Array.from({length:80}, (_, index) => 'Anzeigename „DoppelterName' + index + '“ wird für B061 und B084 verwendet.');
   for (let index = 2; index < 128; index++) state.engineering.symbols.rows.push({key:'B'+index,address:'B'+String(index).padStart(3,'0'),type:'B',name:'',description:'',usages:[]});
   state.engineering.symbols.rows[0].usages = [
     {job:'MAIN',file:'MAIN.JBI',line:15}, {job:'MAIN',file:'MAIN.JBI',line:48},

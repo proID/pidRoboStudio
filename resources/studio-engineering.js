@@ -94,8 +94,16 @@
       return [r.address, nameCell, valueCell, edits, r.description || '—', r.usages.length ? links : 'Keine statische Verwendung'];
     })));
     if (!catalog) panel.append(el('p', state.activeId ? 'Projektadressen werden geladen. Bei Bedarf aktualisieren.' : 'Zuerst ein Gerät auswählen.', 'hint'));
-    for (const warning of catalog?.warnings || []) panel.append(el('p', warning, 'hint'));
     const previous = root.querySelector('[data-symbol-catalog]');
+    if (catalog?.warnings?.length) {
+      const warnings = el('details', undefined, 'catalog-warnings');
+      warnings.open = previous?.querySelector('.catalog-warnings')?.open || false;
+      warnings.append(el('summary', catalog.warnings.length + ' Hinweise zu Projektnamen'));
+      const list = el('div', undefined, 'catalog-warning-list');
+      list.tabIndex = 0; list.setAttribute('role', 'region'); list.setAttribute('aria-label', 'Hinweise zu Projektnamen');
+      for (const warning of catalog.warnings) list.append(el('p', warning, 'hint'));
+      warnings.append(list); panel.querySelector('.table-wrap').prepend(warnings);
+    }
     const oldScroll = previous?.querySelector('.table-wrap');
     const scrollTop = previous?.dataset.symbolCatalog === tab ? oldScroll?.scrollTop || 0 : 0;
     const scrollLeft = previous?.dataset.symbolCatalog === tab ? oldScroll?.scrollLeft || 0 : 0;
