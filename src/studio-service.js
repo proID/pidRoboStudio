@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { compareContent } = require('./file-comparison');
-const { localFiles, atomicJson, TYPES, inside } = require('./studio-project');
+const { localFiles, atomicJson, TYPES, inside, dataFile } = require('./studio-project');
 const { fileName } = require('./hses-client');
 const { preflight } = require('./transfer-preflight');
 const { semanticDiff } = require('./studio-analysis');
@@ -205,7 +205,7 @@ class StudioService {
     try {
       for (const name of names) {
         checkAbort(signal); fileName(name); this.progress(`Herunterladen: ${name}`);
-        const target = local.get(name) || path.join(this.root, name);
+        const target = await dataFile(this.root, name, local);
         let current;
         try { current = await this.readLocal(target); } catch (error) { if (error.code !== 'ENOENT') throw error; }
         const bytes = await client.download(name, signal); checkAbort(signal);

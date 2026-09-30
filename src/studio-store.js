@@ -110,7 +110,23 @@ function validateArchive(value) {
 
 async function exportArchive(project, destination, dirty = () => false, storeForDevice) {
   const list = new Map([[PROJECT_FILE, path.join(project.root, PROJECT_FILE)]]);
+  async function addDocuments(directory) {
+    const stat = await fs.lstat(directory).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (!stat) return;
+    if (stat.isSymbolicLink() || !stat.isDirectory() || !inside(project.root, await fs.realpath(directory))) throw new Error('Ungültiger Dokumentationsordner.');
+    for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) continue;
+      const file = path.join(directory, entry.name);
+      if (entry.isDirectory()) await addDocuments(file);
+      else if (entry.isFile()) {
+        if (!inside(project.root, await fs.realpath(file))) throw new Error('Dokument außerhalb des Projekts.');
+        list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
+      }
+    }
+  }
+  await addDocuments(project.documentationFolder());
   for (const device of project.data.devices) {
+    await addDocuments(project.documentationFolder(device));
     for (const file of await require('./controller-geometry').geometryFiles(project.folder(device))) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     for (const file of await require('./robot-model').modelFiles(project.folder(device))) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     for (const file of (await localFiles(project.folder(device))).values()) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);

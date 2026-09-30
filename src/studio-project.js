@@ -7,11 +7,25 @@ const { EventEmitter } = require('node:events');
 const { normalizeFileRules } = require('./studio-file-policy');
 const PROJECT_FILE = 'proinform.project.json';
 const TYPES = ['JBI', 'DAT', 'CND', 'PRM', 'SYS', 'LST'];
-const EXCLUDED = new Set(['.git', 'node_modules', '.inform-studio', '.inform-reports', 'backup', 'backups', 'snapshots']);
+const DOCUMENT_FOLDERS = new Set(['doku', 'doks']);
+const EXCLUDED = new Set(['.git', 'node_modules', '.inform-studio', '.inform-reports', 'backup', 'backups', 'snapshots', ...DOCUMENT_FOLDERS]);
 
 function inside(root, target) {
   const relative = path.relative(path.resolve(root), path.resolve(target));
   return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
+}
+
+function defaultDeviceFolder(name) {
+  let folder = String(name || '').trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[ .]+$/g, '');
+  if (!folder) folder = 'Robot';
+  if (EXCLUDED.has(folder.toLowerCase()) || /^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)/i.test(folder)) folder = '_' + folder;
+  return `Robots/${folder}/Data`;
+}
+
+// Keep folder as the data source for compatibility with version-1 manifests.
+function robotFolder(folder) {
+  const normalized = path.posix.normalize(folder.replace(/\\/g, '/'));
+  return path.posix.basename(normalized).toLowerCase() === 'data' ? path.posix.dirname(normalized) : normalized;
 }
 
 function validateProject(value) {
@@ -29,8 +43,8 @@ function validateProject(value) {
     if (!Number.isInteger(monitorPort) || monitorPort < 1 || monitorPort > 65535) throw new Error('Ungültiger Diagnoseport.');
     const watches = require('./hses-monitor').watchList(device.watches || []).map(item => item.key);
     const folder = device.folder;
-    if (typeof folder !== 'string' || !folder || path.isAbsolute(folder) || /^[A-Z]:/i.test(folder) || folder.split(/[\\/]/).some(part => !part || part === '..' || EXCLUDED.has(part.toLowerCase()))) throw new Error('Quellordner muss relativ zum Projekt sein; Sicherungsordner sind ausgeschlossen.');
-    const normalized = path.posix.normalize(folder.replace(/\\/g, '/')).toLowerCase();
+    if (typeof folder !== 'string' || !folder || path.isAbsolute(folder) || /^[A-Z]:/i.test(folder) || folder.split(/[\\/]/).some(part => !part || part === '..' || EXCLUDED.has(part.toLowerCase()))) throw new Error('Quellordner muss relativ zum Projekt sein; Sicherungs- und Dokumentationsordner sind ausgeschlossen.');
+    const normalized = robotFolder(folder).toLowerCase();
     if (folders.some(other => other === normalized || other.startsWith(normalized + '/') || normalized.startsWith(other + '/') || other === '.' || normalized === '.')) throw new Error('Geräteordner dürfen sich nicht überlappen.');
     folders.push(normalized);
     const languageLevel = device.languageLevel || 'expanded';
@@ -42,6 +56,34 @@ function validateProject(value) {
     return { id: device.id, name: device.name.trim(), host: device.host, port, monitorPort, watches, profile: device.profile, folder: folder.replace(/\\/g, '/'), languageLevel, installedOptions, readOnly: device.readOnly !== false, archivedJobs, comparisonExcludedFiles };
   });
   return { version: 1, name: value.name.trim(), devices };
+}
+
+// Create one component at a time, rejecting links before any write through them.
+async function ensureDirectory(root, target) {
+  root = await fs.realpath(root);
+  target = path.resolve(target);
+  if (!inside(root, target)) throw new Error('Ordner liegt außerhalb des Projekts.');
+  let directory = root;
+  for (const part of path.relative(root, target).split(path.sep).filter(Boolean)) {
+    directory = path.join(directory, part);
+    try { await fs.mkdir(directory); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    const stat = await fs.lstat(directory);
+    if (stat.isSymbolicLink() || !stat.isDirectory() || !inside(root, await fs.realpath(directory))) throw new Error('Ungültiger Ordner oder symbolische Verknüpfung: ' + directory);
+  }
+  return target;
+}
+
+async function dataFile(root, name, files) {
+  name = require('./hses-client').fileName(name);
+  files ||= await localFiles(root);
+  const existing = files.get(name.toUpperCase());
+  const target = existing || path.join(root, ...(path.basename(root).toLowerCase() === 'data' ? [path.extname(name).slice(1).toUpperCase()] : []), name);
+  await ensureDirectory(root, path.dirname(target));
+  try {
+    const stat = await fs.lstat(target);
+    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Ungültige Zieldatei: ' + target);
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  return target;
 }
 
 async function atomicJson(file, value) {
@@ -59,37 +101,47 @@ class StudioProject extends EventEmitter {
       const directory = await fs.realpath(path.resolve(actual, device.folder));
       if (!inside(actual, directory)) throw new Error('Geräteordner verweist außerhalb des Projekts.');
     }
+    await ensureDirectory(actual, path.join(actual, 'Doku'));
+    await ensureDirectory(actual, path.join(actual, 'Robots'));
+    for (const device of data.devices) await this.ensureDeviceFolders(actual, device);
     this.root = actual; this.data = data;
     if (!data.devices.some(device => device.id === this.activeId)) this.activeId = data.devices[0]?.id;
     this.emit('change');
   }
+  async ensureDeviceFolders(root, device) {
+    const directory = await ensureDirectory(root, path.resolve(root, device.folder));
+    await ensureDirectory(root, path.resolve(root, robotFolder(device.folder), 'Doks'));
+    if (path.basename(directory).toLowerCase() === 'data') for (const type of TYPES) await ensureDirectory(root, path.join(directory, type));
+  }
   async create(root, name) {
     const data = validateProject({ version: 1, name, devices: [] });
-    await fs.writeFile(path.join(root, PROJECT_FILE), JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
-    await this.open(root);
+    const actual = await fs.realpath(root);
+    await ensureDirectory(actual, path.join(actual, 'Doku'));
+    await ensureDirectory(actual, path.join(actual, 'Robots'));
+    await fs.writeFile(path.join(actual, PROJECT_FILE), JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
+    await this.open(actual);
   }
   async saveDevice(device) {
     if (!this.data) throw new Error('Zuerst ein Studio-Projekt öffnen.');
+    device = { ...device, folder: device.folder === undefined || device.folder === '' ? defaultDeviceFolder(device.name) : device.folder };
     const next = validateProject({ ...this.data, devices: [...this.data.devices.filter(item => item.id !== device.id), device] });
-    const directory = path.resolve(this.root, device.folder);
-    if (!inside(this.root, directory)) throw new Error('Ungültiger Quellordner.');
-    // Check each existing ancestor before creating anything through a symlink.
-    let ancestor = directory;
-    while (true) {
-      try { if (!inside(this.root, await fs.realpath(ancestor))) throw new Error('Quellordner liegt außerhalb des Projekts.'); break; }
-      catch (error) { if (error.code !== 'ENOENT') throw error; ancestor = path.dirname(ancestor); }
-    }
-    await fs.mkdir(directory, { recursive: true });
-    // Detect an externally edited manifest before replacing it.
+    // Detect an externally edited manifest before creating directories or replacing it.
     const disk = validateProject(JSON.parse(await fs.readFile(path.join(this.root, PROJECT_FILE), 'utf8')));
     if (JSON.stringify(disk) !== JSON.stringify(this.data)) throw new Error('Projektdatei wurde extern geändert. Projekt neu öffnen.');
+    await this.ensureDeviceFolders(this.root, device);
+    const latest = validateProject(JSON.parse(await fs.readFile(path.join(this.root, PROJECT_FILE), 'utf8')));
+    if (JSON.stringify(latest) !== JSON.stringify(this.data)) throw new Error('Projektdatei wurde extern geändert. Projekt neu öffnen.');
     await atomicJson(path.join(this.root, PROJECT_FILE), next);
     this.data = next; this.activeId = device.id; this.emit('change');
   }
   select(id) { if (!this.data?.devices.some(device => device.id === id)) throw new Error('Unbekanntes Gerät.'); this.activeId = id; this.emit('change'); }
   device(id = this.activeId) { return this.data?.devices.find(device => device.id === id); }
   folder(device = this.device()) { return device && path.resolve(this.root, device.folder); }
-  deviceFor(file) { return this.data?.devices.find(device => inside(this.folder(device), file)); }
+  robotFolder(device = this.device()) { return device && path.resolve(this.root, robotFolder(device.folder)); }
+  documentationFolder(device) { return this.root && (device ? path.join(this.robotFolder(device), 'Doks') : path.join(this.root, 'Doku')); }
+  deviceFor(file) {
+    return this.data?.devices.find(device => inside(this.folder(device), file) && !path.relative(this.folder(device), file).split(path.sep).some(part => EXCLUDED.has(part.toLowerCase())));
+  }
 }
 
 async function localFiles(root, types = TYPES) {
@@ -108,9 +160,9 @@ async function localFiles(root, types = TYPES) {
       files.set(name, file);
     }
   }
-  await visit(realRoot);
+  await visit(path.resolve(root));
   return files;
 }
 
 const currentProject = new StudioProject();
-module.exports = { PROJECT_FILE, TYPES, EXCLUDED, StudioProject, currentProject, validateProject, localFiles, atomicJson, inside };
+module.exports = { PROJECT_FILE, TYPES, EXCLUDED, DOCUMENT_FOLDERS, StudioProject, currentProject, validateProject, localFiles, atomicJson, inside, ensureDirectory, defaultDeviceFolder, dataFile };

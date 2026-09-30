@@ -2,7 +2,7 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const {localFiles,inside}=require('./studio-project');
+const {localFiles,inside,dataFile}=require('./studio-project');
 const {canonicalSignal,canonicalVariable,isVariable,isSignal}=require('./symbol-map');
 const {SUPPORTED_FILES,exportNameFile,encodeNameFile}=require('./name-file-export');
 const {decodeNameFile,parseNameFile,importParsedFiles}=require('./name-file-import');
@@ -30,7 +30,7 @@ async function installNameFile(root,name,bytes,options={}){
  if(bytes.length>16*1024*1024)throw new Error('Namensdatei zu groß (maximal 16 MiB).');
  name=path.basename(name).toUpperCase();if(!isNameFile(name))throw new Error('Nicht unterstützte Namensdatei.');
  return locked(root,async root=>{
-  const file=(await localFiles(root,['DAT'])).get(name)||path.join(root,name),before=await read(file,root,options.dirty);
+  const file=await dataFile(root,name,await localFiles(root,['DAT'])),before=await read(file,root,options.dirty);
   if(Object.hasOwn(options,'expected')&&digest(before)!==options.expected)throw new Error(name+': lokaler Stand seit Downloadbeginn geändert.');
   const source=parsed(name,bytes),map=await mapping(root,options.dirty),old=structuredClone(map.data);
   const covered=key=>{const prefix=key.toUpperCase().replace(/\d+$/, '').replace(/#.*$/, '');const header=prefix==='OT'?'OUT':prefix;if(name==='VARNAME.DAT'||name==='TMNAME.DAT')return source.text.split(/\r?\n/).some(l=>l.trim().toUpperCase()==='///'+header);if(name==='IONAME.DAT'||name==='EXIONAME.DAT')return source.text.split(/\r?\n/).some(l=>l.trim().toUpperCase()==='//'+header);return true;};

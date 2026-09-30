@@ -15,7 +15,7 @@ async function findJobFiles(vscode, uri) {
     if (!folder) return [];
     return [...(await localFiles(folder.uri.fsPath, ['JBI'])).values()].map(file => vscode.Uri.file(file));
   }
-  return vscode.workspace.findFiles('**/*.{jbi,JBI}', '**/{node_modules,.git,.inform-studio,.inform-reports,backups,snapshots}/**');
+  return vscode.workspace.findFiles('**/*.{jbi,JBI}', '**/{node_modules,.git,.inform-studio,.inform-reports,backup,backups,snapshots,[Dd][Oo][Kk][Uu],[Dd][Oo][Kk][Ss]}/**');
 }
 function keyFor(vscode, uri) { return sourceFolder(vscode, uri)?.uri.toString() || (project.data ? `unassigned:${uri?.toString()}` : 'workspace'); }
 module.exports = { deviceFor, sourceFolder, findJobFiles, keyFor };

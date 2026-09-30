@@ -11,7 +11,7 @@ const { StudioStore, exportArchive, importArchive, restoreArchiveBaselines } = r
 const { inspectProject, pathPreview, semanticDiff } = require('./studio-analysis');
 const { SignalTrace, readTrace, waitHelp } = require('./studio-trace');
 const { searchHelp, template, importPreview, simulationBundle } = require('./studio-assistance');
-const { localFiles } = require('./studio-project');
+const { localFiles, dataFile } = require('./studio-project');
 const { hash } = require('./studio-service');
 const { canonicalVariable } = require('./symbol-map');
 const { format } = require('./language-service');
@@ -225,10 +225,10 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
         const source = await folder('Vorhandenen Roboterordner übernehmen'); if (!source) return 'files';
         const preview = await importPreview(source); await textPreview('Importvorschau', preview);
         if (preview.duplicates.length) throw new Error(`Mehrdeutige Jobnamen: ${preview.duplicates.join(', ')}`);
-        const destination = project.folder(device); if ((await localFiles(destination)).size) throw new Error('Für den Assistenten einen leeren Geräteordner wählen.');
+        const destination = project.folder(device), destinationFiles = await localFiles(destination); if (destinationFiles.size) throw new Error('Für den Assistenten einen leeren Geräteordner wählen.');
         if (await fs.stat(path.join(destination, '.inform-symbols.json')).then(() => true, e => { if (e.code === 'ENOENT') return false; throw e; })) throw new Error('Ziel enthält bereits eine Namenszuordnung. Leeres Geräteprojekt verwenden.');
         if (await vscode.window.showWarningMessage(`${preview.files.length} Dateien in ${device.name} übernehmen?`, { modal: true, detail: preview.files.join('\n') }, 'Übernehmen') !== 'Übernehmen') return 'files';
-        for (const [name, file] of await localFiles(source)) await fs.copyFile(file, path.join(destination, name), fs.constants.COPYFILE_EXCL);
+        for (const [name, file] of await localFiles(source)) await fs.copyFile(file, await dataFile(destination, name, destinationFiles), fs.constants.COPYFILE_EXCL);
         await fs.writeFile(path.join(destination, '.inform-symbols.json'), JSON.stringify(preview.names, null, 2), { flag: 'wx' }); return 'files';
       }
       case 'template': {

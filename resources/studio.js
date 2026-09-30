@@ -31,6 +31,8 @@ function render() {
   $('welcome').hidden = !!device || !$('deviceEditor').hidden;
   $('engineering').hidden = !device || !$('deviceEditor').hidden;
   $('addDevice').disabled = !state.projectName || state.busy;
+  $('projectDocs').disabled = !state.projectName || state.busy;
+  $('robotDocs').disabled = !device || state.busy;
   if (device) {
     $('deviceName').textContent = device.name; $('deviceAddress').textContent = `${device.host}:${device.port} · ${device.profile} · ${device.folder}${device.readOnly !== false ? ' · Nur lesend' : ''}`;
     const connection = state.connection || {};

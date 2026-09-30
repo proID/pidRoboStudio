@@ -1,6 +1,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const path = require('node:path');
+const { currentProject, localFiles } = require('./studio-project');
 const { compareContent } = require('./file-comparison');
 const { fileName } = require('./hses-client');
 const TYPES = ['JBI', 'DAT', 'CND', 'PRM', 'SYS', 'LST'];
@@ -13,7 +15,7 @@ async function compareFiles({ vscode, context, client, resource, progress, log }
   });
   if (!types?.length) return;
   const folder = (await vscode.window.showOpenDialog({
-    title: 'Offline-Ordner auswählen (Dateien direkt in diesem Ordner)',
+    title: 'Offline-Ordner auswählen (Projekt-Datenordner einschließlich Unterordnern)',
     defaultUri: resource && vscode.workspace.getWorkspaceFolder(resource)?.uri,
     canSelectFiles: false, canSelectFolders: true, canSelectMany: false
   }))?.[0];
@@ -23,7 +25,10 @@ async function compareFiles({ vscode, context, client, resource, progress, log }
   await progress('HSES: Online/Offline vergleichen', async (signal, display) => {
     const cancelled = () => { if (signal.aborted) throw new Error('Vergleich abgebrochen.'); };
     const local = new Map();
-    for (const [name, type] of await vscode.workspace.fs.readDirectory(folder)) {
+    const device = folder.scheme === 'file' && currentProject.data?.devices.find(device => path.resolve(currentProject.folder(device)).toLowerCase() === path.resolve(folder.fsPath).toLowerCase());
+    if (device) {
+      for (const [name, file] of await localFiles(currentProject.folder(device), types)) local.set(name, vscode.Uri.file(file));
+    } else for (const [name, type] of await vscode.workspace.fs.readDirectory(folder)) {
       if (type !== vscode.FileType.File || !types.includes(name.split('.').pop().toUpperCase())) continue;
       const key = name.toUpperCase();
       if (local.has(key)) throw new Error(`Mehrdeutiger lokaler Dateiname: ${key}. Groß-/Kleinschreibung allein unterscheidet HSES-Dateien nicht.`);

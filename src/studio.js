@@ -181,7 +181,7 @@ function registerStudio(context, vscode) {
       if (generation !== actionEpoch || (!panel && !editorRewire) || !vscode.workspace.isTrusted) return;
       if (['monitorStart','monitorRead','traceStart'].includes(input.action) && ['diagnostics','robot'].includes(input.tab) && (!['diagnostics','robot'].includes(visibleTab) || panel.visible === false)) return;
       const device = project.device(), previousRoot = project.root;
-      if (!['newProject', 'openProject', 'archiveImport', 'demoProject', 'saveDevice', 'select', 'refresh'].includes(input.action) && (!device || input.deviceId !== device.id)) throw new Error('Geräteauswahl ist nicht mehr aktuell.');
+      if (!['newProject', 'openProject', 'archiveImport', 'demoProject', 'saveDevice', 'select', 'refresh', 'openDocs'].includes(input.action) && (!device || input.deviceId !== device.id)) throw new Error('Geräteauswahl ist nicht mehr aktuell.');
       switch (input.action) {
         case 'newProject': {
           const chosen = (await vscode.window.showOpenDialog({ title: 'Ordner für neues Studio-Projekt', canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0];
@@ -208,6 +208,13 @@ function registerStudio(context, vscode) {
           engineering.reset();
           robotTools.reset();
           sessions.get(id)?.dispose(); sessions.delete(id); comparisons.delete(id); plans.delete(id); publish({ closeEditor: true }); break;
+        }
+        case 'openDocs':
+        case 'openRobotDocs': {
+          if (!project.root) throw new Error('Zuerst ein Studio-Projekt öffnen.');
+          const folder = project.documentationFolder(input.action === 'openRobotDocs' ? device : undefined);
+          await require('./studio-project').ensureDirectory(project.root, folder);
+          await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(folder)); break;
         }
         case 'select': engineering.pause(); robotTools.pause(); project.select(input.id); break;
         case 'refresh': if (project.root) await open(project.root); break;

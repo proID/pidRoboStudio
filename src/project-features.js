@@ -234,7 +234,7 @@ async function readJbiFiles(rootUri) {
     entries.sort(([left], [right]) => left.localeCompare(right, undefined, { numeric: true }));
     for (const [name, type] of entries) {
       if (type === vscode.FileType.Directory) {
-        if (!['.git', 'node_modules', '.inform-studio', '.inform-reports', 'backups', 'snapshots'].includes(name.toLowerCase())) await visit(vscode.Uri.joinPath(directory, name));
+        if (!require('./studio-project').EXCLUDED.has(name.toLowerCase())) await visit(vscode.Uri.joinPath(directory, name));
       } else if (type === vscode.FileType.File && /\.jbi$/i.test(name)) {
         const uri = vscode.Uri.joinPath(directory, name);
         files.push({ path: uri.fsPath, text: (await vscode.workspace.openTextDocument(uri)).getText() });
