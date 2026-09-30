@@ -212,3 +212,106 @@ test('source import sorts backup files into Data by type without copying robot d
   assert.deepEqual(await fs.readdir(project.documentationFolder(project.device())), []);
   assert.equal((await readSymbolCatalog(project.folder())).rows.find(row => row.key === 'B0').name, 'Freigabe');
 });
+
+test('Projekt tree exposes project Doku and active robot Doks including nested documents', async t => {
+  const { project } = await fixture(t);
+  const { createRequire } = require('node:module'), vm = require('node:vm');
+  const { buildProjectIndex } = require('../src/project-index');
+  const source = path.resolve(__dirname, '../src/project-features.js'), realRequire = createRequire(source), loaded = { exports: {} };
+  const uri = file => ({ scheme: 'file', fsPath: file, toString: () => file });
+  const vscode = {
+    TreeItem: class { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } },
+    TreeItemCollapsibleState: { Collapsed: 1, None: 0 }, ThemeIcon: class { constructor(id) { this.id = id; } },
+    FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+    Uri: { file: uri, joinPath: (base, ...parts) => uri(path.join(base.fsPath, ...parts)) },
+    workspace: { getConfiguration: () => ({ get: (_, fallback) => fallback }), fs: { readDirectory: async directory => (await fs.readdir(directory.fsPath, { withFileTypes: true })).map(entry => [entry.name, entry.isSymbolicLink() ? 64 : entry.isDirectory() ? 2 : 1]) } }
+  };
+  vm.runInNewContext(await fs.readFile(source, 'utf8') + '\nmodule.exports = { ProjectTreeProvider };', {
+    module: loaded, require: name => name === 'vscode' ? vscode : name === './studio-project' ? { ...realRequire(name), currentProject: project } : realRequire(name)
+  }, { filename: source });
+  const tree = new loaded.exports.ProjectTreeProvider({ index: buildProjectIndex([]), changed: { event() {} } });
+  const roots = tree.getChildren(), docs = roots.find(node => node.label === 'Doks'), projectDocs = roots.find(node => node.label === 'Doku');
+  assert.ok(docs, 'active robot Doks must be visible in the Projekt tree');
+  assert.ok(projectDocs, 'project Doku must be visible in the Projekt tree');
+  assert.equal(docs.description, project.device().name);
+  assert.equal(tree.getTreeItem(docs).resourceUri.fsPath, project.documentationFolder(project.device()));
+  assert.equal(tree.getTreeItem(projectDocs).resourceUri.fsPath, project.documentationFolder());
+  assert.equal(tree.getTreeItem(docs).collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+  assert.equal((await tree.getChildren(docs)).length, 0, 'empty docs folders remain expandable roots');
+  const robotDocs = project.documentationFolder(project.device());
+  await fs.mkdir(path.join(robotDocs, 'Variablenbereiche'));
+  await fs.writeFile(path.join(robotDocs, 'Variablenbereiche', 'Bereiche.xlsx'), 'spreadsheet');
+  await fs.writeFile(path.join(robotDocs, 'Hinweise.md'), 'notes');
+  await fs.writeFile(path.join(project.documentationFolder(), 'Anlage.pdf'), 'pdf');
+  const children = await tree.getChildren(docs);
+  assert.deepEqual(Array.from(children, node => node.label), ['Variablenbereiche', 'Hinweise.md']);
+  const [nested] = await tree.getChildren(children[0]);
+  assert.equal(nested.label, 'Bereiche.xlsx');
+  assert.equal(tree.getTreeItem(nested).command.command, 'vscode.open');
+  assert.equal(tree.getTreeItem(nested).command.arguments[0].fsPath, path.join(robotDocs, 'Variablenbereiche', 'Bereiche.xlsx'));
+  const [projectFile] = await tree.getChildren(projectDocs);
+  assert.equal(tree.getTreeItem(projectFile).command.arguments[0].fsPath, path.join(project.documentationFolder(), 'Anlage.pdf'));
+  await fs.symlink(project.documentationFolder(), path.join(robotDocs, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.ok(!(await tree.getChildren(docs)).some(node => node.label === 'linked'));
+  await project.saveDevice({ ...robot, id: 'r2', name: 'Loader', folder: 'robots/legacy' });
+  const next = tree.getChildren().find(node => node.label === 'Doks');
+  assert.equal(next.description, 'Loader');
+  assert.equal(tree.getTreeItem(next).resourceUri.fsPath, path.join(project.root, 'robots', 'legacy', 'Doks'));
+  assert.equal((await tree.getChildren(next)).length, 0);
+  project.data = { ...project.data, devices: [] };
+  assert.ok(!tree.getChildren().some(node => node.label === 'Doks'));
+  assert.ok(tree.getChildren().some(node => node.label === 'Doku'));
+  project.data = undefined;
+  assert.ok(!tree.getChildren().some(node => ['Doku', 'Doks'].includes(node.label)));
+});
+
+test('Projekt tree refreshes document changes and active robot switches without reindexing documents', async t => {
+  const { project } = await fixture(t);
+  const { createRequire } = require('node:module'), vm = require('node:vm');
+  const source = path.resolve(__dirname, '../src/project-features.js'), realRequire = createRequire(source), loaded = { exports: {} };
+  const subscriptions = [], watchers = new Map(), trees = new Map(), disposable = { dispose() {} };
+  let jobScans = 0;
+  const vscode = {
+    EventEmitter: class {
+      listeners = new Set();
+      event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; };
+      fire() { for (const listener of this.listeners) listener(); }
+      dispose() { this.listeners.clear(); }
+    },
+    DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2 },
+    workspace: {
+      getConfiguration: () => ({ get: (_, fallback) => fallback }),
+      createFileSystemWatcher: pattern => {
+        const callbacks = {};
+        watchers.set(pattern, callbacks);
+        return { ...disposable, onDidCreate: callback => { callbacks.create = callback; return disposable; }, onDidDelete: callback => { callbacks.delete = callback; return disposable; }, onDidChange: () => disposable };
+      },
+      onDidChangeConfiguration: () => disposable
+    },
+    commands: { registerCommand: () => disposable },
+    window: { registerTreeDataProvider: (id, tree) => { trees.set(id, tree); return disposable; }, showErrorMessage: message => assert.fail(message) },
+    languages: { createDiagnosticCollection: () => ({ ...disposable, clear() {}, set() {} }), registerReferenceProvider: () => disposable, registerCodeLensProvider: () => disposable, registerHoverProvider: () => disposable },
+    Uri: { file: file => ({ fsPath: file, toString: () => file }) }
+  };
+  vm.runInNewContext(await fs.readFile(source, 'utf8'), {
+    module: loaded, require: name => name === 'vscode' ? vscode : name === './studio-project' ? { ...realRequire(name), currentProject: project } : name === './studio-scope' ? {
+      findJobFiles: async () => { jobScans++; return []; }, sourceFolder: () => undefined, keyFor: () => project.activeId, deviceFor: () => project.device()
+    } : realRequire(name)
+  }, { filename: source });
+  loaded.exports.registerProjectFeatures({ subscriptions }, {});
+  t.after(() => subscriptions.forEach(item => item.dispose()));
+  await new Promise(resolve => setImmediate(resolve));
+  const tree = trees.get('inform.projectExplorer');
+  let updates = 0;
+  tree.onDidChangeTreeData(() => updates++);
+  const documentWatcher = watchers.get('**/{[Dd][Oo][Kk][Uu],[Dd][Oo][Kk][Ss]}/**');
+  assert.ok(documentWatcher, 'documents need a watcher separate from JBI and symbol map changes');
+  const scans = jobScans;
+  documentWatcher.create(); documentWatcher.delete();
+  assert.equal(updates, 2);
+  assert.equal(jobScans, scans, 'document-only changes do not rebuild the robot job index');
+  await project.saveDevice({ ...robot, id: 'r2', name: 'Loader' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(updates > 2);
+  assert.equal(tree.getChildren().find(node => node.label === 'Doks').description, 'Loader');
+});

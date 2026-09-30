@@ -109,16 +109,46 @@ class ProjectTreeProvider {
     item.contextValue = node.contextValue;
     item.command = node.command;
     item.tooltip = node.tooltip;
+    if (node.uri) {
+      item.id = 'document:' + node.uri.toString();
+      item.resourceUri = node.uri;
+      item.tooltip = node.uri.fsPath;
+      if (node.children === 'documents') item.iconPath = new vscode.ThemeIcon('folder');
+    }
     return item;
   }
+  documentationRoots() {
+    if (!studioProject.data) return [];
+    const roots = [{ label: 'Doku', children: 'documents', uri: vscode.Uri.file(studioProject.documentationFolder()) }];
+    const device = studioProject.device();
+    if (device) roots.push({ label: 'Doks', description: device.name, children: 'documents', uri: vscode.Uri.file(studioProject.documentationFolder(device)) });
+    return roots;
+  }
+  async documentChildren(node) {
+    try {
+      const entries = await vscode.workspace.fs.readDirectory(node.uri);
+      return entries.filter(([, type]) => type === vscode.FileType.File || type === vscode.FileType.Directory)
+        .sort(([left, leftType], [right, rightType]) => leftType === rightType ? left.localeCompare(right, undefined, { numeric: true }) : leftType === vscode.FileType.Directory ? -1 : 1)
+        .map(([name, type]) => {
+          const uri = vscode.Uri.joinPath(node.uri, name);
+          return type === vscode.FileType.Directory
+            ? { label: name, children: 'documents', uri }
+            : { label: name, uri, command: { command: 'vscode.open', title: 'Öffnen', arguments: [uri] } };
+        });
+    } catch (error) {
+      return [{ label: error.code === 'FileNotFound' || error.code === 'ENOENT' ? 'Ordner nicht mehr vorhanden' : 'Ordner konnte nicht gelesen werden', tooltip: error.message }];
+    }
+  }
   getChildren(node) {
+    if (node?.children === 'documents') return this.documentChildren(node);
     const index = visibleJobIndex(this.model.index, studioProject);
     if (!node) return [
       { label: `Jobs (${index.jobs.size})`, children: 'jobs' },
       { label: `Variablen (${[...index.variables.keys()].filter(key => !POSITION.test(key)).length})`, children: 'variables' },
       { label: `Positionen (${[...index.variables.keys()].filter(key => POSITION.test(key)).length})`, children: 'positions' },
       { label: `I/O-Signale (${[...index.signals.keys()].filter(key => !key.startsWith('MREG#')).length})`, children: 'signals' },
-      { label: `MREG (${[...index.signals.keys()].filter(key => key.startsWith('MREG#')).length})`, children: 'mreg' }
+      { label: `MREG (${[...index.signals.keys()].filter(key => key.startsWith('MREG#')).length})`, children: 'mreg' },
+      ...this.documentationRoots()
     ];
     if (node.children === 'jobs') return [...index.jobs.values()].sort((a, b) => a.name.localeCompare(b.name)).map(job => ({ label: job.name, description: `${job.calls.length} Aufruf(e)`, command: locationCommand({ path: job.path, line: 0, start: 0 }) }));
     const source = node.children === 'signals' || node.children === 'mreg' ? index.signals : index.variables;
@@ -368,6 +398,9 @@ function registerProjectFeatures(context, selector) {
 
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.{jbi,JBI}');
   const symbolMapWatcher = vscode.workspace.createFileSystemWatcher('**/.inform-symbols.json');
+  const documentationWatcher = vscode.workspace.createFileSystemWatcher('**/{[Dd][Oo][Kk][Uu],[Dd][Oo][Kk][Ss]}/**');
+  const refreshDocuments = () => model.changed.fire();
+  context.subscriptions.push(documentationWatcher, documentationWatcher.onDidCreate(refreshDocuments), documentationWatcher.onDidDelete(refreshDocuments));
   const refresh = async () => {
     for (const scoped of documentModels.values()) scoped.refreshState.initialized = false;
     const key = studioScope.keyFor(vscode);
