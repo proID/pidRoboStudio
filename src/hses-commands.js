@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { HsesClient, fileName } = require('./hses-client');
 const { preflight } = require('./transfer-preflight');
 const nameSync = require('./name-sync');
-const { currentProject } = require('./studio-project');
+const { currentProject, localFiles } = require('./studio-project');
 
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
@@ -62,6 +62,20 @@ function registerHsesCommands(context, vscode, createClient = options => new Hse
     if (!selected?.length) return;
     const target = (await vscode.window.showOpenDialog({ title: 'Zielordner für Roboterdateien', defaultUri: resource && vscode.workspace.getWorkspaceFolder(resource)?.uri, canSelectFiles: false, canSelectFolders: true, canSelectMany: false }))?.[0];
     if (!target) return;
+    const device = target.scheme === 'file' && currentProject.data?.devices.find(device => path.resolve(currentProject.folder(device)).toLowerCase() === path.resolve(target.fsPath).toLowerCase());
+    if (device) {
+      if (device.host !== client.host || device.port !== client.port) throw new Error('Datenordner gehört zu einem anderen Roboterziel.');
+      const { StudioService } = require('./studio-service');
+      const key = hash(currentProject.root).slice(0, 16);
+      const dirty = file => vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty);
+      const service = new StudioService({ device, root: currentProject.folder(device), storage: path.join(context.globalStorageUri.fsPath, 'studio', key, device.id), dirty });
+      const locals = await localFiles(service.root), expected = new Map();
+      for (const name of selected) if (locals.has(name)) expected.set(name, hash(await service.readLocal(locals.get(name))));
+      if (expected.size && await vscode.window.showWarningMessage(`Lokale Dateien überschreiben: ${[...expected.keys()].join(', ')}?`, { modal: true }, 'Überschreiben') !== 'Überschreiben') return;
+      const report = await progress('HSES: Dateien herunterladen', signal => service.download(client, selected, signal, expected));
+      await vscode.window.showInformationMessage(`${report.files.length} Datei(en) von ${client.host} heruntergeladen.`);
+      return;
+    }
     // Never overwrite an open dirty editor, even after filesystem confirmation.
     const existing = [];
     for (const name of selected) {

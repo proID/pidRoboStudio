@@ -11,8 +11,9 @@ function registerFileExplorer(context, vscode, project) {
     onDidChangeTreeData: changed.event,
     async getChildren(node) {
       if (!node) return project.data
-        ? project.data.devices.map(device => ({ kind: 'directory', name: device.name, file: project.folder(device) }))
+        ? [{ kind: 'directory', name: 'Doku', file: project.documentationFolder() }, { kind: 'robots', name: 'Robots', file: path.join(project.root, 'Robots') }]
         : (vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => ({ kind: 'directory', name: folder.name || path.basename(folder.uri.fsPath), file: folder.uri.fsPath }));
+      if (node.kind === 'robots') return project.data.devices.map(device => ({ kind: 'directory', name: device.name, file: project.robotFolder(device) }));
       if (node.kind === 'group') return node.files;
       if (node.kind !== 'directory') return [];
       try {
@@ -25,7 +26,7 @@ function registerFileExplorer(context, vscode, project) {
       }
     },
     getTreeItem(node) {
-      const expandable = ['directory', 'group'].includes(node.kind);
+      const expandable = ['directory', 'group', 'robots'].includes(node.kind);
       const item = new vscode.TreeItem(node.name || node.label, expandable ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
       item.id = JSON.stringify([node.kind, node.file, node.id]);
       if (node.kind === 'group') {

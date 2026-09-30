@@ -31,11 +31,35 @@ Alternativ `yaskawa-inform-0.5.8.vsix` in VS Code installieren und **INFORM: pid
 ## Projekt und Geräte
 
 1. Einen lokalen, vertrauenswürdigen Projektordner öffnen. In Studio **Neues Projekt** wählen oder die vorhandene `proinform.project.json` über **Projekt öffnen** auswählen.
-2. Mit **＋** einen Roboter hinzufügen: Name, IPv4-Adresse, UDP-Dateiport (Standard 10041), Profil, Sprachumfang und relativen Quellordner eintragen. Beispiel: `robots/r1`.
+2. Mit **＋** einen Roboter hinzufügen: Name, IPv4-Adresse, UDP-Dateiport (Standard 10041), Profil und Sprachumfang eintragen. Ohne Pfadangabe entsteht `Robots/<Name>/Data`; ein vorhandener relativer Datenordner kann weiterhin angegeben werden.
 3. **Nur lesender Roboterzugriff** bleibt zunächst aktiviert. Dieses Geräteprofil sperrt Upload, Wiederherstellung, Löschung sowie alle Schreib- und Steuerbefehle auf dem Roboter. Offline-Dateien können weiterhin bearbeitet werden.
 4. **Verbinden** prüft den HSES-Dateikanal. **HSES erreichbar** bedeutet eine aktuelle Antwort, keine Aussage über Betriebsart, Servos oder sichere Bewegungszustände. Das Controllerprofil ist die Benutzervorgabe, keine automatische Erkennung. **Trennen** beendet Abfragen und bricht die aktuelle Aktion ab.
 
-Jedes Gerät erhält einen eigenen Quellordner. Ordner dürfen sich nicht überlappen; Dateinamen innerhalb eines Geräts müssen auch über Unterordner eindeutig sein. Gleichnamige Jobs verschiedener Geräte werden getrennt indiziert. `.git`, `node_modules`, `.inform-studio`, `.inform-reports`, `backups` und `snapshots` sowie symbolische Verknüpfungen werden beim Quellscan ausgelassen. `.inform-symbols.json` liegt im jeweiligen Geräteordner. Vorhandene JBI-Dateien werden beim Anlegen eines Projekts nicht verändert.
+Neue Projekte erhalten diese Ablage:
+
+```text
+Projektordner/
+├── proinform.project.json
+├── Doku/                       Projektweite Dokumente
+└── Robots/
+    └── <frei gewählter Name>/
+        ├── Data/
+        │   ├── JBI/
+        │   ├── DAT/
+        │   ├── CND/
+        │   ├── PRM/
+        │   ├── SYS/
+        │   └── LST/
+        └── Doks/               Roboterspezifische Dokumente
+```
+
+**Doku (Projekt)** und **Doks (Roboter)** öffnen die jeweilige Ablage im Dateimanager. Dort lassen sich beispielsweise PDF-Dateien, Tabellen mit Variablenbereichen und weitere Unterordner ablegen. Die Ansicht **Roboterdateien** zeigt dieselbe Struktur. Projektarchive nehmen beide Dokumentbereiche einschließlich Unterordnern und beliebiger Dateitypen mit auf; ungespeicherte Dokumente verhindern den Export.
+
+Neue Roboter verwenden standardmäßig ihren Namen als Ordnernamen; für das Dateisystem unzulässige Zeichen werden ersetzt. Der Datenpfad bleibt beim späteren Umbenennen des Anzeigenamens erhalten. Downloads, **Alles laden** und der Importassistent sortieren neue Dateien in `Data/<Dateityp>/`. Bereits vorhandene Dateien werden an ihrem bisherigen Ort aktualisiert und weiterhin vor dem Überschreiben gesichert. Leere Ordner werden beim Öffnen wiederhergestellt.
+
+Bestehende Projekte behalten ihre bisherigen Datenpfade und Dateien. Bei einem bisherigen Ordner wie `robots/r1` wird `robots/r1/Doks` ergänzt. Der Eintrag `folder` in `proinform.project.json` bezeichnet weiterhin die Datenquelle; bei der neuen Struktur ist dies `Robots/<Name>/Data`. `Doku` und `Doks` werden von Datenvergleich, Upload und Jobindex ausgeschlossen, auch wenn darin JBI- oder DAT-Dateien liegen.
+
+Jedes Gerät erhält einen eigenen Datenordner. Ordner dürfen sich nicht überlappen; Dateinamen innerhalb eines Geräts müssen auch über Unterordner eindeutig sein. Gleichnamige Jobs verschiedener Geräte werden getrennt indiziert. `.git`, `node_modules`, `.inform-studio`, `.inform-reports`, `backups` und `snapshots` sowie symbolische Verknüpfungen werden beim Quellscan ausgelassen. `.inform-symbols.json` liegt im jeweiligen Geräteordner. Vorhandene JBI-Dateien werden beim Anlegen eines Projekts nicht verändert.
 
 Minimales Projekt:
 
@@ -49,7 +73,7 @@ Minimales Projekt:
     "host": "192.168.11.90",
     "port": 10041,
     "profile": "yrc1000micro",
-    "folder": "robots/r1",
+    "folder": "Robots/Roboter 1/Data",
     "readOnly": true,
     "languageLevel": "expanded",
     "installedOptions": []

@@ -20,7 +20,7 @@
         "archivedJobs": { "type": "array", "maxItems": 5000, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_$-][A-Za-z0-9_$ .-]*\\.[Jj][Bb][Ii]$" }, "default": [], "description": "Referenzjobs: bleiben erhalten und werden beim Online/Offline-Vergleich übersprungen." },
         "comparisonExcludedFiles": { "type": "array", "maxItems": 5000, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_$-][A-Za-z0-9_$ .-]*\\.[A-Za-z0-9]{1,8}$" }, "default": [], "description": "Einzelne Dateien, die beim Vergleich übersprungen werden, z. B. Laufzeitdaten." },
         "profile": { "enum": ["yrc1000", "yrc1000micro"] },
-        "folder": { "type": "string", "description": "Relativer, exklusiver Quellordner dieses Roboters" },
+        "folder": { "type": "string", "description": "Relativer, exklusiver Datenordner dieses Roboters. Standard: Robots/<Name>/Data mit Unterordnern je Dateityp; Doks liegt daneben. Bestehende Quellordner bleiben unterstützt." },
         "languageLevel": { "enum": ["subset", "standard", "expanded"], "default": "expanded" },
         "installedOptions": { "type": "array", "items": { "type": "string", "enum": ["servo-float", "axis-endless", "conditional-nwait", "search-in-motion", "coordinated-control", "point-variable"] }, "uniqueItems": true },
         "readOnly": { "type": "boolean", "default": true, "description": "Uploads auf diesen Roboter sperren" }

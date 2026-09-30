@@ -699,3 +699,16 @@ test('header-only comparison keeps snapshots and hashes and updates after refres
   assert.equal(report.files[0].status, 'changed'); assert.equal(report.files[0].headerOnly, false);
   assert.equal(f.writes(), 0);
 });
+
+test('Studio creates named data folders by default and opens project/robot document folders offline', async t => {
+  const f = await fixture(t), h = await workspaceHarness(t, { folders: [f.root] });
+  await h.show();
+  await h.handle({ action: 'openDocs' });
+  await h.handle({ action: 'openRobotDocs', deviceId: 'r1' });
+  assert.deepEqual(h.calls.filter(call => call[0] === 'revealInExplorer').map(call => call[1].fsPath), [h.project.documentationFolder(), h.project.documentationFolder(h.project.device())]);
+  await h.handle({ action: 'saveDevice', mode: 'create', device: { ...device, name: 'Freier Name', folder: '' } });
+  assert.equal(h.project.device().folder, 'Robots/Freier Name/Data');
+  await h.handle({ action: 'openRobotDocs', deviceId: h.project.activeId });
+  assert.equal(h.calls.at(-1)[1].fsPath, path.join(f.root, 'Robots', 'Freier Name', 'Doks'));
+  assert.equal(h.notices.length, 0);
+});

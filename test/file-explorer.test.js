@@ -26,7 +26,7 @@ test('Explorer navigates real folders, opens original files and refreshes after 
   await fs.writeFile(path.join(root, 'nested', 'VAR.DAT'), 'data');
   const subscriptions = [], disposable = { dispose() {} }, events = {};
   let notifications = 0;
-  const project = Object.assign(new EventEmitter(), { data: { devices: [{ name: 'Robot' }] }, folder: () => root });
+  const project = Object.assign(new EventEmitter(), { root, data: { devices: [{ name: 'Robot' }] }, folder: () => root, robotFolder: () => root, documentationFolder: () => path.join(root, 'Doku') });
   const vscode = {
     EventEmitter: class { event = () => {}; fire() { notifications++; } dispose() {} },
     TreeItem: class { constructor(label) { this.label = label; } }, TreeItemCollapsibleState: { Collapsed: 1, None: 0 }, ThemeIcon: class {}, Uri: { file: file => ({ fsPath: file }) },
@@ -35,7 +35,9 @@ test('Explorer navigates real folders, opens original files and refreshes after 
   };
   const provider = registerFileExplorer({ subscriptions }, vscode, project);
   t.after(() => subscriptions.forEach(item => item.dispose()));
-  const [robot] = await provider.getChildren();
+  const [docs, robots] = await provider.getChildren();
+  assert.equal(docs.name, 'Doku'); assert.equal(robots.name, 'Robots');
+  const [robot] = await provider.getChildren(robots);
   const nodes = await provider.getChildren(robot);
   const jobGroup = nodes.find(n => n.id === 'JBI');
   const [job] = await provider.getChildren(jobGroup);
