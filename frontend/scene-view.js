@@ -6,10 +6,11 @@ function clear(group){group.traverse(n=>{n.geometry?.dispose();for(const m of Ar
 function vectorFields(parent,labels,values){return labels.map((name,i)=>{const label=el('label',name),input=el('input');input.type='number';input.step='any';input.value=values[i];input.setAttribute('aria-label',name);label.append(input);parent.append(label);return input;});}
 function numbers(inputs){const result=inputs.map(n=>n.value.trim()===''?NaN:Number(n.value));if(result.some(n=>!Number.isFinite(n)))throw new Error('Bitte alle Werte als gültige Zahlen eingeben.');return result;}
 export function createSceneTools(scene,robot,data,send,fit){
-  let objects=[],sceneData,projectionKey,projectionData;
+  let objects=new Map(),sceneData,projectionKey,projectionData;
+  const editors=new Map();
   const pathRoot=new THREE.Group();scene.add(pathRoot);
   const root=el('section'),models=el('div'),paths=el('details'),pathSelect=el('select'),pathFields=el('div'),pathStatus=hint(''),error=hint('');
-  root.className='scene-tools';models.className='scene-models';pathFields.className='form-grid';pathSelect.setAttribute('aria-label','Bezugssystem der Zielpunkte');
+  root.className='scene-tools';models.className='scene-models';pathFields.className='form-grid scene-pose-fields';pathSelect.setAttribute('aria-label','Bezugssystem der Zielpunkte');
   const pose=vectorFields(pathFields,['Bezug X [mm]','Bezug Y [mm]','Bezug Z [mm]','Bezug Roll [°]','Bezug Pitch [°]','Bezug Yaw [°]'],[0,0,0,0,0,0]);
   function clearPath(){for(const child of [...pathRoot.children])clear(child);}
   function showPath(confirmed=false){
@@ -29,36 +30,59 @@ export function createSceneTools(scene,robot,data,send,fit){
   }
   pathSelect.onchange=()=>{pose.forEach(n=>n.value=0);showPath();};
   paths.append(el('summary','Zielpunkte im 3D-Raum'),hint('Für ROBOT, BASE und User-Frames die Transformation zur URDF-Basis in mm und Grad angeben. Auch ROBOT kann einen Versatz zur URDF-Wurzel haben. Roll/Pitch/Yaw: ZYX. Werkzeuggruppen werden getrennt dargestellt.'),pathSelect,pathFields,button('Bezug zur Roboterbasis übernehmen',()=>showPath(true)),pathStatus,error);
-  root.append(el('h3','STEP-Modelle'),hint('Import in Metern gemäß STEP-Einheit. Platzierung in mm und Grad (Roll/Pitch/Yaw, ZYX). Ein Modell am Roboter-Link bewegt sich mit dessen Pose.'),models,paths);
+  root.append(el('h3','STEP-Modelle'),hint('Import in Metern gemäß STEP-Einheit. Platzierung in mm und Grad (Roll/Pitch/Yaw, ZYX). Änderungen werden sofort angezeigt und mit „Platzierung speichern“ gespeichert. Ein Modell am Roboter-Link bewegt sich mit dessen Pose.'),models,paths);
+  function place(group,item){
+    group.position.set(...item.position.map(n=>n/1000));group.rotation.set(...item.rotation.map(THREE.MathUtils.degToRad),'ZYX');group.scale.setScalar(item.scale);
+    const parent=item.anchor==='base'?scene:robot.links[item.anchor.replace(/^link:/,'')];
+    if(parent){if(group.parent!==parent)parent.add(group);}else group.removeFromParent();
+    group.visible=!!parent&&item.visible;
+  }
   function renderModels(){
-    models.replaceChildren();
+    for(const [id,editor]of editors)if(!objects.has(id)){editor.details.remove();editors.delete(id);}
+    if(editors.size===0)models.replaceChildren();
     for(const item of sceneData?.models||[]){
-      const details=el('details'),fields=el('div'),anchor=el('select'),visible=el('input'),message=hint('');fields.className='form-grid';
-      details.append(el('summary',item.name+(item.visible?'':' · ausgeblendet')));
+      if(editors.has(item.id)){editors.get(item.id).sync(item);continue;}
+      const details=el('details'),fields=el('div'),anchor=el('select'),visible=el('input'),message=hint(''),summary=el('summary');fields.className='form-grid scene-pose-fields';
+      details.append(summary);
       const options=[['base','Fester Bezug: URDF-Basis'],...data.links.map(name=>['link:'+name,'Roboter-Link: '+name])];
       if(!options.some(([v])=>v===item.anchor))options.push([item.anchor,'Fehlender Bezug: '+item.anchor]);
       for(const [value,label]of options){const o=el('option',label);o.value=value;anchor.append(o);}anchor.value=item.anchor;anchor.setAttribute('aria-label','Modellbezug');
       const inputs=vectorFields(fields,['X [mm]','Y [mm]','Z [mm]','Roll [°]','Pitch [°]','Yaw [°]','Skalierung'],[...item.position,...item.rotation,item.scale]);
       visible.type='checkbox';visible.checked=item.visible;const label=el('label','Sichtbar ');label.append(visible);
-      details.append(anchor,fields,label,button('Platzierung speichern',()=>{try{const p=numbers(inputs);if(p[6]<=0||p[6]>1000)throw new Error('Skalierung muss größer 0 und höchstens 1000 sein.');send('robotSceneUpdate',{id:item.id,change:{position:p.slice(0,3),rotation:p.slice(3,6),scale:p[6],anchor:anchor.value,visible:visible.checked}});}catch(e){message.textContent=e.message;}}),button('Aus Szene entfernen',()=>send('robotSceneUpdate',{id:item.id,change:{remove:true}})),message);models.append(details);
+      let saved=item,lastPreview=item;
+      const dirty=new Set();
+      const values=item=>[...item.position,...item.rotation,item.scale];
+      function placement(){const p=numbers(inputs);if(p[6]<=0||p[6]>1000)throw new Error('Skalierung muss größer 0 und höchstens 1000 sein.');return {position:p.slice(0,3),rotation:p.slice(3,6),scale:p[6],anchor:anchor.value,visible:visible.checked};}
+      function preview(){try{const change=placement();place(objects.get(item.id),change);lastPreview=change;summary.textContent=saved.name+(visible.checked?'':' · ausgeblendet');message.textContent='';}catch(e){place(objects.get(item.id),lastPreview);message.textContent=e.message;}}
+      inputs.forEach((input,i)=>{input.oninput=()=>{dirty.add(i);preview();};});
+      anchor.onchange=()=>{dirty.add('anchor');preview();};visible.onchange=()=>{dirty.add('visible');preview();};
+      const editor={details,sync(next){
+        // Keep local edits and focus when another model is saved or a scene refresh arrives.
+        const incoming=values(next);
+        inputs.forEach((input,i)=>{if(!dirty.has(i))input.value=incoming[i];if(input.value.trim()!==''&&Number(input.value)===incoming[i])dirty.delete(i);});
+        if(!dirty.has('anchor'))anchor.value=next.anchor;
+        if(anchor.value===next.anchor)dirty.delete('anchor');
+        if(!dirty.has('visible'))visible.checked=next.visible;
+        if(visible.checked===next.visible)dirty.delete('visible');
+        saved=next;preview();
+      }};
+      details.append(anchor,fields,label,button('Platzierung speichern',()=>{try{const change=placement();message.textContent='';send('robotSceneUpdate',{id:item.id,change});}catch(e){message.textContent=e.message;}}),button('Aus Szene entfernen',()=>send('robotSceneUpdate',{id:item.id,change:{remove:true}})),message);models.append(details);editors.set(item.id,editor);preview();
     }
     if(!sceneData?.models?.length)models.append(hint('Noch keine STEP-Modelle. Über „STEP hinzufügen“ eine .step- oder .stp-Datei auswählen.'));
   }
   return {root,
     update(next,projection){
-      if(next!==sceneData){sceneData=next;objects.forEach(clear);objects=[];
+      if(next!==sceneData){const initial=sceneData===undefined;sceneData=next;objects.forEach(clear);objects=new Map();
         for(const item of next?.models||[]){
-          const group=new THREE.Group();group.position.set(...item.position.map(n=>n/1000));group.rotation.set(...item.rotation.map(THREE.MathUtils.degToRad),'ZYX');group.scale.setScalar(item.scale);group.visible=item.visible;
+          const group=new THREE.Group();
           for(const mesh of item.meshes){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(mesh.positions,3));g.setIndex(mesh.indices);if(mesh.normals)g.setAttribute('normal',new THREE.Float32BufferAttribute(mesh.normals,3));else g.computeVertexNormals();group.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:mesh.color?new THREE.Color(...mesh.color):0x91a9b9,roughness:0.7,side:THREE.DoubleSide})));}
-          const parent=item.anchor==='base'?scene:robot.links[item.anchor.replace(/^link:/,'')];
-          if(parent)parent.add(group);else group.visible=false;
-          objects.push(group);
+          place(group,item);objects.set(item.id,group);
         }
-        renderModels();fit();
+        renderModels();if(initial)fit();
       }
       const key=JSON.stringify(projection||null);if(key!==projectionKey){projectionKey=key;projectionData=projection;pathSelect.replaceChildren();for(const name of [...new Set((projection?.segments||[]).map(s=>s.group))]){const o=el('option',name);o.value=name;pathSelect.append(o);}pose.forEach(n=>n.value=0);paths.open=!!projection;showPath();}
     },
-    bounds(){const box=new THREE.Box3().setFromObject(robot);for(const o of [...objects,pathRoot])if(o.visible&&o.parent)box.union(new THREE.Box3().setFromObject(o));return box;},
-    dispose(){objects.forEach(clear);objects=[];clear(pathRoot);}
+    bounds(){const box=new THREE.Box3().setFromObject(robot);for(const o of [...objects.values(),pathRoot])if(o.visible&&o.parent)box.union(new THREE.Box3().setFromObject(o));return box;},
+    dispose(){objects.forEach(clear);objects.clear();editors.clear();clear(pathRoot);}
   };
 }

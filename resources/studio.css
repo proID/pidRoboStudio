@@ -8,6 +8,15 @@
 .robot-viewport { position: relative; height: 480px; min-height: 300px; width: 100%; overflow: hidden; border: 1px solid #304657; border-radius: 8px; }
 .robot-viewport canvas { display: block; width: 100%; height: 100%; }
 .robot-overlay { position: absolute; z-index: 1; left: 12px; top: 12px; background: #111b25dd; padding: 7px 12px; pointer-events: none; font-size: 12px; border-radius: 5px; }
+/* Compact XYZ / RPY rows, also inside the robot engineering card. */
+.scene-tools .scene-pose-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; margin: 8px 0; max-width: 600px; }
+.scene-tools .scene-pose-fields label { min-width: 0; align-items: stretch; gap: 3px; font-size: 12px; }
+.scene-tools .scene-pose-fields input { min-width: 0; width: 100%; padding: 5px 7px; }
+.scene-tools > .hint { margin: 6px 0; }
+.scene-tools .hint:empty { display: none; }
+.scene-models summary { padding: 4px 0; }
+.scene-models select { max-width: 100%; padding: 5px 7px; }
+@media(max-width:520px){.scene-tools .scene-pose-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }}
 .joint-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 16px 0; }
 .joint-list label { display: grid; grid-template-columns: 100px 1fr 95px; align-items: center; gap: 8px; }
 .joint-list input { min-width: 0; width: 100%; }

@@ -5,9 +5,9 @@
 ## STEP-Modelle hinzufügen
 
 1. **Positionen & Bahn → STEP hinzufügen**: eine oder mehrere lokale .step/.stp-Dateien wählen. Die Konvertierung läuft lokal in einem separaten Worker. STEP-Einheiten werden in Meter umgerechnet.
-2. Unter **STEP-Modelle** das Modell aufklappen. Position XYZ in mm, Drehung Roll/Pitch/Yaw in Grad (ZYX) und Skalierung eingeben.
+2. Unter **STEP-Modelle** das Modell aufklappen. Position XYZ in mm, Drehung Roll/Pitch/Yaw in Grad (ZYX) und Skalierung in den kompakten Feldern eingeben. Gültige Eingaben werden sofort in der 3D-Ansicht angezeigt.
 3. Als Bezug **URDF-Basis** für Werkstücke/Vorrichtungen oder einen **Roboter-Link** für beispielsweise einen Greifer wählen. **Platzierung speichern** übernimmt die Werte im Geräteprojekt; angehängte Modelle folgen den Gelenken. Ein nach einem URDF-Wechsel fehlender Link blendet das Modell aus, bis ein gültiger Bezug gewählt wird.
-4. Mit **Sichtbar** und Speichern aus-/einblenden oder **Aus Szene entfernen** wählen. Beim Entfernen werden die ursprünglichen STEP-Dateien und konvertierten Geometrien für eine mögliche Wiederherstellung behalten.
+4. **Sichtbar** und Modellbezug wirken ebenfalls sofort in der Vorschau. **Platzierung speichern** sichert die Änderungen dauerhaft; Kameraperspektive, aufgeklappte Modellfelder und weitere ungespeicherte Eingaben bleiben erhalten. Mit **Einpassen** lässt sich die Ansicht ausdrücklich neu ausrichten. Alternativ **Aus Szene entfernen** wählen. Beim Entfernen werden die ursprünglichen STEP-Dateien und konvertierten Geometrien für eine mögliche Wiederherstellung behalten.
 
 Die Dateien liegen im Geräteordner unter .robot-scene: scene.json enthält die aktive Modellliste, Platzierungen und Bezüge; pro Modell werden das Original und ein Dreiecksmesh gespeichert. Maximal 24 Modelle, 32 MiB je STEP-Datei, 1 Million Dreiecke je Modell; Konvertierung höchstens 90 Sekunden. Abbrechen beendet den Konverter. Modellfarben werden übernommen; einzelne Flächenfarben und CAD-Baugruppenstruktur werden nicht separat bearbeitbar. STEP allein enthält keine Roboter-Achskinematik; hierfür URDF verwenden.
 
