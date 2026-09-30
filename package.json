@@ -484,7 +484,7 @@
     "studio:simulator": "node tools/studio-simulator.js",
     "studio:build": "npm run build:assets && npm run build:native && node tools/build-studio.js",
     "build:assets": "node tools/build-hc20.js && node tools/build-assets.js",
-    "build:native": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/build-ymconnect.ps1",
+    "build:native": "node tools/build-native.js",
     "prepackage": "npm run build:assets && npm run build:native"
   },
   "devDependencies": {

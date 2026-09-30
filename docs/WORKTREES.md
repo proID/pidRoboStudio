@@ -11,7 +11,7 @@ npm run setup:worktree
 npm test
 ```
 
-Voraussetzungen: Git, Node.js und npm. Für einen neuen Windows-Native-Build zusätzlich PowerShell 7, .NET 10 SDK und Visual Studio 2022 C++-Redistributables (siehe `docs/YMCONNECT.md`). Das Setup baut die Frontend-Bundles und, falls nötig, den nativen Helper. Codex übernimmt über `.worktreeinclude` eine bereits vorhandene Windows-Laufzeit; nach Änderungen am nativen Quellcode trotzdem `npm run build:native` ausführen.
+Voraussetzungen: Git, Node.js und npm. Für einen neuen Windows-Native-Build zusätzlich .NET 10 SDK und Visual Studio 2022 C++-Redistributables (siehe `docs/YMCONNECT.md`). Die Build-Skripte verwenden die mit Windows gelieferte Windows PowerShell; PowerShell 7 ist nicht erforderlich. Das Setup baut die Frontend-Bundles und, falls nötig, den nativen Helper. Codex übernimmt über `.worktreeinclude` eine bereits vorhandene Windows-Laufzeit; nach Änderungen am nativen Quellcode trotzdem `npm run build:native` ausführen.
 
 `node_modules`, `tmp`, `dist`, Logs und native Build-Zwischendateien bleiben unversioniert und je Worktree getrennt. Produktive Roboterprojekte und deren Sicherungen gehören nicht in dieses Quellrepository.
 
