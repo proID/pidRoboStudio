@@ -1,5 +1,7 @@
 # pidRoboStudio
 
+Neu: **Live & 3D** zeigt Roboter, Live-Status, Cube-Zonen, TCP und Tool-Interferenz in einer Ansicht. Die Geometrie kann aus lokalen Controllerexporten oder ausschließlich lesend über HSES geladen werden. Sichtbarkeit, einzelne Zonen, Werkzeugwahl und Modellbezüge werden pro Gerät gespeichert. Bedienung und unterstützte Formate: [3D-Bedienung](docs/ROBOT-3D.md).
+
 Language support for Yaskawa/Motoman INFORM job files (`.JBI`) and pidRoboStudio, a graphical engineering workspace for internal use.
 
 Repository: [proID/pidRoboStudio](https://github.com/proID/pidRoboStudio). Entwicklung mit Codex: [Worktree-Setup](docs/WORKTREES.md).
@@ -20,9 +22,9 @@ Neu in 0.5.8: **Roboter hinzufügen** vergibt immer eine neue Geräte-ID. Das Fo
 
 Übertragungen aktualisieren die betroffenen Vergleichszeilen direkt aus den empfangenen Daten, ohne weitere Roboterabfrage oder Gesamtvergleich. Rückleseabweichungen bleiben als Unterschied prüfbar. Tabelle, Auswahl und Scrollposition bleiben erhalten. **Datei aktualisieren** prüft eine ungeklärte Zeile gezielt; **Dateitypen vergleichen** startet ohne Dateiauswahl den vollständigen Vergleich der markierten Typen.
 
-Neu in 0.5.2: **YMConnect liest Gelenkwinkel direkt vom Controller**. Unter **Verbinden → 3D-Roboter → Live-Achsen lesen** erscheinen Pulse und Winkel in Grad; das passende HC20DTP-Modell folgt ohne manuelle Pulsfaktoren. Die Windows-x64-Pakete enthalten den lesenden Hilfsprozess und seine Laufzeitdateien. Auf dem Roboter muss dafür nichts installiert werden. Einstellungen, Modellprüfung und Fehlerverhalten: `docs/YMCONNECT.md`.
+Neu in 0.5.2: **YMConnect liest Gelenkwinkel direkt vom Controller**. Unter **Verbinden → Live & 3D → Live-Achsen lesen** erscheinen Pulse und Winkel in Grad; das passende HC20DTP-Modell folgt ohne manuelle Pulsfaktoren. Die Windows-x64-Pakete enthalten den lesenden Hilfsprozess und seine Laufzeitdateien. Auf dem Roboter muss dafür nichts installiert werden. Einstellungen, Modellprüfung und Fehlerverhalten: `docs/YMCONNECT.md`.
 
-Neu: **3D-Roboter → HC20-Modell wählen** lädt die mitgelieferten ROS-Industrial-Modelle samt Meshes für HC20/HC20DT/HC20XP oder HC20DTP. **KI / MCP** verbindet einen lokalen KI-Client mit Projektdateien, Analysen und HSES. Änderungen werden in der IDE geprüft und bestätigt; „Nur lesend“ bleibt verbindlich. Einrichtung und Grenzen stehen in `docs/MCP.md` und `docs/ROBOT-3D.md` (im Paket enthalten).
+Neu: **Live & 3D → HC20-Modell wählen** lädt die mitgelieferten ROS-Industrial-Modelle samt Meshes für HC20/HC20DT/HC20XP oder HC20DTP. **KI / MCP** verbindet einen lokalen KI-Client mit Projektdateien, Analysen und HSES. Änderungen werden in der IDE geprüft und bestätigt; „Nur lesend“ bleibt verbindlich. Einrichtung und Grenzen stehen in `docs/MCP.md` und `docs/ROBOT-3D.md` (im Paket enthalten).
 
 **INFORM: pidRoboStudio öffnen** öffnet die Geräte- und Projektoberfläche: Roboterprofile mit eigenen Quellordnern, Verbinden/Trennen, „Alles laden“, Online/Offline-Vergleich nach Dateityp, schreibgeschützte Diffs, Transfer-Vorschau und Sicherungsverlauf. Neue Geräte sind standardmäßig **nur lesend**. Es erfolgt keine automatische Roboterverbindung.
 
@@ -52,7 +54,7 @@ Neu in 0.4.0: lesende Live-Diagnose und Watchlisten, Signalaufzeichnung mit Offl
 
 ## Watchwerte und Programmprüfung (0.5.19)
 
-In **Live-Diagnose** steht neben jedem Istwert ein Schreibfeld mit **Schreiben**. **Alle schreiben** übernimmt die eingegebenen Werte; Live-Updates behalten Eingaben bei. Das Gerät muss verbunden und zum Schreiben freigegeben sein. Der Bestätigungsdialog listet Ziel und Werte. Vorwerte werden lokal gesichert, Schreibwerte zurückgelesen. Sammelaufträge stoppen beim ersten Fehler; bereits geschriebene Werte bleiben bestehen. IN#/OT# sind nur lesbar; IO-Bytes 2701–2956 und Register 0–559 sind gemäß HSES-Schreibgrenzen freigegeben.
+In **Live & 3D → Variablen, I/O & Aufzeichnung** steht neben jedem Istwert ein Schreibfeld mit **Schreiben**. **Alle schreiben** übernimmt die eingegebenen Werte; Live-Updates behalten Eingaben bei. Das Gerät muss verbunden und zum Schreiben freigegeben sein. Der Bestätigungsdialog listet Ziel und Werte. Vorwerte werden lokal gesichert, Schreibwerte zurückgelesen. Sammelaufträge stoppen beim ersten Fehler; bereits geschriebene Werte bleiben bestehen. IN#/OT# sind nur lesbar; IO-Bytes 2701–2956 und Register 0–559 sind gemäß HSES-Schreibgrenzen freigegeben.
 
 Leerzeilen (auch nur Leerzeichen/Tabs) im `//INST`-Teil werden mit `empty-instruction-line` als Fehler markiert und von der Upload-Prüfung abgewiesen. Zeile entfernen oder mit `'` als Kommentar kennzeichnen. Ein abschließender Zeilenumbruch ist gültig.
 
@@ -60,11 +62,11 @@ Leerzeilen (auch nur Leerzeichen/Tabs) im `//INST`-Teil werden mit `empty-instru
 
 **Positionen & Bahn** zeigt jetzt das gespeicherte Robotermodell und eigene STEP-/STP-Modelle zusammen. Über **STEP hinzufügen** importieren; anschließend Position, Drehung, Skalierung, Sichtbarkeit und Bezug (Basis oder Roboter-Link) einstellen. **Job räumlich anzeigen** ergänzt die Zielpunkte nach ausdrücklicher Zuordnung des Bezugssystems. Einzelheiten: [3D-Bedienung](docs/ROBOT-3D.md).
 
-**Live-Diagnose** startet beim Öffnen automatisch, wenn das Gerät bereits verbunden ist. Tabwechsel und Ausblenden/Schließen des Studio-Fensters stoppen die Abfrage; beim Zurückkehren startet sie erneut. Eine Verbindung zum Roboter wird weiterhin ausdrücklich hergestellt.
+Die Diagnose in **Live & 3D** startet beim Öffnen automatisch, wenn das Gerät bereits verbunden ist. Tabwechsel und Ausblenden/Schließen des Studio-Fensters stoppen die Abfrage; beim Zurückkehren startet sie erneut. Eine Verbindung zum Roboter wird weiterhin ausdrücklich hergestellt.
 
 ## URDF und erweiterte HSES-Funktionen (0.4.0)
 
-Der Reiter **3D-Roboter** importiert URDF mit STL-/DAE-Meshes, zeigt Gelenkregler, FK und Offline-IK und liest Live-Achsen. Für die Nachführung wird eine zum Modell passende Winkelzuordnung oder eine bestätigte Pulszuordnung benötigt; seit 0.5.2 ist die HC20-Konvention für passende mitgelieferte Modelle hinterlegt. **HSES-Steuerung** erschließt die 44 dokumentierten Roboterbefehle mit Schreibsperre, Zielbestätigung und Protokoll; zusätzlich Joblöschung mit Sicherung und CMOS-Backup-Download. Details und tatsächliche Grenzen: `docs/ROBOT-3D.md` und `docs/HSES-CAPABILITIES.md`.
+Der Reiter **Live & 3D** importiert URDF mit STL-/DAE-Meshes, zeigt Gelenkregler, FK und Offline-IK und liest Live-Achsen. Für die Nachführung wird eine zum Modell passende Winkelzuordnung oder eine bestätigte Pulszuordnung benötigt; seit 0.5.2 ist die HC20-Konvention für passende mitgelieferte Modelle hinterlegt. **HSES-Steuerung** erschließt die 44 dokumentierten Roboterbefehle mit Schreibsperre, Zielbestätigung und Protokoll; zusätzlich Joblöschung mit Sicherung und CMOS-Backup-Download. Details und tatsächliche Grenzen: `docs/ROBOT-3D.md` und `docs/HSES-CAPABILITIES.md`.
 
 ## Install
 

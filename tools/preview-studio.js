@@ -42,6 +42,7 @@ if (process.argv.includes('--catalog-scroll')) {
 for (const row of state.engineering.symbols.rows) Object.assign(row,require('../src/symbol-values').symbolCapabilities(row.key));
 if (process.argv.includes('--writable')) state.devices[0].readOnly=false;
 state.robot={catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};
+const previewGeometry={source:'Synthetische Demo',cubes:[{id:1,name:'Arbeitsraum',header:[2,0,1],frame:'base',min:[-300,-500,0],max:[900,500,1300]},{id:2,name:'Übergabe',header:[3,1,1],frame:'user:1',min:[-200,-200,-200],max:[200,200,200]}],tools:[{id:0,name:'Demogreifer',pose:[0,0,250,0,0,0]}],toolInterference:[{id:0,segments:[{from:[0,0,0],to:[0,0,250],radii:[70,40]}]}],frames:[{id:1,name:'Übergabe',pose:[1000,0,700,0,0,30]}],warnings:[],settings:{tool:0,baseLink:demoModel.links.includes('base')?'base':demoModel.root,flangeLink:demoModel.links.includes('tool0')?'tool0':demoModel.links.at(-1),basePose:[0,0,0,0,0,0],flangePose:[0,0,0,0,0,0]}};
 state.mcp={running:false,tools:require('../src/mcp-contract').TOOLS.map(t=>({name:t.name,readOnly:t.annotations.readOnlyHint}))};
 const previewMeshes=await require('../src/studio-scene').convertStep(fs.readFileSync(path.join(__dirname,'../node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp')));
 const mock = `let demoScene={models:[]}; const demo = ${JSON.stringify(state)}; window.previewMessages = []; function acquireVsCodeApi() { return { postMessage: message => {
@@ -49,7 +50,10 @@ const mock = `let demoScene={models:[]}; const demo = ${JSON.stringify(state)}; 
   if(message.action==='robotSceneImport'){demoScene.models.push({id:'demo-step',name:'Würfel.STEP',position:[600,0,150],rotation:[0,0,0],scale:1,anchor:'base',visible:true,meshes:${JSON.stringify(previewMeshes)}});}
   if(message.action==='robotSceneUpdate'){if(message.change.remove)demoScene.models=demoScene.models.filter(m=>m.id!==message.id);else Object.assign(demoScene.models.find(m=>m.id===message.id),message.change);}
   if(['robotLoad','robotSceneImport','robotSceneUpdate'].includes(message.action))setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotScene',deviceId:demo.activeId,root:demo.root,scene:structuredClone(demoScene)}})),30);
-  if(message.action==='viewTab')demo.engineering.enabled=message.tab==='diagnostics'&&demo.connection.state==='online';
+  if(message.action==='viewTab')demo.engineering.enabled=['diagnostics','robot'].includes(message.tab)&&demo.connection.state==='online';
+  if(['robotLoad','robotGeometryRead','robotGeometryLocal'].includes(message.action))setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotGeometry',deviceId:demo.activeId,root:demo.root,geometry:${JSON.stringify(previewGeometry)}}})),40);
+  if(['robotLive','robotRead'].includes(message.action)){demo.robot.enabled=message.action==='robotLive';demo.robot.live={quality:'good',at:new Date().toISOString(),tool:0,pulses:[0,0,0,0,0,0],axisCount:6,joints:Object.fromEntries(${JSON.stringify(demoModel.joints.filter(j=>j.type!=='fixed'&&!j.mimic).map(j=>j.name))}.map(name=>[name,0]))};}
+  if(message.action==='robotStop'){demo.robot.enabled=false;demo.robot.live={quality:'unknown',reason:'Live-Modell angehalten'};}
   if (['robotLoad','robotDemo','robotImport','robotPreset'].includes(message.action)) { setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotModel',deviceId:demo.activeId,root:demo.root,model:${JSON.stringify(demoModel)}}})),20); }
   if (['readSymbolValue','editSymbolValue'].includes(message.action)) {
     demo.engineering.symbolValues ||= {};

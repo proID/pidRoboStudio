@@ -1,6 +1,21 @@
-# pidRoboStudio 0.5.11 – Roboter, STEP und Zielpunkte
+# Live & 3D: Roboter und Controllergeometrie
 
-**Positionen & Bahn** und **3D-Roboter** verwenden dieselbe lokale Three.js/WebGL-Szene mit dem für das Gerät gespeicherten URDF-Modell. Positionen & Bahn ergänzt die Positionstabellen und Job-Zielpunkte.
+**Live & 3D** vereint die bisherige Live-Diagnose und 3D-Roboteransicht. Controllerstatus und aktiver Job stehen bei der Szene; Variablen, I/O, Watch-Schreibwerte und Aufzeichnungen sind aufklappbar. **Live-Achsen lesen** führt das Modell anhand gültiger Controllerwinkel oder bestätigter Pulszuordnung nach. **Positionen & Bahn** nutzt weiterhin dieselbe Szene.
+
+## Cube-Zonen, TCP und Tool-Interferenz
+
+- **Geometrie vom Roboter lesen** listet CND/DAT über HSES und lädt ausschließlich CUBEINTF.CND, TOOL.CND, TOOLINTF.DAT (alternativ TOOLINTF.CND) und UFRAME.CND. Der Befehl funktioniert auch mit einem nur lesenden Profil. Er schreibt keine Controllerdaten und überschreibt keine Projektdateien. Die Originalbytes, Quelle, Zeitpunkt und SHA-256 werden im Geräteordner unter .inform-studio/controller-geometry.json gespeichert. Die Dateien sind nacheinander gelesene Momentaufnahmen.
+- **Lokale Geometrie laden** liest die vorhandenen Exporte dieses Geräts. Beim Öffnen wird ein vorhandener HSES-Snapshot derselben IP verwendet, ansonsten werden Projektdateien geladen.
+- **Cube-Zonen**, **TCP** und **Tool-Interferenz** lassen sich unabhängig schalten. Unter **Einzelne Cube-Zonen** können einzelne Zonen und ihre Bezüge gewählt werden. Orange Flächen und Kanten zeigen Cube-Grenzen, das grüne Achskreuz mit Punkt den TCP, rosa Hüllen die Tool-Interferenz.
+- **Automatisch: Live-Werkzeug** benutzt die Werkzeugnummer der HSES-Pulsposition. TCP und Werkzeughülle erscheinen dabei nur mit einer gültigen, zugeordneten Livepose. Ein ausdrücklich ausgewähltes Werkzeug zeigt dessen Geometrie an der aktuellen Modellpose, auch offline. Fehlende TCP-Daten werden nicht durch einen Null-TCP ersetzt.
+- **Controller-Bezüge im Modell** ordnet die Controller-Basis und den Werkzeug-Nullframe dem URDF zu. Bei den mitgelieferten HC20-Modellen sind dies base und tool0: base enthält den Hersteller-Basisversatz, tool0 die Controller-Achsrichtung am T-Flansch. Der ROS-Link flange besitzt eine andere Orientierung. Für eigene Modelle den Bezug wählen und nötige Versätze in mm/Grad speichern. Fehlende Links oder User-Frames werden gemeldet und ausgeblendet.
+
+CUBEINTF-Koordinaten der unterstützten Exporte werden von µm nach mm umgerechnet. Die erste Headerzahl bezeichnet die Koordinaten: 0 = Achspulse (keine Cube-Darstellung), 1 = Controller-Basis, 2 = Roboterbezug (explizit zuordnen), 3 = User-Frame. Typ 1 wird direkt in der Controller-Basis dargestellt; die zweite Headerzahl wird dabei nicht als User-Frame verwendet. Typ 3 mit User-Frame-Nummer wird über den kartesischen BUSER aus UFRAME.CND in die Controller-Basis transformiert. Andere räumliche Header benötigen eine ausdrücklich gewählte Zuordnung; Achseninterferenz, leere Ausdehnungen und ungültige Definitionen werden nicht als Cubes dargestellt. TOOL.CND enthält XYZ in mm und Rx/Ry/Rz in Grad; die Transformation verwendet Rz·Ry·Rx. TOOLINTF.DAT enthält bis zu fünf Segmente mit zwei Endpunkten und zwei Radien in mm; die Darstellung verwendet Zylinder/Kegelstümpfe und Endkugeln. Nicht unterstützte Dateien/Datensätze liefern Hinweise, gültige Datensätze bleiben nutzbar.
+
+Sichtbarkeit, Werkzeugauswahl, ausgeblendete Zonen und Bezüge werden pro Gerät in .robot-scene/geometry-settings.json gespeichert und zusammen mit dem Snapshot im Projektarchiv exportiert. Sie ändern weder die Controllerdateien noch das Projektschema. Liveupdates und Schalter erhalten die Kamera. **Einpassen** bezieht sichtbare Controllergeometrie ein. Die Visualisierung führt keine Kollisionsprüfung aus.
+
+
+**Positionen & Bahn** und **Live & 3D** verwenden dieselbe lokale Three.js/WebGL-Szene mit dem für das Gerät gespeicherten URDF-Modell. Positionen & Bahn ergänzt die Positionstabellen und Job-Zielpunkte.
 
 ## STEP-Modelle hinzufügen
 
@@ -25,7 +40,7 @@ Original-Xacro, DAE/STL, Materialdefinitionen, Paketmetadaten, Lizenzhinweise un
 
 Voreingestellter Ausgabelink ist `tool0`, sofern vorhanden. In der HC20-Nullpose liegt dieser relativ zu `base_link` bei **1080 / 0 / 1200 mm**. Der zusätzliche Herstellerframe `base` liegt **380 mm oberhalb von `base_link`**. Diese Frames und das wirkliche Controller-Werkzeug müssen bei Vergleichen berücksichtigt werden; der Viewer setzt sie nicht gleich. Das Modell allein bestätigt keine Pulsübersetzung oder Kalibrierung des angeschlossenen Roboters.
 
-1. Geräteprojekt öffnen und **3D-Roboter → URDF importieren** wählen.
+1. Geräteprojekt öffnen und **Live & 3D → URDF importieren** wählen.
 2. Eine `.urdf` und anschließend den Paketordner auswählen. Dieser muss URDF, Meshes und Texturen enthalten. Für `package://mein_paket/...` entweder `mein_paket` selbst oder dessen übergeordneten Paketordner wählen.
 3. Gelenke über Regler bewegen, Ansicht mit der Maus drehen/verschieben/zoomen und mit **Einpassen** ausrichten. **Demo-Modell** importiert eine künstliche Sechsachs-Kette; es ist kein Modell eines bestimmten Yaskawa-Roboters.
 

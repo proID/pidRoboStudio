@@ -18,9 +18,9 @@ const { fileName } = require('./hses-client');
 const { isNameFile } = require('./name-sync');
 
 function registerStudio(context, vscode) {
-  let visibleTab = 'files', visibleScope, viewEpoch = 0;
+  let visibleTab = 'files', visibleScope, viewEpoch = 0, geometrySaves = Promise.resolve();
   function syncDiagnosis() {
-    const active = visibleTab === 'diagnostics' && panel?.visible !== false;
+    const active = ['diagnostics','robot'].includes(visibleTab) && panel?.visible !== false;
     engineering.setVisible?.(project.device(), active);
     const current = sessions.get(project.activeId);
     if (!active && current?.operation === 'Live-Diagnose lesen') current.cancel();
@@ -153,6 +153,12 @@ function registerStudio(context, vscode) {
       publish(); return;
     }
     if (input.action === 'ready') { publish(); return; }
+    if(input.action==='robotGeometrySettings') {
+      if(!panel||!vscode.workspace.isTrusted||input.deviceId!==project.activeId)return;
+      const device=project.device(),root=project.root;
+      const saving=geometrySaves.then(()=>{if(project.root!==root||project.device()!==device)return;return robotTools.handle(input,device);});
+      geometrySaves=saving.catch(error=>{message=error.message;publish();});await geometrySaves;return;
+    }
     if (input.action === 'mcpStop') { await mcp.stop(); publish({ showTab: 'mcp' }); return; }
     if (input.action === 'robotStop') { robotTools.pause(); sessions.get(project.activeId)?.cancel(); publish(); return; }
     if (input.action === 'monitorStop') { engineering.pause(); sessions.get(project.activeId)?.cancel(); publish(); return; }
@@ -173,7 +179,7 @@ function registerStudio(context, vscode) {
       // Foreground clicks wait for the current background read instead of being dropped.
       await Promise.all([...sessions.values()].filter(item => item.busy).map(item => item.waitForIdle()));
       if (generation !== actionEpoch || (!panel && !editorRewire) || !vscode.workspace.isTrusted) return;
-      if (['monitorStart','monitorRead','traceStart'].includes(input.action) && input.tab === 'diagnostics' && (visibleTab !== 'diagnostics' || panel.visible === false)) return;
+      if (['monitorStart','monitorRead','traceStart'].includes(input.action) && ['diagnostics','robot'].includes(input.tab) && (!['diagnostics','robot'].includes(visibleTab) || panel.visible === false)) return;
       const device = project.device(), previousRoot = project.root;
       if (!['newProject', 'openProject', 'archiveImport', 'demoProject', 'saveDevice', 'select', 'refresh'].includes(input.action) && (!device || input.deviceId !== device.id)) throw new Error('Geräteauswahl ist nicht mehr aktuell.');
       switch (input.action) {
@@ -207,7 +213,7 @@ function registerStudio(context, vscode) {
         case 'refresh': if (project.root) await open(project.root); break;
         case 'connect':
           if (vscode.env.remoteName) throw new Error('Roboterverbindungen im Studio benötigen ein lokales VS-Code-Fenster. SSH/WSL ist für diesen Pilot nicht freigegeben.');
-          await session(device).connect(); if (visibleTab === 'diagnostics') syncDiagnosis(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
+          await session(device).connect(); if (['diagnostics','robot'].includes(visibleTab)) syncDiagnosis(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
         case 'compare': {
           const current = session(device); requireOnline(current);
           comparisons.set(device.id, await current.run('Vergleichen', (client, signal) => service(device).compare(client, input.types, signal, input.names?.length ? input.names : undefined))); nextTab = 'compare'; break;
@@ -369,7 +375,7 @@ function registerStudio(context, vscode) {
       // Non-modal notifications resolve only when closed; never hold the action lock for that.
       void vscode.window.showErrorMessage(error.message);
     }
-    finally { working = false; try { await refresh(); } catch (error) { message = error.message; } if (['monitorStart','monitorRead','traceStart'].includes(input.action) && (visibleTab !== 'diagnostics' || panel?.visible === false)) engineering.pause(); publish({ showTab: viewGeneration === viewEpoch ? nextTab : undefined }); }
+    finally { working = false; try { await refresh(); } catch (error) { message = error.message; } if (['monitorStart','monitorRead','traceStart'].includes(input.action) && (!['diagnostics','robot'].includes(visibleTab) || panel?.visible === false)) engineering.pause(); publish({ showTab: viewGeneration === viewEpoch ? nextTab : undefined }); }
   }
   function requireOnline(current) {
     if (vscode.env.remoteName) throw new Error('HSES-Studio nur im lokalen VS-Code-Fenster verwenden.');

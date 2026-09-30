@@ -54,3 +54,14 @@ body>header,body>footer{flex:none}
 .usage-tree summary{padding:3px 0;white-space:nowrap}
 .usage-tree summary:focus-visible,.table-wrap:focus-visible{outline:2px solid var(--vscode-focusBorder,#54b9ca);outline-offset:-2px}
 @media(max-width:800px){.workspace{grid-template-columns:170px minmax(0,1fr)}}
+
+.controller-overlays{margin:12px 0}.overlay-switches label{display:flex;align-items:center;gap:7px}.controller-overlays>details{margin:8px 0}.controller-overlays>details>div{display:flex;align-items:center;gap:12px;margin:7px 0}.controller-overlays>details>.form-grid{display:grid}.controller-overlays select{max-width:100%}
+[data-robot-live] .metric-grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+[data-robot-live]>div{display:contents}[data-robot-live] .metric-grid{margin:12px 0}
+
+.live-robot-layout{min-width:0}.live-robot-layout>.engineering-card{margin-top:12px}
+.live-robot-view [data-robot-live] .metric-grid .engineering-card{padding:10px}
+.live-robot-view [data-robot-live] .metric-grid h3{font-size:12px;margin-bottom:5px}
+.live-robot-view [data-robot-live] .metric-grid strong{font-size:15px}
+.live-robot-view .robot-viewport{height:clamp(340px,48vh,650px)}
+@media(min-width:1300px){.live-robot-view .live-robot-layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:start}.live-robot-view [data-robot-live]{padding-top:12px}.live-robot-view [data-robot-live] .actions{gap:6px}.live-robot-view [data-robot-live] .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

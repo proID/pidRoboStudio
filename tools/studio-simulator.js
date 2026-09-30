@@ -3,8 +3,8 @@
 const dgram = require('node:dgram');
 const { demoFiles, createDemo } = require('../src/studio-demo');
 
-async function startSimulator({ filePort = 11441, monitorPort = 11440, allowWrites = false, dropWriteReplies = false } = {}) {
-  const files = demoFiles(), transactions = new Map(), started = Date.now(), sockets = [];
+async function startSimulator({ filePort = 11441, monitorPort = 11440, allowWrites = false, dropWriteReplies = false, fileFixtures = new Map() } = {}) {
+  const files = new Map([...demoFiles(), ...fileFixtures]), transactions = new Map(), started = Date.now(), sockets = [];
   const requests = [], variables = new Map(); let status1 = 64 | 128, status2 = 0, selectedJob = 'MAIN';
   const listen = async (port, handler) => {
     const socket = dgram.createSocket('udp4'); sockets.push(socket);

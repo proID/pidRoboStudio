@@ -55,8 +55,9 @@ function render() {
   $('advanced').hidden = !advanced; $('fileToolbar').hidden = advanced; $('fileTable').hidden = advanced;
   $('summary').hidden = advanced; $('tableHint').hidden = advanced;
   $('baselineActions').hidden = tab !== 'compare'; $('historyActions').hidden = tab !== 'history';
-  window.pidEngineering?.render({ state, tab, send, root: $('advanced'), detail: $('semanticDetails') });
-  window.pidRobot?.render({ state, tab, send, root: $('advanced') });
+  if(tab==='positions')window.pidEngineering?.render({ state, tab, send, root: $('advanced'), detail: $('semanticDetails') });
+  window.pidRobot?.render({ state, tab, send, root: $('advanced'), detail: $('semanticDetails') });
+  if(!['robot','positions'].includes(tab))window.pidEngineering?.render({ state, tab, send, root: $('advanced'), detail: $('semanticDetails') });
   if (tab === 'mcp' && (mcpKey!==JSON.stringify([state.mcp,state.busy,state.activeId,state.root])||!$('advanced').querySelector('[data-mcp-panel]'))) {
     mcpKey=JSON.stringify([state.mcp,state.busy,state.activeId,state.root]);
     const mcp = state.mcp || {}, card = element('section', undefined, 'engineering-card'), actions = element('div', undefined, 'actions');
@@ -218,7 +219,7 @@ window.addEventListener('message', event => {
   if (event.data.type !== 'state') return;
   const next = event.data.state;
   if (next.activeId !== state.activeId || next.root !== state.root) { selected.clear(); tab = 'files'; showSkipped = false; }
-  if (next.showTab) { tab = next.showTab; selected.clear(); }
+  if (next.showTab) { tab = next.showTab === 'diagnostics' ? 'robot' : next.showTab; selected.clear(); }
   if (next.closeEditor) $('deviceEditor').hidden = true;
   state = next; render();
 });

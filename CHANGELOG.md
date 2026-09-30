@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Combine the live diagnostic status and robot scene in the Live & 3D view.
+- Read Cube, TCP, tool interference and user-frame geometry from local controller exports or a read-only HSES snapshot.
+- Persist independent overlay switches, individual Cube visibility, tool selection and model references per robot; include settings and snapshots in project archives.
+- Interpret base-coordinate Cube headers correctly so valid zones are shown; keep pulse-based axis interference out of the Cube display.
+
 ## 0.6.2 — 2026-09-28
 
 - Read and edit values directly in variable and IO catalogs, including full position data and network input bytes.

@@ -111,6 +111,7 @@ function validateArchive(value) {
 async function exportArchive(project, destination, dirty = () => false, storeForDevice) {
   const list = new Map([[PROJECT_FILE, path.join(project.root, PROJECT_FILE)]]);
   for (const device of project.data.devices) {
+    for (const file of await require('./controller-geometry').geometryFiles(project.folder(device))) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     for (const file of await require('./robot-model').modelFiles(project.folder(device))) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     for (const file of (await localFiles(project.folder(device))).values()) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     const aliases = path.join(project.folder(device), '.inform-symbols.json');

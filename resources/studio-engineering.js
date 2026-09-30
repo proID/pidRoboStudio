@@ -164,7 +164,8 @@
     const edges=liveTable(['Zeit','Signal','Vorher','Nachher']),waits=liveTable(['Quellzeile','Anweisung','Beobachtete Operanden']);
     const traceActions=el('div',undefined,'actions'),traceInfo=el('p',undefined,'hint');traceActions.append(button('Aufzeichnen','traceStart'),button('Aufzeichnung stoppen','traceStop'),button('Aufzeichnung öffnen','traceOpen'));
     const playback=el('div'),waitCard=card('WAIT-Operanden im aktiven Job',waits.root,el('p','Alle statisch erkannten Warteanweisungen des Jobs; keine Bestätigung einer aktiven WAIT-Zeile oder Auswertung der gesamten Bedingung.','hint'));
-    root.append(actions,metrics,timing,system,statusLine,errors,card('Variablen & I/O',el('p','Bis zu 32 Adressen: B/I/D/R/S, IN#(n), OT#(n), MREG#(n), IO[Byteadresse].','hint'),watches,save,writeAll,writeStatus,values.root),card('Signalaufzeichnung',traceActions,traceInfo,edges.root),playback,waitCard);
+    const more=el('details');more.open=lastContext.tab==='diagnostics';more.append(el('summary','Variablen, I/O & Aufzeichnung'));root.append(actions,metrics,timing,system,statusLine,errors,more);
+    more.append(card('Variablen & I/O',el('p','Bis zu 32 Adressen: B/I/D/R/S, IN#(n), OT#(n), MREG#(n), IO[Byteadresse].','hint'),watches,save,writeAll,writeStatus,values.root),card('Signalaufzeichnung',traceActions,traceInfo,edges.root),playback,waitCard);
     let playbackKey,slider,replayLabel,replayValues;
     const watchRows=items=>(items||[]).map(v=>[v.key,v.name,v.quality==='good'?pretty(v.value):'Unbekannt',v.quality==='good'?'Gültig':'Unbekannt',timestamp(v.at)]);
     function showReplay(){const data=lastContext.state.engineering.playback,sample=data.samples[replayIndex];slider.value=replayIndex;text(replayLabel,`${data.samples.length?replayIndex+1:0} / ${data.samples.length} · ${sample?.at||'Leer'}${sample?.gap?' · ERFASSUNGSLÜCKE':''}`);replayValues.update(watchRows(sample?.values));}
@@ -232,7 +233,7 @@
     lastContext = context; const { state, tab, send, root, detail } = context, data = state.engineering || {};
     const nextScope = `${state.root}/${state.activeId}`;
     if (scope !== nextScope) { scope = nextScope; catalogSelection.variables = 'B'; catalogSelection.ios = 'IN'; catalogNamed.variables = catalogNamed.ios = false; watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
-    if (tab !== 'diagnostics') stopReplay();
+    if (!['diagnostics','robot'].includes(tab)) stopReplay();
     const active = document.activeElement, focus = root.contains(active) && active.id ? { id: active.id, start: active.selectionStart, end: active.selectionEnd } : undefined;
     const button = (label, action, extra = {}, disabled = false) => { const node = el('button', label); node.disabled = !!state.busy || disabled || (action === 'importNames' && state.connection?.state !== 'online'); node.onclick = () => send(action, extra); return node; };
     const actions = (...nodes) => { const node = el('div', undefined, 'actions'); node.append(...nodes); return node; };
@@ -243,10 +244,11 @@
       if (semantic.positions?.length) detail.append(table(['Position', 'Vorher: Frame / Tool', 'Nachher: Frame / Tool', 'Differenz der gespeicherten Komponenten'], semantic.positions.map(p => [p.id, `${p.before.frame} / ${p.before.tool}`, `${p.after.frame} / ${p.after.tool}`, p.delta ? p.delta.map(v => Number(v.toFixed(6))).join(', ') : 'Nicht im gleichen Bezugssystem'])));
     }
     if (['variables', 'ios'].includes(tab)) { renderCatalog(context); return; }
-    if (!['diagnostics', 'positions', 'help'].includes(tab)) return;
-    if(tab==='diagnostics'){
+    if (!['diagnostics', 'robot', 'positions', 'help'].includes(tab)) return;
+    if(tab==='diagnostics'||tab==='robot'){
       if(!diagnosticView||diagnosticScope!==scope){diagnosticScope=scope;diagnosticView=makeDiagnostics();}
-      if(diagnosticView.root.parentNode!==root)root.replaceChildren(diagnosticView.root);
+      const host=tab==='robot'?root.querySelector('[data-robot-live]'):root;if(!host)return;
+      if(diagnosticView.root.parentNode!==host)host.replaceChildren(diagnosticView.root);
       diagnosticView.update(state,data);return;
     }
     const nextStaticKey=JSON.stringify([scope,tab,state.busy,tab==='help'?state.connection?.state:undefined,tab==='positions'?[data.inspection,data.projection]:data.help]);

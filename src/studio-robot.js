@@ -12,6 +12,7 @@ const {LivePoller,pollInterval}=require('./studio-polling');
 const {YmConnectClient}=require('./ymconnect-client');
 const {angleJoints}=require('./ymconnect-model');
 const {readScene,importStep,updateModel}=require('./studio-scene');
+const geometry=require('./controller-geometry');
 function createRobotTools({project,vscode,context,session,service,publish,busy,requireOnline,post,poller,poseInterval=()=>500,poseSource=()=> 'auto',angleReaderFactory=root=>new YmConnectClient(root)}) {
   const states=new Map(),imports=new Set();let epoch=0;
   const extensionRoot=context?.extensionUri?.fsPath||path.resolve(__dirname,'..');
@@ -21,6 +22,7 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   function reset(){pause();states.clear();}
   function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,enabled:s.enabled,live:s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
   async function loadScene(d){post({type:'robotScene',deviceId:d.id,root:project.root,scene:await readScene(project.folder(d))});}
+  async function loadGeometry(d,local=false){post({type:'robotGeometry',deviceId:d.id,root:project.root,geometry:await geometry.readGeometry(project.folder(d),d,local)});}
   async function load(d){const s=get(d);s.model=await readModel(project.folder(d));s.live={quality:'unknown'};post({type:'robotModel',deviceId:d.id,root:project.root,model:s.model});}
   async function live(d,background=false){
     const s=get(d),generation=epoch,start=Date.now(),intervalMs=pollInterval(poseInterval(),500);
@@ -44,7 +46,7 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
         return {pulses,pulsesAt,angles};
       },{background});
       if(epoch!==generation||project.activeId!==d.id)return;
-      const sample={quality:'good',at:result.angles?.at||result.pulsesAt,pulsesAt:result.pulsesAt,pulses:result.pulses.axes,axisCount:result.pulses.axisCount,axisNames:s.axisNames,group,intervalMs,durationMs:Date.now()-start,actualIntervalMs:s.lastStart===undefined?undefined:start-s.lastStart,modelQuality:'unmapped',source:'hses',sourceError:s.ymError};
+      const sample={quality:'good',at:result.angles?.at||result.pulsesAt,pulsesAt:result.pulsesAt,pulses:result.pulses.axes,axisCount:result.pulses.axisCount,axisNames:s.axisNames,tool:result.pulses.tool,group,intervalMs,durationMs:Date.now()-start,actualIntervalMs:s.lastStart===undefined?undefined:start-s.lastStart,modelQuality:'unmapped',source:'hses',sourceError:s.ymError};
       if(result.angles){
         sample.source='ymconnect';sample.degrees=result.angles.degrees;sample.controllerModel=result.angles.model;
         try{sample.joints=await angleJoints(s.model,result.angles,s.axisNames,result.pulses.axisCount,extensionRoot);sample.modelQuality='good';sample.mappingSource='controller-angles';}
@@ -67,7 +69,15 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   async function handle(input,d){if(!input.action.startsWith('robot')&&!input.action.startsWith('hses'))return;
     const s=get(d);
     switch(input.action){
-      case 'robotLoad':await load(d);await loadScene(d);break;
+      case 'robotLoad':await load(d);await loadScene(d);await loadGeometry(d);break;
+      case 'robotGeometryLocal':await loadGeometry(d,true);break;
+      case 'robotGeometryRead':{
+        requireOnline(session(d));const generation=epoch;
+        const files=await session(d).run('Cube- und Tool-Geometrie lesen',(client,signal)=>geometry.downloadGeometry(client,signal));
+        if(generation!==epoch||project.activeId!==d.id)break;
+        await geometry.saveSnapshot(project.folder(d),files,d,new Date().toISOString());await loadGeometry(d);break;
+      }
+      case 'robotGeometrySettings':await geometry.saveSettings(project.folder(d),input.settings);break;
       case 'robotSceneImport':{const controller=new AbortController();imports.add(controller);try{const files=await vscode.window.showOpenDialog({title:'STEP-Modelle zur Szene hinzufügen',filters:{STEP:['step','stp']},canSelectMany:true});for(const file of files||[]){controller.signal.throwIfAborted();if(file.scheme!=='file')throw new Error('Lokale STEP-Datei wählen.');await importStep(file.fsPath,project.folder(d),undefined,controller.signal);await loadScene(d);}}finally{imports.delete(controller);}break;}
       case 'robotSceneUpdate':await updateModel(project.folder(d),input.id,input.change||{});await loadScene(d);break;
       case 'robotPreset':{const preset=await vscode.window.showQuickPick(PRESETS,{title:'Mitgeliefertes Robotermodell wählen'});if(preset){pause();await importPreset(preset.id,context.extensionUri.fsPath,project.folder(d));await load(d);}break;}
