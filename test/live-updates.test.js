@@ -91,3 +91,77 @@ test('diagnostic tab starts recurring reads only when connected and discards a l
  const pending=poller.tick();while(!release)await new Promise(r=>setImmediate(r));engine.setVisible(d,false);release({...sample});await pending;await poller.tick();assert.equal(reads,3);assert.equal(engine.view(d).enabled,false);assert.equal(engine.view(d).sample.quality,'unknown');
  engine.setVisible(d,true);await poller.tick();assert.equal(reads,4);connected=false;await poller.tick();assert.equal(engine.view(d).enabled,false);
 });
+
+async function visibleSymbolFixture(t) {
+ const {createEngineering}=require('../src/studio-engineering');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-visible-symbols-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ await fs.writeFile(path.join(root,'.inform-symbols.json'),JSON.stringify({signals:Object.fromEntries(Array.from({length:9},(_,i)=>['IN#('+(i+1)+')','Signal '+(i+1)]))}));
+ const device={id:'visible',profile:'yrc1000micro',readOnly:true},project={root,activeId:device.id,device:()=>device,folder:()=>root};
+ let clock=Date.now(),connected=false,foreground=false,read=async(_,args)=>args.index+10;const calls=[],runs=[];
+ const poller=new LivePoller({autoStart:false,now:()=>clock});t.after(()=>poller.dispose());
+ const session={get connected(){return connected;},run:async(label,fn,options)=>{runs.push({label,options});return fn({},new AbortController().signal);}};
+ const engine=createEngineering({project,vscode:{window:{}},service:()=>({storage:root}),session:()=>session,poller,publish(){},monitorFactory:()=>({}),foregroundBusy:()=>foreground,now:()=>clock,robotFactory:()=>({execute:async(operation,args,options)=>{calls.push({operation,...args,options});return read(operation,args);}})});t.after(()=>engine.dispose());
+ await engine.handle({action:'readSymbols',tab:'variables'},device);engine.setCatalogVisible(device,true,'variables');
+ return {engine,device,project,poller,calls,runs,advance:ms=>{clock+=ms;},connect:value=>{connected=value;},foreground:value=>{foreground=value;},read:fn=>{read=fn;},keys:(keys,tab='variables')=>engine.setVisibleSymbols(device,{keys,tab})};
+}
+
+test('visible catalog polling reads only validated viewport addresses, refreshes them, prunes old values and expires stale samples',async t=>{
+ const f=await visibleSymbolFixture(t);
+ assert.equal(f.keys(['B0','B1','B1','B999','IN#(1)','invalid']),true);
+ assert.equal(f.keys('B0'),false);assert.equal(f.keys(Array(257).fill('B0')),false);assert.equal(f.keys(['B2'],'ios'),false);
+ await f.poller.tick();assert.equal(f.calls.length,0,'offline registrations never open a connection');
+ f.connect(true);await f.poller.tick();assert.deepEqual(f.calls.map(c=>c.operation+':'+c.index),['readB:0','readB:1']);
+ assert.ok(f.runs.every(r=>r.options.background===true));assert.ok(f.calls.every(c=>c.options.allowWrite===undefined));
+ assert.equal(f.engine.view(f.device).symbolValues.B1.value,11);assert.equal(f.engine.view(f.device).symbolPolling.count,2);
+ await f.poller.tick();assert.equal(f.calls.length,2,'reads use the shared interval, never accumulate');
+ f.advance(1000);await f.poller.tick();assert.equal(f.calls.length,4);
+ f.keys(['B3']);await f.poller.tick();assert.equal(f.calls.at(-1).index,3);assert.deepEqual(Object.keys(f.engine.view(f.device).symbolValues),['B3']);
+ f.advance(6000);assert.equal(f.engine.view(f.device).symbolValues.B3.quality,'unknown');
+ await f.poller.tick();assert.equal(f.engine.view(f.device).symbolValues.B3.quality,'good');
+ f.keys([]);const count=f.calls.length;await f.poller.tick();assert.equal(f.calls.length,count);
+});
+
+test('visible I/O bits share byte reads and tab changes cannot keep variable subscriptions running',async t=>{
+ const f=await visibleSymbolFixture(t);f.connect(true);f.keys(['B0']);
+ f.engine.setCatalogVisible(f.device,true,'ios');await f.poller.tick();assert.equal(f.calls.length,0);
+ assert.equal(f.keys(['B0'],'ios'),false);assert.equal(f.keys(['B0'],'variables'),false);
+ f.keys(Array.from({length:9},(_,i)=>'IN#('+(i+1)+')'),'ios');f.read(async(_,args)=>args.index===1?129:1);await f.poller.tick();
+ assert.deepEqual(f.calls.map(c=>[c.operation,c.index]),[['readIO',1],['readIO',2]]);
+ const values=f.engine.view(f.device).symbolValues;assert.equal(values['IN#(1)'].value,true);assert.equal(values['IN#(2)'].value,false);assert.equal(values['IN#(8)'].value,true);assert.equal(values['IN#(9)'].value,true);
+});
+
+test('visible reads yield between requests for foreground work and rotate slow batches within a bounded time slice',async t=>{
+ const f=await visibleSymbolFixture(t);f.connect(true);f.keys(['B0','B1','B2']);
+ f.read(async(_,args)=>{f.advance(600);return args.index;});await f.poller.tick();assert.deepEqual(f.calls.map(c=>c.index),[0]);
+ f.advance(400);await f.poller.tick();assert.deepEqual(f.calls.map(c=>c.index),[0,1]);
+ f.advance(400);await f.poller.tick();assert.deepEqual(f.calls.map(c=>c.index),[0,1,2]);
+ f.advance(400);f.read(async(_,args)=>{f.foreground(true);return args.index;});await f.poller.tick();assert.deepEqual(f.calls.map(c=>c.index),[0,1,2,0]);
+});
+
+test('viewport, tab, project, device and connection changes discard late catalog replies and stop obsolete reads',async t=>{
+ for(const mode of ['viewport','hidden','device','project','disconnect','pause']){
+  const f=await visibleSymbolFixture(t);f.connect(true);f.keys(['B0']);let release;
+  f.read(()=>new Promise(resolve=>{release=resolve;}));const pending=f.poller.tick();assert.ok(release);
+  if(mode==='viewport')f.keys(['B1']);
+  if(mode==='hidden')f.engine.setCatalogVisible(f.device,false,'variables');
+  if(mode==='device'){f.project.device=()=>({...f.device,id:'other'});f.project.activeId='other';}
+  if(mode==='project')f.project.root+='-other';
+  if(mode==='disconnect')f.connect(false);
+  if(mode==='pause')f.engine.pause();
+  release(77);await pending;assert.equal(f.engine.view(f.device).symbolValues.B0,undefined,mode);
+  f.read(async()=>99);f.advance(1000);await f.poller.tick();
+  assert.equal(f.calls.length,mode==='viewport'?2:1,mode);
+  if(mode==='viewport')assert.equal(f.engine.view(f.device).symbolValues.B1.value,99);
+ }
+});
+
+test('visible polling erases failed values, backs off and recovers without restarting the view',async t=>{
+ const f=await visibleSymbolFixture(t);f.connect(true);f.keys(['B0']);await f.poller.tick();
+ f.read(async()=>{throw Error('Read timeout');});f.advance(1000);await f.poller.tick();
+ assert.equal(f.engine.view(f.device).symbolValues.B0.quality,'unknown');assert.equal(f.engine.view(f.device).symbolValues.B0.value,undefined);
+ assert.match(f.engine.view(f.device).symbolValues.B0.reason,/timeout/);const count=f.calls.length;
+ f.advance(1000);await f.poller.tick();assert.equal(f.calls.length,count);
+ f.read(async()=>42);f.advance(4000);await f.poller.tick();assert.equal(f.engine.view(f.device).symbolValues.B0.value,42);
+ f.engine.setCatalogVisible(f.device,false);await f.poller.tick();assert.deepEqual(f.engine.view(f.device).symbolValues,{});
+ f.engine.setCatalogVisible(f.device,true,'variables');f.keys(['B1']);await f.poller.tick();assert.equal(f.engine.view(f.device).symbolValues.B1.value,42);
+});

@@ -614,6 +614,33 @@ test('diagnosis follows tab/panel visibility, connects on demand and cannot rest
  await h.handle({action:'disconnect',deviceId:'r1'});await h.handle({action:'viewTab',deviceId:'r1',tab:'diagnostics'});assert.equal(running,false);
 });
 
+test('visible symbol subscriptions require the current trusted local panel, device, project and catalog tab', async t => {
+  const f = await fixture(t), subscriptions = [], visibility = [];
+  const h = await workspaceHarness(t, { folders: [f.root], engineeringFactory: () => ({
+    view() {}, reset() {}, pause() {}, dispose() {}, async handle() {},
+    setCatalogVisible(device, visible, tab) { visibility.push({ id: device?.id, visible, tab }); },
+    setVisibleSymbols(device, input) { subscriptions.push({ id: device.id, ...input }); return true; }
+  }) });
+  await h.show();
+  const message = { action: 'visibleSymbols', deviceId: 'r1', root: f.root, tab: 'variables', keys: ['B000'] };
+  await h.handle(message); assert.equal(subscriptions.length, 0);
+  await h.handle({ action: 'viewTab', deviceId: 'r1', tab: 'variables' });
+  assert.deepEqual(visibility.at(-1), { id: 'r1', visible: true, tab: 'variables' });
+  await h.handle(message); assert.equal(subscriptions.length, 1);
+  for (const patch of [{ deviceId: 'old-device' }, { root: 'old-project' }, { tab: 'ios' }, { tab: 'files' }]) await h.handle({ ...message, ...patch });
+  assert.equal(subscriptions.length, 1);
+  h.visibility(false); assert.equal(visibility.at(-1).visible, false);
+  await h.handle(message); assert.equal(subscriptions.length, 1);
+  h.visibility(true);
+  h.vscode.workspace.isTrusted = false; await h.handle(message); assert.equal(subscriptions.length, 1);
+  h.vscode.workspace.isTrusted = true; h.vscode.env.remoteName = 'ssh-remote'; await h.handle(message); assert.equal(subscriptions.length, 1);
+  h.vscode.env.remoteName = undefined;
+  await h.handle({ action: 'viewTab', deviceId: 'r1', tab: 'ios' });
+  await h.handle(message); assert.equal(subscriptions.length, 1);
+  await h.handle({ ...message, tab: 'ios', keys: ['IN#(1)'] }); assert.equal(subscriptions.length, 2);
+  await h.handle({ action: 'viewTab', deviceId: 'r1', tab: 'files' }); assert.equal(visibility.at(-1).visible, false);
+});
+
 test('online name import selects every supported name file automatically and preserves robot isolation and backups',async t=>{
  const f=await fixture(t),{installNameFile}=require('../src/name-sync');await f.project.saveDevice({...device,id:'r2',folder:'robots/r2',name:'Other robot'});
  const first=f.project.folder(f.project.device('r1')),second=f.project.folder(f.project.device('r2'));

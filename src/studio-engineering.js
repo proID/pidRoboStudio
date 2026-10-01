@@ -17,24 +17,45 @@ const { canonicalVariable } = require('./symbol-map');
 const { format } = require('./language-service');
 const { LivePoller, pollInterval } = require('./studio-polling');
 
-function createEngineering({ project, vscode, context, service, session, dirty, publish, busy, requireOnline, comparison, refreshProject, snapshot, robotFactory = device => new HsesRobot(device), monitorFactory = device => new HsesMonitor(device), poller, monitorInterval = () => 1000 }) {
+function createEngineering({ project, vscode, context, service, session, dirty, publish, busy, foregroundBusy = () => false, requireOnline, comparison, refreshProject, snapshot, robotFactory = device => new HsesRobot(device), monitorFactory = device => new HsesMonitor(device), poller, monitorInterval = () => 1000, now = Date.now }) {
   const states = new Map(); let epoch = 0;
   const ownPoller = !poller; poller ||= new LivePoller({ busy });
   let lastEditor = vscode.window.activeTextEditor;
   const editorSubscription = vscode.window.onDidChangeActiveTextEditor?.(editor => { if (editor?.document.languageId === 'yaskawa-inform') lastEditor = editor; });
   const get = device => { if (!states.has(device.id)) states.set(device.id, { enabled: false, watches: device.watches || [], monitor: monitorFactory(device), sample: { quality: 'unknown', values: [] } }); return states.get(device.id); };
   const unknown = reason => ({ at: new Date().toISOString(), quality: 'unknown', values: [], errors: { connection: reason } });
-  function pause() { epoch++; for (const state of states.values()) { state.enabled = false; state.symbolValues = {}; state.sample = unknown('Diagnose angehalten'); state.waits = []; state.trace?.stop(); } }
+  function pauseDiagnostics() { epoch++; for (const state of states.values()) { state.enabled = false; state.sample = unknown('Diagnose angehalten'); state.waits = []; state.trace?.stop(); } }
+  function stopCatalog(state) { state.catalogGeneration = (state.catalogGeneration || 0) + 1; state.catalogVisible = false; state.catalogKeys = []; state.symbolValues = {}; }
+  function pause() { pauseDiagnostics(); for (const state of states.values()) stopCatalog(state); }
   function reset() { pause(); states.clear(); }
   function setVisible(device, visible) {
-    if (!visible) { pause(); return; }
+    if (!visible) { pauseDiagnostics(); return; }
     if (!device || !session(device).connected) return;
     const state = get(device); if (!state.enabled) { state.enabled = true; state.next = 0; }
+  }
+  function setCatalogVisible(device, visible, tab) {
+    for (const [id, state] of states) if ((!visible || id !== device?.id) && state.catalogVisible) stopCatalog(state);
+    if (visible && device) { const state = get(device); if (state.catalogTab !== tab || state.catalogRoot !== project.root || state.catalogDevice !== device) { stopCatalog(state); state.catalogTab = tab; state.catalogRoot = project.root; state.catalogDevice = device; } state.catalogVisible = true; }
+  }
+  function setVisibleSymbols(device, { keys, tab }) {
+    if (!device || project.device() !== device || !['variables', 'ios'].includes(tab) || !Array.isArray(keys) || keys.length > 256 || keys.some(key => typeof key !== 'string')) return false;
+    const state = get(device); if (!state.catalogVisible || state.catalogRoot !== project.root || state.catalogDevice !== device) return false;
+    if (state.catalogTab && state.catalogTab !== tab) return false;
+    const variableTypes = new Set(['B', 'I', 'D', 'R', 'S', 'P', 'BP', 'EX']);
+    const allowed = new Set((state.symbols?.rows || []).filter(row => row.readable && variableTypes.has(row.type) === (tab === 'variables')).map(row => row.key));
+    const next = [...new Set(keys)].filter(key => allowed.has(key));
+    if (JSON.stringify(next) === JSON.stringify(state.catalogKeys || [])) return false;
+    state.catalogGeneration = (state.catalogGeneration || 0) + 1;
+    state.catalogKeys = next; state.catalogNext = 0; state.catalogCursor = 0;
+    state.symbolValues = Object.fromEntries(Object.entries(state.symbolValues || {}).filter(([key]) => next.includes(key)));
+    return true;
   }
   function view(device) {
     if (!device) return {};
     const state = get(device); const sample = state.sample?.finished && Date.now() - Date.parse(state.sample.finished) > Math.max(5000, pollInterval(monitorInterval(),1000)*3) ? unknown('Werte veraltet') : state.sample;
-    return { enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbolValues: state.symbolValues || {}, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
+    const intervalMs = pollInterval(monitorInterval(), 1000);
+    const symbolValues = Object.fromEntries(Object.entries(state.symbolValues || {}).map(([key, value]) => [key, now() - Date.parse(value.at) > Math.max(5000, intervalMs * 3) ? { ...value, quality: 'unknown', reason: 'Wert veraltet' } : value]));
+    return { enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbolValues, symbolPolling: { enabled: !!state.catalogVisible && !!session(device).connected, count: state.catalogKeys?.length || 0, intervalMs }, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
   }
   async function sample(device, background = false) {
     const state = get(device), generation = epoch, start = Date.now(), intervalMs = pollInterval(monitorInterval(),1000);
@@ -65,6 +86,43 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
   }
   const removePoll = poller.add({ ready: () => { const d=project.device(); return !!d && get(d).enabled; }, due: () => get(project.device()).next || 0,
     run: async () => { const d=project.device(); if(session(d).connected) await sample(d,true); else { pause(); publish(); } } });
+  async function sampleSymbols(device) {
+    const state = get(device), generation = state.catalogGeneration, root = project.root, keys = state.catalogKeys.slice(), start = now();
+    state.catalogNext = start + pollInterval(monitorInterval(), 1000);
+    const current = () => state.catalogVisible && generation === state.catalogGeneration && project.root === root && project.device() === device && session(device).connected;
+    const cursor = state.catalogCursor || 0, ordered = keys.slice(cursor).concat(keys.slice(0, cursor));
+    try {
+      const result = await session(device).run('Sichtbare Variablen und I/Os lesen', async (_, signal) => {
+        const robot = robotFactory(device), bytes = new Map(), values = {};
+        let nextCursor = cursor;
+        for (const key of ordered) {
+          if (!current() || signal?.aborted) return;
+          // A foreground action waits only for the request already on the wire.
+          if (foregroundBusy() || (Object.keys(values).length && now() - start >= 500)) break;
+          const address = symbolAddress(key), id = address.kind + ':' + address.index;
+          if (!bytes.has(id)) bytes.set(id, await robot.execute('read' + address.kind, { index: address.index }, { signal }));
+          if (!current() || signal?.aborted) return;
+          const value = bytes.get(id);
+          values[key] = { value: address.bit === undefined ? value : !!(value & (1 << address.bit)), at: new Date(now()).toISOString(), quality: 'good' };
+          nextCursor = (keys.indexOf(key) + 1) % keys.length;
+        }
+        return { values, nextCursor };
+      }, { background: true });
+      if (!current() || !result) return;
+      state.symbolValues = { ...state.symbolValues, ...result.values }; state.catalogCursor = result.nextCursor;
+    } catch (error) {
+      if (!current()) return;
+      const at = new Date(now()).toISOString();
+      state.symbolValues = Object.fromEntries(keys.map(key => [key, { quality: 'unknown', reason: error.message, at }]));
+      state.catalogNext = now() + 5000;
+    }
+    publish();
+  }
+  const removeCatalogPoll = poller.add({
+    ready: () => { const device = project.device(), state = device && get(device); return !!state?.catalogVisible && state.catalogRoot === project.root && state.catalogDevice === device && !!state.catalogKeys?.length && !!session(device).connected; },
+    due: () => get(project.device()).catalogNext || 0,
+    run: () => sampleSymbols(project.device())
+  });
 
   async function folder(title) { const uri = (await vscode.window.showOpenDialog({ title, canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0]; if (uri && uri.scheme !== 'file') throw new Error('Lokalen Ordner wählen.'); return uri?.fsPath; }
   async function newDirectory(title) { const parent = await folder(title); if (!parent) return; const name = await vscode.window.showInputBox({ title: 'Name des neuen Unterordners', value: `pidRoboStudio-${Date.now()}`, validateInput: value => !/^[A-Za-z0-9_-]{1,80}$/.test(value) ? 'Buchstaben, Ziffern, _ und - verwenden.' : undefined }); return name && path.join(parent, name); }
@@ -269,6 +327,6 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
       default: return undefined;
     }
   }
-  return { handle, view, pause, reset, setVisible, dispose: () => { removePoll(); if(ownPoller)poller.dispose(); editorSubscription?.dispose(); reset(); } };
+  return { handle, view, pause, reset, setVisible, setCatalogVisible, setVisibleSymbols, dispose: () => { removePoll(); removeCatalogPoll(); if(ownPoller)poller.dispose(); editorSubscription?.dispose(); reset(); } };
 }
 module.exports = { createEngineering };

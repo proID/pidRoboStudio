@@ -187,6 +187,8 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 .catalog-toolbar label{font-size:11px;gap:6px}
 .catalog-toolbar select{max-width:190px}
 .catalog-refresh{margin-left:auto}
+.catalog-live{color:var(--success);font-size:11px}
+.symbol-value small{display:inline;margin-left:6px;font-size:10px;font-variant-numeric:tabular-nums}
 .catalog-summary{font-size:11px;margin:0 12px 8px;color:var(--muted)}
 .catalog-warnings{font-size:11px;padding:0 12px;color:var(--muted)}
 .catalog-warnings summary{padding:4px 0}

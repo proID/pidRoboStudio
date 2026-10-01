@@ -262,6 +262,7 @@ window.addEventListener('message', event => {
 send('ready');
 // Expire displayed values even when a long request or host interruption prevents updates.
 setInterval(() => {
+  window.pidEngineering?.expireValues();
   const sample = state.engineering?.sample;
   if (sample?.finished && sample.quality !== 'unknown' && Date.now() - Date.parse(sample.finished) > Math.max(5000,(sample.intervalMs||1000)*3)) {
     state.engineering.sample = { quality: 'unknown', values: [], errors: { freshness: 'Werte veraltet' } };

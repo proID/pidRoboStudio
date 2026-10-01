@@ -22,6 +22,7 @@ function registerStudio(context, vscode) {
   function syncDiagnosis() {
     const active = ['diagnostics','robot'].includes(visibleTab) && panel?.visible !== false;
     engineering.setVisible?.(project.device(), active);
+    engineering.setCatalogVisible?.(project.device(), ['variables', 'ios'].includes(visibleTab) && panel?.visible !== false, visibleTab);
     const current = sessions.get(project.activeId);
     if (!active && current?.operation === 'Live-Diagnose lesen') current.cancel();
   }
@@ -153,6 +154,12 @@ function registerStudio(context, vscode) {
       publish(); return;
     }
     if (input.action === 'ready') { publish(); return; }
+    if (input.action === 'visibleSymbols') {
+      if (!panel || panel.visible === false || !vscode.workspace.isTrusted || vscode.env.remoteName || input.deviceId !== project.activeId || input.root !== project.root || input.tab !== visibleTab || !['variables', 'ios'].includes(visibleTab)) return;
+      engineering.setCatalogVisible(project.device(), true, visibleTab);
+      if (engineering.setVisibleSymbols(project.device(), input)) publish();
+      return;
+    }
     if(input.action==='robotGeometrySettings') {
       if(!panel||!vscode.workspace.isTrusted||input.deviceId!==project.activeId)return;
       const device=project.device(),root=project.root;
@@ -220,7 +227,7 @@ function registerStudio(context, vscode) {
         case 'refresh': if (project.root) await open(project.root); break;
         case 'connect':
           if (vscode.env.remoteName) throw new Error('Roboterverbindungen im Studio benötigen ein lokales VS-Code-Fenster. SSH/WSL ist für diesen Pilot nicht freigegeben.');
-          await session(device).connect(); if (['diagnostics','robot'].includes(visibleTab)) syncDiagnosis(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
+          await session(device).connect(); syncDiagnosis(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
         case 'compare': {
           const current = session(device); requireOnline(current);
           comparisons.set(device.id, await current.run('Vergleichen', (client, signal) => service(device).compare(client, input.types, signal, input.names?.length ? input.names : undefined))); nextTab = 'compare'; break;
@@ -389,7 +396,7 @@ function registerStudio(context, vscode) {
     if (current.snapshot().state !== 'online' || !current.connected) throw new Error('Zuerst Verbindung prüfen.');
   }
   const engineering = createEngineering({ project, vscode, context, service, session, dirty, publish, requireOnline, poller, monitorInterval,
-    busy: () => working || !panel || [...sessions.values()].some(item => item.busy), comparison: id => comparisons.get(id), refreshProject: open,
+    busy: () => working || !panel || [...sessions.values()].some(item => item.busy), foregroundBusy: () => working || !vscode.workspace.isTrusted, comparison: id => comparisons.get(id), refreshProject: open,
     snapshot: async (title, before, after) => {
       const key = crypto.randomBytes(12).toString('hex'); const left = vscode.Uri.parse(`inform-snapshot:/${key}/before.JBI`), right = vscode.Uri.parse(`inform-snapshot:/${key}/after.JBI`);
       snapshots.set(left.toString(), before); snapshots.set(right.toString(), after); await vscode.commands.executeCommand('vscode.diff', left, right, title);

@@ -18,18 +18,49 @@
   const catalogFilter = { variables: 'all', ios: 'all' };
   const catalogRowSelection = { variables: undefined, ios: undefined };
   const catalogDetailExpanded = { variables: false, ios: false };
-  let catalogKey;
+  let catalogKey, catalogView, viewportObserver, viewportResize, viewportTimer, viewportSubscription, forceViewport = false;
+  const visibleRows = new Set();
+  function stopViewport(notify = true) {
+    clearTimeout(viewportTimer); viewportObserver?.disconnect(); viewportResize?.disconnect(); visibleRows.clear();
+    if (notify && viewportSubscription && lastContext) lastContext.send('visibleSymbols', { ...viewportSubscription, keys: [] });
+    if (notify) viewportSubscription = undefined; catalogView = undefined;
+  }
+  function scheduleViewport(force = false) {
+    forceViewport ||= force; clearTimeout(viewportTimer);
+    viewportTimer = setTimeout(() => {
+      if (!catalogView || !lastContext) return;
+      const { state, tab, root, send } = lastContext, { wrap, rows } = catalogView;
+      const bounds = wrap.getBoundingClientRect(), header = wrap.querySelector('thead')?.getBoundingClientRect();
+      const top = Math.max(bounds.top, header?.bottom || bounds.top), bottom = bounds.bottom;
+      const keys = document.hidden || root.hidden || !['variables', 'ios'].includes(tab) || bounds.height <= 0 ? [] : [...visibleRows].filter(node => {
+        const box = node.getBoundingClientRect(); return box.bottom > top && box.top < bottom;
+      }).sort((a, b) => a.sectionRowIndex - b.sectionRowIndex).map(node => rows.get(node)).filter(row => row?.readable).map(row => row.key).slice(0, 256);
+      const next = { deviceId: state.activeId, root: state.root, tab, keys };
+      if (forceViewport || JSON.stringify(next) !== JSON.stringify(viewportSubscription)) { viewportSubscription = next; forceViewport = false; send('visibleSymbols', next); }
+    }, 100);
+  }
+  function watchViewport(wrap, rows) {
+    viewportObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) visibleRows.add(entry.target); else visibleRows.delete(entry.target);
+      scheduleViewport();
+    }, { root: wrap });
+    for (const row of rows.keys()) viewportObserver.observe(row);
+    viewportResize = new ResizeObserver(() => scheduleViewport()); viewportResize.observe(wrap);
+    wrap.addEventListener('scroll', () => scheduleViewport(), { passive: true });
+  }
+  document.addEventListener('visibilitychange', () => scheduleViewport(true));
   const expandedUsages = new Set();
   function renderCatalog(context) {
     const { state, tab, root, send } = context;
     const catalog = state.engineering?.symbols;
     const types = tab === 'variables' ? ['B', 'I', 'D', 'S', 'P', 'R', 'BP', 'EX'] : ['IN', 'OT', 'IG', 'OG', 'IGH', 'OGH', 'IGU', 'OGU', 'EXIN', 'EXOUT', 'MREG', 'IO'];
-    const key = JSON.stringify([scope, tab, catalog, state.busy, state.connection?.state, state.devices, state.engineering?.symbolValues, catalogSelection[tab], catalogFilter[tab]]);
-    if (catalogKey === key && root.querySelector('[data-symbol-catalog]')) return;
+    const key = JSON.stringify([scope, tab, catalog, state.busy, state.connection?.state, state.devices, catalogSelection[tab], catalogFilter[tab]]);
+    if (catalogKey === key && catalogView && root.querySelector('[data-symbol-catalog]')) { catalogView.updateValues(state); if (!state.engineering?.symbolPolling?.count) scheduleViewport(true); return; }
+    const previous = root.querySelector('[data-symbol-catalog]');
+    stopViewport(previous?.dataset.catalogScope !== scope || previous?.dataset.symbolCatalog !== tab || previous?.dataset.catalogType !== catalogSelection[tab] || previous?.dataset.catalogFilter !== catalogFilter[tab]);
     catalogKey = key;
     const panel = el('section', undefined, 'engineering-card'); panel.dataset.symbolCatalog = tab;
     panel.dataset.catalogScope = scope; panel.dataset.catalogType = catalogSelection[tab]; panel.dataset.catalogFilter = catalogFilter[tab];
-    const previous = root.querySelector('[data-symbol-catalog]');
     const focusId = root.contains(document.activeElement) ? document.activeElement.id : undefined;
     const controls = el('div', undefined, 'catalog-toolbar');
     controls.append(el('h3', tab === 'variables' ? 'Variablen' : 'I/Os'));
@@ -45,6 +76,7 @@
     select.value = catalogFilter[tab];
     select.onchange = () => { catalogFilter[tab] = select.value; renderCatalog(lastContext); };
     label.append(select); controls.append(label);
+    const live = el('span', 'Live · sichtbare Einträge', 'catalog-live'); live.hidden = state.connection?.state !== 'online'; controls.append(live);
     const refresh = el('button', 'Aktualisieren', 'catalog-refresh'); refresh.id = 'catalogRefresh'; refresh.disabled = !!state.busy || !state.activeId; refresh.onclick = () => send('readSymbols'); controls.append(refresh); panel.append(controls);
     const rows = catalog?.rows || [];
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (catalogFilter[tab] === 'named' ? !!r.name.trim() : catalogFilter[tab] === 'used' ? !!r.usages.length : catalogFilter[tab] === 'unused' ? !r.usages.length : true));
@@ -53,7 +85,7 @@
     if (!rowByKey.has(catalogRowSelection[tab])) catalogRowSelection[tab] = filtered[0]?.key;
     const online = state.connection?.state === 'online';
     const activeDevice = state.devices.find(d => d.id === state.activeId);
-    const rowNodes = new Map(), selectionButtons = new Map();
+    const rowNodes = new Map(), selectionButtons = new Map(), valueNodes = new Map();
     const actions = el('div', undefined, 'catalog-actions'), selectionLabel = el('span', undefined, 'catalog-selection');
     const read = el('button', 'Lesen'), rename = el('button', 'Name ändern'), write = el('button', 'Wert ändern'), details = el('button', 'Details');
     read.id = 'catalogRead'; rename.id = 'catalogRename'; write.id = 'catalogWrite'; details.id = 'catalogDetails';
@@ -135,9 +167,7 @@
         selectRow(filtered[index].key); const next = selectionButtons.get(filtered[index].key); next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' });
       };
       selectionButtons.set(r.key, address);
-      const sample = state.engineering?.symbolValues?.[r.key];
-      const valueCell = el('div', sample && online ? (typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : 'Nicht gelesen');
-      if (sample && online) valueCell.append(el('small', ' · Gelesen ' + timestamp(sample.at)));
+      const valueCell = el('div', r.readable ? 'Nicht gelesen' : 'Nicht unterstützt', 'symbol-value'); valueNodes.set(r.key, valueCell);
       const jobs = [...new Set(r.usages.map(usage => usage.job))];
       const usages = r.usages.length ? el('button', jobs.join(', ') + ' (' + r.usages.length + ')', 'symbol-usages') : 'Keine statische Verwendung';
       if (typeof usages !== 'string') { usages.setAttribute('aria-label', 'Verwendungen von ' + r.address + ' anzeigen'); usages.onclick = () => selectRow(r.key, true); }
@@ -169,6 +199,23 @@
     scroll.tabIndex = 0; scroll.setAttribute('role', 'region');
     scroll.setAttribute('aria-label', tab === 'variables' ? 'Variableneinträge' : 'IO-Einträge');
     scroll.scrollTop = scrollTop; scroll.scrollLeft = scrollLeft;
+    let knownValues = new Set();
+    catalogView = { wrap: scroll, rows: new Map([...rowNodes].map(([key, node]) => [node, rowByKey.get(key)])), updateValues(nextState) {
+      const values = nextState.engineering?.symbolValues || {}, nextKeys = new Set(Object.keys(values));
+      for (const key of new Set([...knownValues, ...nextKeys])) {
+        const node = valueNodes.get(key); if (!node) continue;
+        const sample = values[key], fresh = sample && sample.quality !== 'unknown' && Date.now() - Date.parse(sample.at) <= Math.max(5000, (nextState.engineering?.symbolPolling?.intervalMs || 1000) * 3);
+        const valid = fresh && nextState.connection?.state === 'online';
+        const display = valid ? (typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : sample ? 'Unbekannt' : 'Nicht gelesen';
+        const at = valid ? timestamp(sample.at) : '', signature = JSON.stringify([display, at, sample?.reason]);
+        if (node.dataset.valueSignature === signature) continue;
+        node.dataset.valueSignature = signature; node.replaceChildren(el('span', display));
+        if (at) node.append(el('small', at));
+        node.title = valid ? 'Gelesen: ' + new Date(sample.at).toLocaleString() : sample?.reason || (sample ? 'Wert veraltet oder Verbindung nicht verfügbar' : '');
+      }
+      knownValues = nextKeys;
+    } };
+    catalogView.updateValues(state); watchViewport(scroll, catalogView.rows);
     if (focusId) root.querySelector('#' + focusId)?.focus({ preventScroll: true });
   }
   let diagnosticView, diagnosticScope, staticKey, staticNode;
@@ -289,6 +336,7 @@
   }
   function render(context) {
     lastContext = context; const { state, tab, send, root, detail } = context, data = state.engineering || {};
+    if (!['variables', 'ios'].includes(tab) && catalogView) stopViewport();
     const nextScope = `${state.root}/${state.activeId}`;
     if (scope !== nextScope) { scope = nextScope; catalogSelection.variables = 'B'; catalogSelection.ios = 'IN'; catalogFilter.variables = catalogFilter.ios = 'all'; catalogRowSelection.variables = catalogRowSelection.ios = undefined; catalogDetailExpanded.variables = catalogDetailExpanded.ios = false; expandedUsages.clear(); watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
     if (!['diagnostics','robot'].includes(tab)) stopReplay();
@@ -335,5 +383,5 @@
     staticNode=root.firstChild;
     if (focus) { const node = document.getElementById(focus.id); if (node) { node.focus({ preventScroll: true }); if (typeof node.setSelectionRange === 'function' && focus.start !== null) node.setSelectionRange(focus.start, focus.end); } }
   }
-  window.pidEngineering = { render };
+  window.pidEngineering = { render, expireValues: () => { if (catalogView && lastContext) catalogView.updateValues(lastContext.state); } };
 })();
