@@ -3,6 +3,16 @@
   const el = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
   const pretty = value => value === undefined ? '—' : typeof value === 'boolean' ? (value ? 'ON' : 'OFF') : String(value);
   const timestamp = value => value ? new Date(value).toLocaleTimeString() : '—';
+  function positionValue(display) {
+    const block = el('div', undefined, 'position-value');
+    const meta = el('div', undefined, 'position-meta'); meta.append(el('strong', display.title));
+    for (const [label, value] of display.metadata) meta.append(el('span', label + ' ' + value));
+    const axes = el('dl', undefined, 'position-components');
+    for (const axis of display.axes.slice(0, 6)) { const item = el('div'); item.append(el('dt', axis.label + ' · ' + axis.unit), el('dd', axis.text)); axes.append(item); }
+    block.append(meta, axes);
+    if (display.axes.length > 6) block.append(el('div', display.axes.slice(6).map(axis => axis.label + ': ' + axis.text + ' ' + axis.unit).join(' · '), 'position-extra'));
+    return block;
+  }
   const card = (title, ...children) => { const node = el('section', undefined, 'engineering-card'); node.append(el('h3', title), ...children); return node; };
   function table(headings, rows) {
     const table = el('table'), head = el('tr'), body = el('tbody');
@@ -60,6 +70,7 @@
     stopViewport(previous?.dataset.catalogScope !== scope || previous?.dataset.symbolCatalog !== tab || previous?.dataset.catalogType !== catalogSelection[tab] || previous?.dataset.catalogFilter !== catalogFilter[tab]);
     catalogKey = key;
     const panel = el('section', undefined, 'engineering-card'); panel.dataset.symbolCatalog = tab;
+    panel.classList.toggle('position-catalog', ['P', 'BP', 'EX'].includes(catalogSelection[tab]));
     panel.dataset.catalogScope = scope; panel.dataset.catalogType = catalogSelection[tab]; panel.dataset.catalogFilter = catalogFilter[tab];
     const focusId = root.contains(document.activeElement) ? document.activeElement.id : undefined;
     const controls = el('div', undefined, 'catalog-toolbar');
@@ -206,12 +217,13 @@
         const node = valueNodes.get(key); if (!node) continue;
         const sample = values[key], fresh = sample && sample.quality !== 'unknown' && Date.now() - Date.parse(sample.at) <= Math.max(5000, (nextState.engineering?.symbolPolling?.intervalMs || 1000) * 3);
         const valid = fresh && nextState.connection?.state === 'online';
+        const position = valid && window.pidPositionValues?.positionDisplay(sample.value, rowByKey.get(key)?.type);
         const display = valid ? (typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : sample ? 'Unbekannt' : 'Nicht gelesen';
         const at = valid ? timestamp(sample.at) : '', signature = JSON.stringify([display, at, sample?.reason]);
         if (node.dataset.valueSignature === signature) continue;
-        node.dataset.valueSignature = signature; node.replaceChildren(el('span', display));
+        node.dataset.valueSignature = signature; node.replaceChildren(position ? positionValue(position) : el('span', display));
         if (at) node.append(el('small', at));
-        node.title = valid ? 'Gelesen: ' + new Date(sample.at).toLocaleString() : sample?.reason || (sample ? 'Wert veraltet oder Verbindung nicht verfügbar' : '');
+        node.title = valid ? 'Gelesen: ' + new Date(sample.at).toLocaleString() + (position ? '\nRohwert: ' + JSON.stringify(sample.value) : '') : sample?.reason || (sample ? 'Wert veraltet oder Verbindung nicht verfügbar' : '');
       }
       knownValues = nextKeys;
     } };

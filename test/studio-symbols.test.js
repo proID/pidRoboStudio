@@ -6,6 +6,39 @@ const os = require('node:os');
 const path = require('node:path');
 const { readSymbolCatalog } = require('../src/studio-symbols');
 const { parseNameFile } = require('../src/name-file-import');
+const { positionDisplay } = require('../resources/position-values');
+
+test('position display converts Cartesian coordinates with full controller precision and preserves raw data and metadata', () => {
+ const value = {type:16,figure:0,tool:1,user:0,extended:0,axes:[12083,-167750,-80408,8260,-125455,-114529,100,-20]}, before = structuredClone(value);
+ const display = positionDisplay(value);
+ assert.equal(display.title,'Basis');
+ assert.deepEqual(display.axes.map(axis=>axis.label),['X','Y','Z','Rx','Ry','Rz','Achse 7','Achse 8']);
+ assert.deepEqual(display.axes.map(axis=>axis.text),['12,083','-167,750','-80,408','0,8260','-12,5455','-11,4529','100','-20']);
+ assert.deepEqual(display.axes.map(axis=>axis.unit),['mm','mm','mm','°','°','°','Rohwert','Rohwert']);
+ assert.deepEqual(display.metadata,[['Tool',1],['User',0],['Konfig.',0],['Erweitert',0]]);
+ assert.deepEqual(value,before);
+ for(const [type,title] of [[17,'Roboter'],[18,'User'],[19,'Tool']]) assert.equal(positionDisplay({...value,type}).title,title);
+});
+
+test('pulse and unknown position types never become Cartesian values or invented external-axis units', () => {
+ const value={type:0,axes:[0,-167750,2147483647,-2147483648,5,6,7,8]};
+ const display=positionDisplay(value);
+ assert.equal(display.title,'Pulsposition');assert.equal(display.axes[1].text,'-167750');assert.ok(display.axes.every(axis=>axis.unit==='Pulse'));
+ assert.deepEqual(display.axes.slice(0,6).map(axis=>axis.label),['S','L','U','R','B','T']);
+ assert.equal(positionDisplay(value,'EX').axes[0].label,'Achse 1');assert.equal(positionDisplay(value,'BP').axes[0].label,'Achse 1');
+ const unknown=positionDisplay({...value,type:99});assert.equal(unknown.title,'Typ 99');assert.equal(unknown.axes[1].text,'-167750');assert.ok(unknown.axes.every(axis=>axis.unit==='Rohwert'));
+ assert.equal(positionDisplay({...value,type:16},'EX').axes[1].text,'-167750');
+ assert.equal(positionDisplay({...value,type:16},'BP').axes[1].text,'-167,750');
+});
+
+test('position display handles missing or malformed components without fabricating zeroes', () => {
+ for(const value of [undefined,7,'position',{}, {axes:'invalid'}]) assert.equal(positionDisplay(value),undefined);
+ assert.equal(positionDisplay({type:16,axes:[1]},'B'),undefined);
+ const display=positionDisplay({type:16,axes:[1,undefined,NaN,Infinity,null,'10']});
+ assert.deepEqual(display.axes.map(axis=>axis.text),['0,001','—','—','—','—','—']);
+ assert.deepEqual(display.metadata,[]);
+ assert.equal(positionDisplay({type:0,axes:[1,2]}).axes.length,2);
+});
 test('catalog combines unnamed slots, usages and aliases without mixing devices', async t => {
  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pid-symbols-'));
  t.after(() => fs.rm(root, { recursive: true, force: true }));

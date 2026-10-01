@@ -31,6 +31,15 @@ state.engineering.symbols = { warnings: [], rows: [
   { key: 'OT#(1)', address: 'OT#(1)', type: 'OT', name: 'Start', description: '', usages: [] }
 ] };
 state.engineering.symbols.rows.push({key:'IO[2701]',address:'IO[2701]',type:'IO',name:'',description:'',usages:[]});
+const demoPositions = {
+  P0: { type: 16, figure: 0, tool: 1, user: 1, extended: 0, axes: [12083, -167750, -80408, 8260, -125455, -114529, 0, 0] },
+  P1: { type: 16, figure: 0, tool: 2, user: 0, extended: 0, axes: [400000, 712759, 500000, 1747307, -894871, 944607, 0, 0] },
+  P2: { type: 18, figure: 4, tool: 1, user: 3, extended: 0, axes: [460000, 550000, 600000, 800000, 900000, 0, 0, 0] },
+  P3: { type: 0, figure: 2, tool: 1, user: 0, extended: 1, axes: [12083, -167750, -80408, 8260, -125455, -114529, 100, -20] },
+  BP0: { type: 16, axes: [150000, 0, -25000, 0, 0, 0, 0, 0] },
+  EX0: { type: 0, axes: [20000, -3000, 0, 0, 0, 0, 0, 0] }
+};
+for (const key of Object.keys(demoPositions).filter(key => key !== 'P0')) state.engineering.symbols.rows.push({ key, address: key.replace(/\d+/, number => number.padStart(3, '0')), type: key.replace(/\d+/, ''), name: '', description: '', usages: [] });
 if (process.argv.includes('--catalog-scroll')) {
   state.engineering.symbols.warnings = Array.from({length:80}, (_, index) => 'Anzeigename „DoppelterName' + index + '“ wird für B061 und B084 verwendet.');
   for (let index = 2; index < 128; index++) state.engineering.symbols.rows.push({key:'B'+index,address:'B'+String(index).padStart(3,'0'),type:'B',name:'',description:'',usages:[]});
@@ -48,10 +57,12 @@ state.mcp={running:false,tools:require('../src/mcp-contract').TOOLS.map(t=>({nam
 const previewMeshes=await require('../src/studio-scene').convertStep(fs.readFileSync(path.join(__dirname,'../node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp')));
 const mock = `const EXCLUDED = new Set(${JSON.stringify([...require('../src/studio-project').EXCLUDED])}); const defaultDeviceFolder = ${require('../src/studio-project').defaultDeviceFolder.toString()}; let demoScene={models:[]}; const demo = ${JSON.stringify(state)}; let demoSymbolKeys=[],demoVisibleTab='files',demoReadCount=0;
 function demoSymbolPolling() { demo.engineering.symbolPolling={enabled:['variables','ios'].includes(demoVisibleTab)&&demo.connection.state==='online',count:demoSymbolKeys.length,intervalMs:1000}; }
+const demoPositions=${JSON.stringify(demoPositions)};
+function demoSymbolValue(key) { return demoPositions[key] || (key.includes('#')?!!((demoReadCount+Number(key.match(/\\d+/)?.[0]||0))%2):demoReadCount+Number(key.match(/\\d+/)?.[0]||0)); }
 function readDemoSymbols() {
   demoSymbolPolling(); if(!demo.engineering.symbolPolling.enabled||!demoSymbolKeys.length||document.hidden)return;
   demo.engineering.symbolValues ||= {}; demoReadCount++;
-  for(const key of demoSymbolKeys)demo.engineering.symbolValues[key]={value:key.includes('#')?!!((demoReadCount+Number(key.match(/\\d+/)?.[0]||0))%2):demoReadCount+Number(key.match(/\\d+/)?.[0]||0),at:new Date().toISOString(),quality:'good'};
+  for(const key of demoSymbolKeys)demo.engineering.symbolValues[key]={value:demoSymbolValue(key),at:new Date().toISOString(),quality:'good'};
   document.body.dataset.previewReadKeys=JSON.stringify(demoSymbolKeys);document.body.dataset.previewReadCount=String(demoReadCount);
   window.dispatchEvent(new MessageEvent('message',{data:{type:'state',state:structuredClone(demo)}}));
 }
@@ -69,7 +80,7 @@ window.previewMessages = []; function acquireVsCodeApi() { return { postMessage:
   if (['robotLoad','robotDemo','robotImport','robotPreset'].includes(message.action)) { setTimeout(()=>window.dispatchEvent(new MessageEvent('message',{data:{type:'robotModel',deviceId:demo.activeId,root:demo.root,model:${JSON.stringify(demoModel)}}})),20); }
   if (['readSymbolValue','editSymbolValue'].includes(message.action)) {
     demo.engineering.symbolValues ||= {};
-    demo.engineering.symbolValues[message.key] = {value: message.action === 'editSymbolValue' ? 42 : 7,at:new Date().toISOString()};
+    demo.engineering.symbolValues[message.key] = {value: message.action === 'editSymbolValue' ? 42 : demoSymbolValue(message.key),at:new Date().toISOString()};
   }
   if (message.action === 'mcpStart') demo.mcp.running=true;
   if (message.action === 'mcpStop') demo.mcp.running=false;
@@ -100,7 +111,7 @@ const server = http.createServer((req, res) => {
     const html = studioHtml({ nonce: 'preview', script: '/studio.js', style: '/studio.css', cspSource: "'self'" }).replace('<script nonce="preview" src=', `<script nonce="preview">${mock}</script><script nonce="preview" src=`);
     res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html); return;
   }
-  if (['/file-groups.js', '/studio.js', '/studio-engineering.js', '/robot-viewer.js', '/studio.css', '/pidvision-logo.png'].includes(req.url)) { res.setHeader('Content-Type', req.url.endsWith('.png') ? 'image/png' : req.url.endsWith('.js') ? 'text/javascript' : 'text/css'); res.end(fs.readFileSync(path.join(__dirname, '..', 'resources', req.url.slice(1)))); return; }
+  if (['/file-groups.js', '/studio.js', '/studio-engineering.js', '/position-values.js', '/robot-viewer.js', '/studio.css', '/pidvision-logo.png'].includes(req.url)) { res.setHeader('Content-Type', req.url.endsWith('.png') ? 'image/png' : req.url.endsWith('.js') ? 'text/javascript' : 'text/css'); res.end(fs.readFileSync(path.join(__dirname, '..', 'resources', req.url.slice(1)))); return; }
   res.writeHead(404); res.end();
 });
 server.listen(4179, '127.0.0.1', () => console.log('Studio UI preview: http://127.0.0.1:4179 (synthetic data only)'));
