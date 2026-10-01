@@ -43,6 +43,7 @@ function render() {
   const device = state.devices.find(item => item.id === state.activeId);
   $('welcome').hidden = !!device || !$('deviceEditor').hidden;
   $('engineering').hidden = !device || !$('deviceEditor').hidden;
+  $('devicePicker').hidden = !device || !$('deviceEditor').hidden;
   $('addDevice').disabled = !state.projectName || state.busy;
   $('welcomeAddDevice').disabled = $('addDevice').disabled;
   $('projectDocs').disabled = !state.projectName || state.busy;
