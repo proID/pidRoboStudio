@@ -7,6 +7,14 @@
 - Persist independent overlay switches, individual Cube visibility, tool selection and model references per robot; include settings and snapshots in project archives.
 - Interpret base-coordinate Cube headers correctly so valid zones are shown; keep pulse-based axis interference out of the Cube display.
 
+## 0.6.3 — 2026-10-01
+
+- Use the PIDVISION logo and a compact layout with project and robot dropdowns, grouped navigation and a larger working area.
+- Put the robot selector in the header and Engineering beside the device list; provide compact shared actions and keyboard navigation in variable and I/O catalogs.
+- Automatically read only visible variables and I/Os while connected, updating the subscription on scrolling and filtering; pause background reads for foreground actions and discard stale replies after scope changes.
+- Display position variables as labeled coordinates in mm and degrees or individual pulse axes, with tool, frame and configuration metadata; preserve raw values and full controller precision.
+- Correct packaged Windows host checks for equivalent paths with different letter casing.
+
 ## 0.6.2 — 2026-09-28
 
 - Read and edit values directly in variable and IO catalogs, including full position data and network input bytes.
