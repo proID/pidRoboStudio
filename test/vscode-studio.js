@@ -79,12 +79,16 @@ async function run() {
       checks.push('official MCP client via bundled Electron runtime/stdio into live IDE: tools, project, HC20 model');
     } finally { await client.close(); await vscode.commands.executeCommand('inform.studio.mcp.stop'); }
     for (const robot of ['r1', 'r2']) {
+      const inRobot = file => {
+        const relative = path.relative(path.join(root, 'robots', robot), file);
+        return !!relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+      };
       const source = vscode.Uri.file(path.join(root, 'robots', robot, 'MAIN.JBI'));
       const document = await vscode.workspace.openTextDocument(source); await vscode.window.showTextDocument(document);
       const definitions = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', source, new vscode.Position(4, 11));
-      assert.equal(definitions.length, 1); assert.ok(definitions[0].uri.fsPath.includes(path.join('robots', robot, 'TEST.JBI')));
+      assert.equal(definitions.length, 1); assert.ok(inRobot(definitions[0].uri.fsPath)); assert.equal(path.basename(definitions[0].uri.fsPath).toUpperCase(), 'TEST.JBI');
       const references = await vscode.commands.executeCommand('vscode.executeReferenceProvider', source, new vscode.Position(5, 6));
-      assert.ok(references.length > 0); assert.ok(references.every(item => item.uri.fsPath.includes(path.join('robots', robot))));
+      assert.ok(references.length > 0); assert.ok(references.every(item => inRobot(item.uri.fsPath)), JSON.stringify(references.map(item => item.uri.fsPath)));
       checks.push(`${robot}: scoped definitions and references`);
     }
     const html = await vscode.commands.executeCommand('inform.studio.open');
