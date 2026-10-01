@@ -115,7 +115,7 @@ function registerStudio(context, vscode) {
     if (panel) { panel.reveal(); return; }
     panel = vscode.window.createWebviewPanel('informStudio', 'pidRoboStudio', vscode.ViewColumn.One, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'resources')] });
     const asset = name => panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'resources', name)).toString();
-    panel.webview.html = studioHtml({ nonce: crypto.randomBytes(24).toString('hex'), script: asset('studio.js'), engineeringScript: asset('studio-engineering.js'), robotScript: asset('robot-viewer.js'), style: asset('studio.css'), cspSource: panel.webview.cspSource });
+    panel.webview.html = studioHtml({ nonce: crypto.randomBytes(24).toString('hex'), script: asset('studio.js'), engineeringScript: asset('studio-engineering.js'), robotScript: asset('robot-viewer.js'), style: asset('studio.css'), logo: asset('pidvision-logo.png'), cspSource: panel.webview.cspSource });
     panel.webview.onDidReceiveMessage(handle, undefined, context.subscriptions);
     let panelVisible = panel.visible !== false;
     panel.onDidChangeViewState?.(() => { const visible = panel.visible !== false; if (visible === panelVisible) return; panelVisible = visible; viewEpoch++; syncDiagnosis(); publish(); }, undefined, context.subscriptions);

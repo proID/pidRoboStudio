@@ -15,44 +15,57 @@
   const stopReplay = () => { clearInterval(replayTimer); replayTimer = undefined; };
   const valuesTable = values => table(['Adresse', 'Name', 'Wert', 'Qualität', 'Zeit'], (values || []).map(v => [v.key, v.name, v.quality === 'good' ? pretty(v.value) : 'Unbekannt', v.quality === 'good' ? 'Gültig' : 'Unbekannt', timestamp(v.at)]));
   const catalogSelection = { variables: 'B', ios: 'IN' };
-  const catalogNamed = { variables: false, ios: false };
+  const catalogFilter = { variables: 'all', ios: 'all' };
+  const catalogRowSelection = { variables: undefined, ios: undefined };
+  const catalogDetailExpanded = { variables: false, ios: false };
   let catalogKey;
   const expandedUsages = new Set();
   function renderCatalog(context) {
     const { state, tab, root, send } = context;
     const catalog = state.engineering?.symbols;
     const types = tab === 'variables' ? ['B', 'I', 'D', 'S', 'P', 'R', 'BP', 'EX'] : ['IN', 'OT', 'IG', 'OG', 'IGH', 'OGH', 'IGU', 'OGU', 'EXIN', 'EXOUT', 'MREG', 'IO'];
-    const key = JSON.stringify([scope, tab, catalog, state.busy, state.connection?.state, state.devices, state.engineering?.symbolValues, catalogSelection[tab], catalogNamed[tab]]);
+    const key = JSON.stringify([scope, tab, catalog, state.busy, state.connection?.state, state.devices, state.engineering?.symbolValues, catalogSelection[tab], catalogFilter[tab]]);
     if (catalogKey === key && root.querySelector('[data-symbol-catalog]')) return;
     catalogKey = key;
     const panel = el('section', undefined, 'engineering-card'); panel.dataset.symbolCatalog = tab;
-    panel.append(el('h3', tab === 'variables' ? 'Variablen' : 'IOs'));
-    const controls = el('div', undefined, 'actions'), label = el('label', 'Anzeigen: '), select = el('select');
-    select.setAttribute('aria-label', 'Namensfilter');
-    for (const [value, title] of [['all', 'Alle'], ['named', 'Nur mit Namen']]) { const option = el('option', title); option.value = value; select.append(option); }
-    select.value = catalogNamed[tab] ? 'named' : 'all';
-    select.onchange = () => { catalogNamed[tab] = select.value === 'named'; renderCatalog(lastContext); };
+    panel.dataset.catalogScope = scope; panel.dataset.catalogType = catalogSelection[tab]; panel.dataset.catalogFilter = catalogFilter[tab];
+    const previous = root.querySelector('[data-symbol-catalog]');
+    const focusId = root.contains(document.activeElement) ? document.activeElement.id : undefined;
+    const controls = el('div', undefined, 'catalog-toolbar');
+    controls.append(el('h3', tab === 'variables' ? 'Variablen' : 'I/Os'));
+    const typeLabel = el('label', 'Typ'), typeSelect = el('select'); typeSelect.id = 'catalogType';
+    typeSelect.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
+    for (const type of types) { const option = el('option', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type); option.value = type; typeSelect.append(option); }
+    typeSelect.value = catalogSelection[tab];
+    typeSelect.onchange = () => { catalogSelection[tab] = typeSelect.value; renderCatalog(lastContext); };
+    typeLabel.append(typeSelect); controls.append(typeLabel);
+    const label = el('label', 'Anzeigen'), select = el('select'); select.id = 'catalogFilter';
+    select.setAttribute('aria-label', 'Eintragsfilter');
+    for (const [value, title] of [['all', 'Alle'], ['named', 'Mit Namen'], ['used', 'Mit Verwendung'], ['unused', 'Ohne statische Verwendung']]) { const option = el('option', title); option.value = value; select.append(option); }
+    select.value = catalogFilter[tab];
+    select.onchange = () => { catalogFilter[tab] = select.value; renderCatalog(lastContext); };
     label.append(select); controls.append(label);
-    const refresh = el('button', 'Aktualisieren'); refresh.disabled = !!state.busy || !state.activeId; refresh.onclick = () => send('readSymbols'); controls.append(refresh); panel.append(controls);
-    const tabs = el('div', undefined, 'actions'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
+    const refresh = el('button', 'Aktualisieren', 'catalog-refresh'); refresh.id = 'catalogRefresh'; refresh.disabled = !!state.busy || !state.activeId; refresh.onclick = () => send('readSymbols'); controls.append(refresh); panel.append(controls);
     const rows = catalog?.rows || [];
-    for (const type of types) {
-      const b = el('button', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type, catalogSelection[tab] === type ? 'primary' : '');
-      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(catalogSelection[tab] === type));
-      b.tabIndex = catalogSelection[tab] === type ? 0 : -1;
-      b.onkeydown = event => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const index = event.key === 'Home' ? 0 : event.key === 'End' ? types.length - 1 : (types.indexOf(type) + (event.key === 'ArrowRight' ? 1 : -1) + types.length) % types.length;
-        catalogSelection[tab] = types[index]; renderCatalog(lastContext);
-        root.querySelector('[aria-selected="true"]')?.focus();
-      };
-      b.onclick = () => { catalogSelection[tab] = type; renderCatalog(lastContext); }; tabs.append(b);
-    }
-    panel.append(tabs);
-    const filtered = rows.filter(r => r.type === catalogSelection[tab] && (!catalogNamed[tab] || r.name.trim()));
-    panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und im Projekt bekannte Erweiterungen.' : ' · Lokale Projektadressen aus Jobs und Namensdateien.'), 'hint'));
-    panel.append(table(['Adresse', 'Name', 'Wert / Zeitpunkt', 'Wert bearbeiten', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
+    const filtered = rows.filter(r => r.type === catalogSelection[tab] && (catalogFilter[tab] === 'named' ? !!r.name.trim() : catalogFilter[tab] === 'used' ? !!r.usages.length : catalogFilter[tab] === 'unused' ? !r.usages.length : true));
+    panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und Projekterweiterungen' : ' · Lokale Projektadressen'), 'catalog-summary'));
+    const rowByKey = new Map(filtered.map(row => [row.key, row]));
+    if (!rowByKey.has(catalogRowSelection[tab])) catalogRowSelection[tab] = filtered[0]?.key;
+    const online = state.connection?.state === 'online';
+    const activeDevice = state.devices.find(d => d.id === state.activeId);
+    const rowNodes = new Map(), selectionButtons = new Map();
+    const actions = el('div', undefined, 'catalog-actions'), selectionLabel = el('span', undefined, 'catalog-selection');
+    const read = el('button', 'Lesen'), rename = el('button', 'Name ändern'), write = el('button', 'Wert ändern'), details = el('button', 'Details');
+    read.id = 'catalogRead'; rename.id = 'catalogRename'; write.id = 'catalogWrite'; details.id = 'catalogDetails';
+    const access = el('span', undefined, 'catalog-access'), detail = el('section', undefined, 'catalog-detail'); detail.id = 'catalogDetailPanel';
+    detail.setAttribute('aria-label', 'Details zum ausgewählten Eintrag');
+    details.setAttribute('aria-controls', detail.id);
+    const selectedRow = () => rowByKey.get(catalogRowSelection[tab]);
+    read.onclick = () => { const row = selectedRow(); if (row && !read.disabled) send('readSymbolValue', { key: row.key }); };
+    rename.onclick = () => { const row = selectedRow(); if (row && !rename.disabled) send('renameSymbol', { key: row.key }); };
+    write.onclick = () => { const row = selectedRow(); if (row && !write.disabled) send('editSymbolValue', { key: row.key }); };
+    details.onclick = () => { catalogDetailExpanded[tab] = !catalogDetailExpanded[tab]; updateSelection(); };
+    function usageTree(r) {
       const links = el('ul', undefined, 'usage-tree'), jobs = new Map();
       for (const usage of r.usages) {
         if (!jobs.has(usage.file)) jobs.set(usage.file, []);
@@ -77,27 +90,70 @@
         }
         links.append(item);
       }
-      const nameCell = el('div'); nameCell.append(el('span', r.name || '—'));
-      const rename = el('button', r.name ? 'Name ändern' : 'Name vergeben');
-      rename.setAttribute('aria-label', 'Name für ' + r.address + ' ändern');
-      rename.disabled = !!state.busy; rename.onclick = () => send('renameSymbol', { key: r.key });
-      if (r.type !== 'IO') nameCell.append(rename);
-      const sample = state.engineering?.symbolValues?.[r.key], online = state.connection?.state === 'online';
+      return links;
+    }
+    function updateSelection() {
+      const r = selectedRow();
+      selectionLabel.textContent = r ? r.address + (r.name ? ' · ' + r.name : '') : 'Kein Eintrag ausgewählt';
+      read.disabled = !!state.busy || !online || !r?.readable;
+      rename.disabled = !!state.busy || !r || r.type === 'IO';
+      rename.textContent = r?.name ? 'Name ändern' : 'Name vergeben';
+      write.disabled = !!state.busy || !online || !r?.writable || activeDevice?.readOnly !== false;
+      read.setAttribute('aria-label', r ? r.address + ' lesen' : 'Eintrag lesen');
+      rename.setAttribute('aria-label', r ? 'Name für ' + r.address + ' ändern' : 'Name ändern');
+      write.setAttribute('aria-label', r ? 'Wert für ' + r.address + ' ändern' : 'Wert ändern');
+      access.textContent = activeDevice?.readOnly !== false ? 'Roboterzugriff: nur lesend' : r?.reason || (online ? 'HSES verbunden' : 'Offline');
+      write.title = activeDevice?.readOnly !== false ? 'Gerät ist nur lesend freigegeben.' : !online ? 'Zuerst mit dem Roboter verbinden.' : r?.reason || 'Wert schreiben und zurücklesen';
+      read.title = !online ? 'Zuerst mit dem Roboter verbinden.' : r?.reason || 'Aktuellen Wert lesen';
+      details.disabled = !r; details.setAttribute('aria-expanded', String(!!r && catalogDetailExpanded[tab]));
+      detail.hidden = !r || !catalogDetailExpanded[tab]; detail.replaceChildren();
+      if (!detail.hidden) {
+        detail.append(el('h4', r.address + ' · Details'));
+        const properties = el('dl', undefined, 'symbol-properties');
+        for (const [title, value] of [['Name', r.name || '—'], ['Beschreibung', r.description || '—'], ['Zugriff', activeDevice?.readOnly !== false ? 'Nur lesender Roboterzugriff' : r.reason || (r.writable ? 'Lesen und Schreiben' : 'Nur lesbar')]]) properties.append(el('dt', title), el('dd', value));
+        detail.append(properties, r.usages.length ? usageTree(r) : el('p', 'Keine statische Verwendung', 'hint'));
+      }
+    }
+    function selectRow(key, showDetails = false) {
+      const oldKey = catalogRowSelection[tab];
+      rowNodes.get(oldKey)?.classList.remove('selected-symbol'); selectionButtons.get(oldKey)?.setAttribute('aria-pressed', 'false');
+      if (selectionButtons.has(oldKey)) selectionButtons.get(oldKey).tabIndex = -1;
+      catalogRowSelection[tab] = key;
+      rowNodes.get(key)?.classList.add('selected-symbol'); selectionButtons.get(key)?.setAttribute('aria-pressed', 'true');
+      if (selectionButtons.has(key)) selectionButtons.get(key).tabIndex = 0;
+      if (showDetails) catalogDetailExpanded[tab] = true;
+      updateSelection();
+    }
+    const wrap = table(['Adresse', 'Name', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
+      const address = el('button', r.address, 'symbol-select'); address.setAttribute('aria-label', r.address + ' auswählen');
+      address.setAttribute('aria-pressed', String(r.key === catalogRowSelection[tab])); address.onclick = () => selectRow(r.key);
+      address.tabIndex = r.key === catalogRowSelection[tab] ? 0 : -1;
+      address.onkeydown = event => {
+        if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const current = filtered.indexOf(r), index = event.key === 'Home' ? 0 : event.key === 'End' ? filtered.length - 1 : Math.max(0, Math.min(filtered.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1)));
+        selectRow(filtered[index].key); const next = selectionButtons.get(filtered[index].key); next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' });
+      };
+      selectionButtons.set(r.key, address);
+      const sample = state.engineering?.symbolValues?.[r.key];
       const valueCell = el('div', sample && online ? (typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : 'Nicht gelesen');
       if (sample && online) valueCell.append(el('small', ' · Gelesen ' + timestamp(sample.at)));
-      const edits = el('div', undefined, 'actions'), read = el('button', 'Lesen'), write = el('button', 'Wert ändern');
-      read.setAttribute('aria-label', r.address + ' lesen'); write.setAttribute('aria-label', 'Wert für ' + r.address + ' ändern');
-      read.disabled = !!state.busy || !online || !r.readable;
-      write.disabled = !!state.busy || !online || !r.writable || state.devices.find(d => d.id === state.activeId)?.readOnly !== false;
-      read.onclick = () => send('readSymbolValue', {key:r.key}); write.onclick = () => send('editSymbolValue', {key:r.key});
-      edits.append(read, write); if (r.reason) edits.append(el('small', r.reason));
-      return [r.address, nameCell, valueCell, edits, r.description || '—', r.usages.length ? links : 'Keine statische Verwendung'];
-    })));
+      const jobs = [...new Set(r.usages.map(usage => usage.job))];
+      const usages = r.usages.length ? el('button', jobs.join(', ') + ' (' + r.usages.length + ')', 'symbol-usages') : 'Keine statische Verwendung';
+      if (typeof usages !== 'string') { usages.setAttribute('aria-label', 'Verwendungen von ' + r.address + ' anzeigen'); usages.onclick = () => selectRow(r.key, true); }
+      return [address, r.name || '—', valueCell, r.description || '—', usages];
+    }));
+    [...wrap.querySelector('tbody').rows].forEach((node, index) => {
+      const r = filtered[index]; if (!r) return;
+      rowNodes.set(r.key, node); node.classList.toggle('selected-symbol', r.key === catalogRowSelection[tab]);
+      node.onclick = event => { if (!event.target.closest('button')) selectRow(r.key); };
+    });
+    panel.append(wrap);
+    actions.append(selectionLabel, read, rename, write, details, access); panel.append(actions, detail); updateSelection();
     if (!catalog) panel.append(el('p', state.activeId ? 'Projektadressen werden geladen. Bei Bedarf aktualisieren.' : 'Zuerst ein Gerät auswählen.', 'hint'));
-    const previous = root.querySelector('[data-symbol-catalog]');
     if (catalog?.warnings?.length) {
       const warnings = el('details', undefined, 'catalog-warnings');
-      warnings.open = previous?.querySelector('.catalog-warnings')?.open || false;
+      warnings.open = previous?.dataset.catalogScope === scope && previous?.querySelector('.catalog-warnings')?.open || false;
       warnings.append(el('summary', catalog.warnings.length + ' Hinweise zu Projektnamen'));
       const list = el('div', undefined, 'catalog-warning-list');
       list.tabIndex = 0; list.setAttribute('role', 'region'); list.setAttribute('aria-label', 'Hinweise zu Projektnamen');
@@ -105,13 +161,15 @@
       warnings.append(list); panel.querySelector('.table-wrap').prepend(warnings);
     }
     const oldScroll = previous?.querySelector('.table-wrap');
-    const scrollTop = previous?.dataset.symbolCatalog === tab ? oldScroll?.scrollTop || 0 : 0;
-    const scrollLeft = previous?.dataset.symbolCatalog === tab ? oldScroll?.scrollLeft || 0 : 0;
+    const preserveScroll = previous?.dataset.catalogScope === scope && previous?.dataset.symbolCatalog === tab && previous?.dataset.catalogType === catalogSelection[tab] && previous?.dataset.catalogFilter === catalogFilter[tab];
+    const scrollTop = preserveScroll ? oldScroll?.scrollTop || 0 : 0;
+    const scrollLeft = preserveScroll ? oldScroll?.scrollLeft || 0 : 0;
     root.replaceChildren(panel);
     const scroll = panel.querySelector('.table-wrap');
     scroll.tabIndex = 0; scroll.setAttribute('role', 'region');
     scroll.setAttribute('aria-label', tab === 'variables' ? 'Variableneinträge' : 'IO-Einträge');
     scroll.scrollTop = scrollTop; scroll.scrollLeft = scrollLeft;
+    if (focusId) root.querySelector('#' + focusId)?.focus({ preventScroll: true });
   }
   let diagnosticView, diagnosticScope, staticKey, staticNode;
   function text(node,value){const next=String(value);if(node.textContent!==next)node.textContent=next;}
@@ -232,7 +290,7 @@
   function render(context) {
     lastContext = context; const { state, tab, send, root, detail } = context, data = state.engineering || {};
     const nextScope = `${state.root}/${state.activeId}`;
-    if (scope !== nextScope) { scope = nextScope; catalogSelection.variables = 'B'; catalogSelection.ios = 'IN'; catalogNamed.variables = catalogNamed.ios = false; watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
+    if (scope !== nextScope) { scope = nextScope; catalogSelection.variables = 'B'; catalogSelection.ios = 'IN'; catalogFilter.variables = catalogFilter.ios = 'all'; catalogRowSelection.variables = catalogRowSelection.ios = undefined; catalogDetailExpanded.variables = catalogDetailExpanded.ios = false; expandedUsages.clear(); watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
     if (!['diagnostics','robot'].includes(tab)) stopReplay();
     const active = document.activeElement, focus = root.contains(active) && active.id ? { id: active.id, start: active.selectionStart, end: active.selectionEnd } : undefined;
     const button = (label, action, extra = {}, disabled = false) => { const node = el('button', label); node.disabled = !!state.busy || disabled || (action === 'importNames' && state.connection?.state !== 'online'); node.onclick = () => send(action, extra); return node; };

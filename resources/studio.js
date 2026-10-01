@@ -1,5 +1,7 @@
 'use strict';
 const api = acquireVsCodeApi();
+const uiState = api.getState?.() || {};
+let sidebarOpen = uiState.sidebarOpen === true;
 let state = { devices: [], files: [], history: [] };
 let tab = 'files';
 const collapsedFileGroups = new Set();
@@ -21,20 +23,33 @@ function renderSelection() {
   $('download').textContent = selected.size ? `Auswahl laden (${selected.size})` : 'Dateitypen laden';
 }
 function render() {
+  $('workspace').classList.toggle('sidebar-open', sidebarOpen);
+  $('deviceSidebar').hidden = !sidebarOpen;
+  $('toggleDevices').setAttribute('aria-expanded', String(sidebarOpen));
   const tabKey = JSON.stringify([state.root, state.activeId, tab]);
   if (state.activeId && notifiedTab !== tabKey) { notifiedTab = tabKey; send('viewTab', { tab }); }
   $('projectName').textContent = state.projectName || 'Kein Projekt geöffnet'; $('projectPath').textContent = state.root || 'Offline arbeiten oder einen Roboter hinzufügen';
   const nextDevicesKey = JSON.stringify([state.devices,state.activeId]);
-  if(devicesKey!==nextDevicesKey){devicesKey=nextDevicesKey;$('devices').replaceChildren(...state.devices.map(device => { const node = button(device.name, () => { selected.clear(); send('select', { id: device.id }); }); node.className = 'device' + (device.id === state.activeId ? ' selected' : ''); node.append(element('small', `${device.host} · ${device.profile}`)); return node; }));}
-  $('devices').querySelectorAll('button').forEach(b=>{b.disabled=!!state.busy;});
+  if (devicesKey !== nextDevicesKey) {
+    devicesKey = nextDevicesKey;
+    for (const target of ['devices', 'deviceChoices']) $(target).replaceChildren(...state.devices.map(device => {
+      const node = button(device.name, () => { closeMenus(); selected.clear(); send('select', { id: device.id }); });
+      node.className = 'device' + (device.id === state.activeId ? ' selected' : '');
+      node.setAttribute('aria-pressed', String(device.id === state.activeId));
+      node.append(element('small', `${device.host} · ${device.profile}`)); return node;
+    }));
+  }
+  document.querySelectorAll('#devices button, #deviceChoices button').forEach(b => { b.disabled = !!state.busy; });
   const device = state.devices.find(item => item.id === state.activeId);
   $('welcome').hidden = !!device || !$('deviceEditor').hidden;
   $('engineering').hidden = !device || !$('deviceEditor').hidden;
   $('addDevice').disabled = !state.projectName || state.busy;
+  $('welcomeAddDevice').disabled = $('addDevice').disabled;
   $('projectDocs').disabled = !state.projectName || state.busy;
   $('robotDocs').disabled = !device || state.busy;
   if (device) {
-    $('deviceName').textContent = device.name; $('deviceAddress').textContent = `${device.host}:${device.port} · ${device.profile} · ${device.folder}${device.readOnly !== false ? ' · Nur lesend' : ''}`;
+    $('deviceName').textContent = device.name; $('deviceAddress').textContent = `${device.host} · ${device.profile}${device.readOnly !== false ? ' · Nur lesend' : ''}`;
+    $('deviceAddress').title = `${device.host}:${device.port} · ${device.folder}`;
     const connection = state.connection || {};
     $('connection').textContent = ({ online: 'HSES erreichbar', offline: 'Offline', checking: 'Wird geprüft', unknown: 'Unbekannt' })[connection.state] || 'Offline';
     $('connection').className = `badge ${connection.state || ''}`;
@@ -48,7 +63,16 @@ function render() {
   }
   $('message').textContent = state.message || 'Bereit'; $('cancel').hidden = !state.busy;
   renderSelection();
-  document.querySelectorAll('nav button').forEach(node => node.classList.toggle('active', node.dataset.tab === tab));
+  document.querySelectorAll('nav [data-tab]').forEach(node => {
+    node.classList.toggle('active', node.dataset.tab === tab);
+    node.disabled = !device || !!state.busy || !$('deviceEditor').hidden;
+    if (node.dataset.tab === tab) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('[data-tab-group]').forEach(node => node.classList.toggle('active', node.dataset.tabGroup.split(' ').includes(tab) && !!device));
+  $('viewTitle').textContent = ({ files: 'Projektdateien', compare: 'Online / Offline', plan: 'Transfer vorbereiten', history: 'Verlauf & Sicherungen' })[tab] || '';
+  $('types').hidden = !['files', 'compare'].includes(tab);
+  $('compare').hidden = !['files', 'compare'].includes(tab);
+  document.querySelector('.file-tools').hidden = tab !== 'files';
   $('planActions').hidden = tab !== 'plan' || !state.plan;
   $('fileActions').hidden = !['files', 'compare'].includes(tab);
   $('comparisonFilter').hidden = tab !== 'compare';
@@ -202,9 +226,19 @@ function render() {
   if (preserveScroll) window.scrollTo(scrollX, scrollY);
 }
 for (const type of ['JBI', 'DAT', 'CND', 'PRM', 'SYS', 'LST']) { const label = element('label'); const input = element('input'); input.type = 'checkbox'; input.value = type; input.checked = type === 'JBI'; label.append(input, document.createTextNode(type)); $('types').append(label); }
-document.querySelectorAll('[data-action]').forEach(node => node.onclick = () => send(node.dataset.action));
+function closeMenus() { document.querySelectorAll('.studio-menu[open]').forEach(menu => { menu.open = false; }); }
+document.querySelectorAll('.studio-menu').forEach(menu => {
+  menu.addEventListener('toggle', () => { if (menu.open) document.querySelectorAll('.studio-menu[open]').forEach(other => { if (other !== menu) other.open = false; }); });
+});
+document.addEventListener('click', event => { if (!event.target.closest('.studio-menu')) closeMenus(); });
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') { const menu = event.target.closest('.studio-menu[open]') || document.querySelector('.studio-menu[open]'); closeMenus(); menu?.querySelector('summary')?.focus(); }
+});
+document.querySelectorAll('[data-action]').forEach(node => node.onclick = () => { closeMenus(); send(node.dataset.action); });
 $('showSkipped').onchange = () => { showSkipped = $('showSkipped').checked; render(); };
-document.querySelectorAll('[data-tab]').forEach(node => node.onclick = () => { tab = node.dataset.tab; selected.clear(); render(); });
+document.querySelectorAll('[data-tab]').forEach(node => node.onclick = () => { closeMenus(); tab = node.dataset.tab; selected.clear(); render(); });
+$('toggleDevices').onclick = () => { sidebarOpen = !sidebarOpen; api.setState?.({ ...uiState, sidebarOpen }); render(); };
+$('closeDevices').onclick = () => { sidebarOpen = false; api.setState?.({ ...uiState, sidebarOpen }); render(); $('toggleDevices').focus(); };
 function edit(device) {
   const form = $('deviceForm'); form.reset();
   form.dataset.mode = device ? 'edit' : 'create';
@@ -214,7 +248,7 @@ function edit(device) {
   form.elements.namedItem('readOnly').checked = device?.readOnly !== false;
   $('formTitle').textContent = device ? 'Roboter bearbeiten' : 'Roboter hinzufügen'; $('deviceEditor').hidden = false; render();
 }
-$('addDevice').onclick = () => edit(); $('editDevice').onclick = () => edit(state.devices.find(item => item.id === state.activeId));
+$('addDevice').onclick = $('welcomeAddDevice').onclick = () => edit(); $('editDevice').onclick = () => { closeMenus(); edit(state.devices.find(item => item.id === state.activeId)); };
 $('cancelEdit').onclick = () => { $('deviceEditor').hidden = true; render(); };
   $('deviceForm').onsubmit = event => { event.preventDefault(); const device = Object.fromEntries(new FormData(event.target)); device.port = Number(device.port); device.monitorPort = Number(device.monitorPort); device.readOnly = event.target.elements.namedItem('readOnly').checked; send('saveDevice', { device, mode: event.target.dataset.mode }); };
 window.addEventListener('message', event => {
