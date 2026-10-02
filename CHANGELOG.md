@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Edit CIOPRG.LST in a graphical contact-plan editor with stacked, scrollable networks, top-aligned branches, operand editing and signal cross-references.
+- Store ladder titles, comments and signal descriptions in a separate JSON sidecar; preserve unchanged controller bytes, local backups, undo and unsaved-edit transfer protection.
 - Resolve signal and variable names in online/offline comparisons and Studio upload previews from the owning robot's local name table, retaining the correct names when switching robots.
 - Show project robots together in a shared plant scene, with per-robot XYZ/rotation fields and mouse placement handles.
 - Import a shared STEP plant model and preserve robot placements, device attachments and STEP originals/meshes in project archives.
