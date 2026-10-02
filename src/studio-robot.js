@@ -11,7 +11,7 @@ const {PRESETS,importPreset}=require('./robot-presets');
 const {LivePoller,pollInterval}=require('./studio-polling');
 const {YmConnectClient}=require('./ymconnect-client');
 const {angleJoints}=require('./ymconnect-model');
-const {readScene,importStep,updateModel}=require('./studio-scene');
+const {readScene,importStep,updateModel,readProjectScene,updateProjectRobot,addProjectRobots}=require('./studio-scene');
 const geometry=require('./controller-geometry');
 function createRobotTools({project,vscode,context,session,service,publish,busy,requireOnline,post,poller,poseInterval=()=>500,poseSource=()=> 'auto',angleReaderFactory=root=>new YmConnectClient(root)}) {
   const states=new Map(),imports=new Set();let epoch=0;
@@ -21,9 +21,10 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   function pause(){epoch++;for(const controller of imports)controller.abort();for(const s of states.values()){s.enabled=false;s.live={quality:'unknown',reason:'Live-Modell angehalten'};s.ymNext=0;s.axisGroup=undefined;void s.reader.dispose();}}
   function reset(){pause();states.clear();}
   function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,enabled:s.enabled,live:s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
+  async function loadProjectScene(d){const root=project.root,generation=epoch,scene=await readProjectScene(project);if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotProjectScene',deviceId:d.id,root,scene});}
   async function loadScene(d){post({type:'robotScene',deviceId:d.id,root:project.root,scene:await readScene(project.folder(d))});}
   async function loadGeometry(d,local=false){post({type:'robotGeometry',deviceId:d.id,root:project.root,geometry:await geometry.readGeometry(project.folder(d),d,local)});}
-  async function load(d){const s=get(d);s.model=await readModel(project.folder(d));s.live={quality:'unknown'};post({type:'robotModel',deviceId:d.id,root:project.root,model:s.model});}
+  async function load(d){const s=get(d);s.model=await readModel(project.folder(d));s.live={quality:'unknown'};post({type:'robotModel',deviceId:d.id,root:project.root,model:s.model});await loadProjectScene(d);}
   async function live(d,background=false){
     const s=get(d),generation=epoch,start=Date.now(),intervalMs=pollInterval(poseInterval(),500);
     s.next=start+intervalMs;
@@ -78,7 +79,11 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
         await geometry.saveSnapshot(project.folder(d),files,d,new Date().toISOString());await loadGeometry(d);break;
       }
       case 'robotGeometrySettings':await geometry.saveSettings(project.folder(d),input.settings);break;
-      case 'robotSceneImport':{const controller=new AbortController();imports.add(controller);try{const files=await vscode.window.showOpenDialog({title:'STEP-Modelle zur Szene hinzufügen',filters:{STEP:['step','stp']},canSelectMany:true});for(const file of files||[]){controller.signal.throwIfAborted();if(file.scheme!=='file')throw new Error('Lokale STEP-Datei wählen.');await importStep(file.fsPath,project.folder(d),undefined,controller.signal);await loadScene(d);}}finally{imports.delete(controller);}break;}
+      case 'robotProjectRobotUpdate':await updateProjectRobot(project,input.id,input.change);await loadProjectScene(d);break;
+      case 'robotProjectRobotsAdd':await addProjectRobots(project);await loadProjectScene(d);break;
+      case 'robotProjectSceneUpdate':await updateModel(project.root,input.id,input.change||{});await loadProjectScene(d);break;
+      case 'robotProjectSceneImport':
+      case 'robotSceneImport':{const controller=new AbortController();imports.add(controller);try{const files=await vscode.window.showOpenDialog({title:'STEP-Modelle zur Szene hinzufügen',filters:{STEP:['step','stp']},canSelectMany:true});for(const file of files||[]){controller.signal.throwIfAborted();if(file.scheme!=='file')throw new Error('Lokale STEP-Datei wählen.');await importStep(file.fsPath,input.action==='robotProjectSceneImport'?project.root:project.folder(d),undefined,controller.signal);if(input.action==='robotProjectSceneImport')await loadProjectScene(d);else await loadScene(d);}}finally{imports.delete(controller);}break;}
       case 'robotSceneUpdate':await updateModel(project.folder(d),input.id,input.change||{});await loadScene(d);break;
       case 'robotPreset':{const preset=await vscode.window.showQuickPick(PRESETS,{title:'Mitgeliefertes Robotermodell wählen'});if(preset){pause();await importPreset(preset.id,context.extensionUri.fsPath,project.folder(d));await load(d);}break;}
       case 'robotImport':{

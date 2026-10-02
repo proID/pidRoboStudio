@@ -115,3 +115,83 @@ test('STEP removal disposes geometry and retains other model drafts without fitt
  assert.equal(disposed,1);assert.equal(ui.rows()[0],row);assert.equal(ui.group().position.x,0.9);assert.equal(ui.fits(),1);
  ui.editor.update({models:[]});assert.equal(ui.group(),undefined);assert.match(ui.rows()[0].textContent,/Noch keine STEP/);
 });
+
+async function projectFixture(t){
+ const {root,file}=await fixture(t),{StudioProject}=require('../src/studio-project');
+ const devices=[1,2,3].map(n=>({id:'r'+n,name:'Roboter '+n,host:'192.0.2.'+n,profile:'yrc1000micro',folder:'Robots/R'+n+'/Data'}));
+ await fs.writeFile(path.join(root,'proinform.project.json'),JSON.stringify({version:1,name:'Anlage',devices}));
+ for(const d of devices)await fs.mkdir(path.join(root,d.folder),{recursive:true});const project=new StudioProject();await project.open(root);
+ const {importModel}=require('../src/robot-model'),demo=path.resolve(__dirname,'../resources/demo');
+ for(const device of devices.slice(0,2))await importModel(path.join(demo,'robot.urdf'),demo,project.folder(device));
+ return {root,file,project};
+}
+test('project scene adds independent robot models, persists basis poses across selection and preserves CAD',async t=>{
+ const {project,file}=await projectFixture(t),{readProjectScene,updateProjectRobot,addProjectRobots}=require('../src/studio-scene');
+ let scene=await readProjectScene(project);assert.deepEqual(scene.robots.map(r=>r.included),[true,false,false]);assert.ok(scene.robots[0].model);
+ const id=await importStep(file,project.root,async()=>triangle);
+ await updateProjectRobot(project,'r2',{included:true,position:[1800,-350,90],rotation:[0,20,90]});
+ scene=await readProjectScene(project);assert.equal(scene.robots[0].included,true);assert.notEqual(scene.robots[0].model.id,scene.robots[1].model.id);assert.equal(scene.models[0].id,id);
+ project.select('r2');scene=await readProjectScene(project);assert.deepEqual(scene.robots[1].position,[1800,-350,90]);assert.deepEqual(scene.robots[1].rotation,[0,20,90]);
+ await addProjectRobots(project);scene=await readProjectScene(project);assert.ok(scene.robots.every(r=>r.included));assert.match(scene.robots[2].error,/Kein Robotermodell/);assert.deepEqual(scene.robots[1].position,[1800,-350,90]);
+ await updateProjectRobot(project,'r1',{included:false});await project.open(project.root);scene=await readProjectScene(project);assert.equal(scene.robots[0].included,false);assert.equal(scene.models.length,1);
+ for(const change of [{included:1},{position:[NaN,0,0]},{rotation:[0,0,Infinity]}])await assert.rejects(updateProjectRobot(project,'r2',change));
+ await assert.rejects(updateProjectRobot(project,'outsider',{included:true}),/gehört nicht/);assert.deepEqual((await readProjectScene(project)).robots[1].position,[1800,-350,90]);
+});
+test('project and device STEP originals, meshes and robot placements survive an archive round trip',async t=>{
+ const {project,file,root}=await projectFixture(t),{updateProjectRobot,readProjectScene}=require('../src/studio-scene'),{exportArchive,importArchive}=require('../src/studio-store');
+ const plant=await importStep(file,root,async()=>triangle),tool=await importStep(file,project.folder(),async()=>triangle);
+ await updateProjectRobot(project,'r1',{position:[850,200,0],rotation:[0,0,180]});
+ const archive=path.join(root,'archive.gz'),destination=path.join(root,'restored');await exportArchive(project,archive);const result=await importArchive(archive,destination);
+ assert.ok(result.files.some(f=>f.path==='.robot-scene/'+plant+'.step'));assert.ok(result.files.some(f=>f.path.endsWith(tool+'.json')));
+ await project.open(destination);assert.deepEqual((await readProjectScene(project)).robots[0].position,[850,200,0]);assert.deepEqual((await readScene(project.folder())).models[0].meshes,triangle);
+ assert.equal(await fs.readFile(path.join(destination,'.robot-scene',plant+'.step'),'utf8'),'test original');
+});
+test('malformed project robot records are rejected before loading models',async t=>{
+ const {project,root}=await projectFixture(t),{readProjectScene}=require('../src/studio-scene');await readProjectScene(project);
+ for(const robots of [[{id:'../bad',included:true}],[{id:'r1',included:1}],[{id:'r1',included:true},{id:'r1',included:false}],[{id:'r1',included:true,position:[1,2]}]]){
+  await fs.writeFile(path.join(root,'.robot-scene/scene.json'),JSON.stringify({version:1,models:[],robots}));await assert.rejects(readProjectScene(project));
+ }
+});
+async function projectEditor(t){
+ const THREE=await import('three'),vm=require('node:vm');
+ class Element{
+  constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.value='';}
+  set value(value){this._value=String(value);}get value(){return this._value;}
+  setAttribute(name,value){this.attributes[name]=value;}
+  append(...nodes){for(const node of nodes){node.remove();node.parent=this;this.children.push(node);}}
+  remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=undefined;}}
+ }
+ const compiled=require('esbuild').transformSync(await fs.readFile(path.join(__dirname,'../frontend/project-robots.js'),'utf8'),{format:'cjs'}).code,module={exports:{}};
+ vm.runInNewContext(compiled,{module,require:()=>THREE,document:{createElement:tag=>new Element(tag)}});
+ const scene=new THREE.Scene(),active=new THREE.Group(),mesh=()=>new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial());active.add(mesh());scene.add(active);
+ let drag,attached,loads=0,disposals=0,fits=0;const messages=[];
+ const editor=module.exports.createProjectRobots(scene,{id:'r1',group:active},()=>{loads++;const robot=new THREE.Group();robot.add(mesh());return {robot,dispose(){disposals++;robot.removeFromParent();}};},(action,args)=>messages.push({action,...args}),()=>fits++,{onChange(fn){drag=fn;},attach(group,mode){attached={group,mode};},detach(){attached=undefined;}});
+ t.after(()=>editor.dispose());const item=(id,patch={})=>({id,name:id,included:true,position:[id==='r1'?0:2000,0,0],rotation:[0,0,0],model:{id:'model-'+id},...patch});
+ const update=robots=>editor.update({models:[],robots});update([item('r1'),item('r2')]);
+ const descendants=node=>[node,...node.children.flatMap(descendants)],row=id=>editor.root.children.find(n=>n.className==='scene-models').children.find(n=>n.children[0].textContent.startsWith(id));
+ const input=(id,name)=>descendants(row(id)).find(n=>n.attributes['aria-label']===id+' '+name),button=(id,text)=>descendants(row(id)).find(n=>n.tag==='button'&&n.textContent===text);
+ return {scene,active,editor,item,update,row,input,button,messages,drag:()=>drag(),attached:()=>attached,loads:()=>loads,disposals:()=>disposals,fits:()=>fits,change(id,name,value){const n=input(id,name);n.value=value;n.oninput();}};
+}
+test('robot placement previews and drag handles move one basis without moving the plant or other robots',async t=>{
+ const ui=await projectEditor(t),plant=new (await import('three')).Group();ui.scene.add(plant);
+ ui.change('r1','X [mm]',500);ui.change('r1','Yaw [°]',90);assert.equal(ui.active.position.x,0.5);assert.equal(ui.active.rotation.z,Math.PI/2);assert.equal(plant.position.x,0);assert.equal(ui.messages.length,0);
+ ui.button('r2','Verschieben').onclick();const object=ui.attached().group;assert.equal(ui.attached().mode,'translate');object.position.set(3,0.2,0.8);ui.drag();
+ assert.equal(ui.input('r2','X [mm]').value,'3000');assert.equal(ui.active.position.x,0.5);ui.button('r2','Drehen').onclick();assert.equal(ui.attached().mode,'rotate');object.rotation.set(0,0,Math.PI/4,'ZYX');ui.drag();
+ ui.button('r2','Platzierung speichern').onclick();assert.equal(ui.messages[0].id,'r2');assert.deepEqual(Array.from(ui.messages[0].change.position),[3000,200,800]);assert.equal(ui.messages[0].change.rotation[2],45);assert.equal(ui.loads(),1);
+});
+test('robot saves retain camera, open rows, newer drafts and reject incomplete numbers',async t=>{
+ const ui=await projectEditor(t),row=ui.row('r2');row.open=true;ui.change('r2','X [mm]',2700);ui.button('r2','Platzierung speichern').onclick();
+ ui.change('r2','X [mm]',2900);ui.update([ui.item('r1'),ui.item('r2',{position:[2700,600,0]})]);assert.equal(ui.row('r2'),row);assert.equal(row.open,true);assert.equal(ui.input('r2','X [mm]').value,'2900');assert.equal(ui.input('r2','Y [mm]').value,'600');assert.equal(ui.fits(),0);assert.equal(ui.loads(),1);
+ ui.button('r2','Verschieben').onclick();const group=ui.attached().group;ui.change('r2','X [mm]','');ui.button('r2','Platzierung speichern').onclick();assert.equal(ui.messages.length,1);assert.equal(group.position.x,2.9);
+ ui.update([ui.item('r1'),ui.item('r2',{included:false})]);assert.equal(ui.attached(),undefined);assert.equal(ui.disposals(),1);assert.equal(ui.active.visible,true);
+ ui.update([ui.item('r1',{included:false})]);assert.equal(ui.active.visible,false);assert.ok(ui.editor.bounds().isEmpty());
+});
+
+test('offline scene actions operate on project layouts without opening a robot connection',async t=>{
+ const {project,root}=await projectFixture(t),messages=[],device=project.device(),{createRobotTools}=require('../src/studio-robot');
+ const studio=createRobotTools({project,context:{extensionUri:{fsPath:path.resolve(__dirname,'..')}},vscode:{window:{}},session(){throw Error('Robot connection is forbidden');},busy:()=>true,publish(){},post:m=>messages.push(m)});t.after(()=>studio.dispose());
+ assert.equal(await studio.handle({action:'robotProjectRobotsAdd'},device),'robot');assert.equal(messages.at(-1).type,'robotProjectScene');assert.ok(messages.at(-1).scene.robots.every(r=>r.included));
+ assert.equal(await studio.handle({action:'robotProjectRobotUpdate',id:'r2',change:{position:[1200,0,0]},tab:'positions'},device),'positions');assert.equal(messages.at(-1).scene.robots[1].position[0],1200);
+ const id=await importStep(path.join(root,'tool.STEP'),root,async()=>triangle);await studio.handle({action:'robotProjectSceneUpdate',id,change:{position:[500,100,0]}},device);assert.equal(messages.at(-1).scene.models[0].position[0],500);
+ await assert.rejects(studio.handle({action:'robotProjectRobotUpdate',id:'outsider',change:{}},device),/gehört nicht/);
+});

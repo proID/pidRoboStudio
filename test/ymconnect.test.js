@@ -105,7 +105,7 @@ test('Studio follows direct angles without pulse calibration, falls back visibly
   const d = { ...device, monitorPort: socket.address().port }, current = new RobotSession(d, undefined, async () => async () => {}); current.connected = true;
   t.after(() => current.dispose()); let calls = 0, source = 'auto', implementation = async () => sample(), released;
   const reader = { async read() { calls++; assert.equal(current.busy, true); return implementation(); }, async dispose() { if (released) { released(); released = undefined; } } };
-  const studio = createRobotTools({ project: { root: dir, activeId: 'r', device: () => d, folder: () => dir }, context: { extensionUri: { fsPath: root } }, vscode: { window: {} }, session: () => current, publish() {}, post() {}, busy: () => true, requireOnline() {}, poseSource: () => source, angleReaderFactory: () => reader }); t.after(() => studio.dispose());
+  const studio = createRobotTools({ project: { root: dir, data:{devices:[d]}, activeId: 'r', device: () => d, folder: () => dir }, context: { extensionUri: { fsPath: root } }, vscode: { window: {} }, session: () => current, publish() {}, post() {}, busy: () => true, requireOnline() {}, poseSource: () => source, angleReaderFactory: () => reader }); t.after(() => studio.dispose());
   await studio.handle({ action: 'robotLoad' }, d); await studio.handle({ action: 'robotRead' }, d);
   let live = studio.view(d).live; assert.equal(live.source, 'ymconnect'); assert.equal(live.modelQuality, 'good'); assert.equal(live.mappingSource, 'controller-angles'); assert.equal(live.axisCount, 6);
   implementation = async () => { throw Error('SDK unavailable'); }; await studio.handle({ action: 'robotRead' }, d);

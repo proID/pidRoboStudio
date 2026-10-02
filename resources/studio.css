@@ -227,3 +227,20 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 @media(max-width:950px){.studio-header{flex-wrap:wrap}.main-nav{width:100%;margin:0;flex-wrap:wrap}#deviceAddress{max-width:30%}}
 @media(max-width:600px){.workspace.sidebar-open{grid-template-columns:minmax(0,1fr)}.workspace>aside{position:absolute;inset:0 auto 0 0;width:185px;z-index:16;box-shadow:5px 0 20px #0004}.studio-header{padding:5px 8px;gap:8px}.brand h1{font-size:14px}.project strong{max-width:145px}.main-nav{gap:0}.main-nav>button,.main-nav>.studio-menu>summary{padding:6px 8px}.main-nav .menu-content{min-width:210px;left:auto;right:0}.main-nav>.studio-menu:first-child .menu-content{left:0;right:auto}#deviceAddress{display:none}.device-heading,.catalog-actions{padding:6px 8px}.catalog-toolbar{padding:7px 8px}.catalog-access{width:100%;margin:0}.catalog-selection{max-width:100%}.form-grid{grid-template-columns:1fr}.steps{flex-wrap:wrap}.catalog-toolbar select{max-width:155px}}
 @media(pointer:coarse){button,select,.studio-menu>summary{min-height:40px}}
+
+/* Project scene: one viewport, compact scene list and secondary tools. */
+.project-scene-body{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+.project-scene-tools{max-height:clamp(380px,55vh,760px);overflow:auto;overscroll-behavior:contain;padding-right:5px}
+.project-scene-tools .scene-tools{padding-top:0;margin-bottom:16px}
+.project-scene-tools .scene-pose-fields{gap:6px}
+.project-scene-tools .scene-pose-fields label{font-size:11px}
+.project-scene-tools .hint{line-height:1.5}
+.scene-section{margin:12px 0;border-top:1px solid var(--border)}
+.scene-section>summary{color:var(--muted)}
+.scene-toolbar{flex-wrap:wrap;gap:8px}.scene-toolbar>.scene-section{margin:0;border:0;margin-left:auto;position:relative}
+.scene-toolbar>.scene-section[open]{padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--panel)}
+.scene-toolbar>.scene-section button{margin:4px}
+.project-robots>.hint{max-width:540px}.project-robots .scene-models label{justify-content:flex-start}
+.project-robots .scene-models .actions{gap:6px}
+.live-robot-layout{display:block!important}.project-scene .robot-viewport{height:clamp(380px,55vh,760px)}
+@media(max-width:950px){.project-scene-body{grid-template-columns:minmax(0,1fr)}.project-scene-tools{max-height:none;overflow:visible}}

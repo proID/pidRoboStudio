@@ -5,7 +5,7 @@ const hint=text=>{const p=el('p',text);p.className='hint';return p;};
 function clear(group){group.traverse(n=>{n.geometry?.dispose();for(const m of Array.isArray(n.material)?n.material:n.material?[n.material]:[])m.dispose();});group.removeFromParent();}
 function vectorFields(parent,labels,values){return labels.map((name,i)=>{const label=el('label',name),input=el('input');input.type='number';input.step='any';input.value=values[i];input.setAttribute('aria-label',name);label.append(input);parent.append(label);return input;});}
 function numbers(inputs){const result=inputs.map(n=>n.value.trim()===''?NaN:Number(n.value));if(result.some(n=>!Number.isFinite(n)))throw new Error('Bitte alle Werte als gültige Zahlen eingeben.');return result;}
-export function createSceneTools(scene,robot,data,send,fit){
+export function createSceneTools(scene,robot,data,send,fit,options={}){
   let objects=new Map(),sceneData,projectionKey,projectionData;
   const editors=new Map();
   const pathRoot=new THREE.Group();scene.add(pathRoot);
@@ -30,7 +30,8 @@ export function createSceneTools(scene,robot,data,send,fit){
   }
   pathSelect.onchange=()=>{pose.forEach(n=>n.value=0);showPath();};
   paths.append(el('summary','Zielpunkte im 3D-Raum'),hint('Für ROBOT, BASE und User-Frames die Transformation zur URDF-Basis in mm und Grad angeben. Auch ROBOT kann einen Versatz zur URDF-Wurzel haben. Roll/Pitch/Yaw: ZYX. Werkzeuggruppen werden getrennt dargestellt.'),pathSelect,pathFields,button('Bezug zur Roboterbasis übernehmen',()=>showPath(true)),pathStatus,error);
-  root.append(el('h3','STEP-Modelle'),hint('Import in Metern gemäß STEP-Einheit. Platzierung in mm und Grad (Roll/Pitch/Yaw, ZYX). Änderungen werden sofort angezeigt und mit „Platzierung speichern“ gespeichert. Ein Modell am Roboter-Link bewegt sich mit dessen Pose.'),models,paths);
+  root.append(el('h3',options.title||'STEP-Modelle'),hint(options.world?'Anlagenmodell am gemeinsamen Anlagenursprung platzieren. XYZ in mm, Drehung in Grad, Skalierung als Faktor.':'XYZ in mm, Drehung in Grad. Modelle am Roboter-Link folgen dessen Pose.'),models);if(!options.world)root.append(paths);
+  function saveButton(label,fn){const b=button(label,fn);b.setAttribute('data-robot-action','robotSceneUpdate');return b;}
   function place(group,item){
     group.position.set(...item.position.map(n=>n/1000));group.rotation.set(...item.rotation.map(THREE.MathUtils.degToRad),'ZYX');group.scale.setScalar(item.scale);
     const parent=item.anchor==='base'?scene:robot.links[item.anchor.replace(/^link:/,'')];
@@ -44,9 +45,9 @@ export function createSceneTools(scene,robot,data,send,fit){
       if(editors.has(item.id)){editors.get(item.id).sync(item);continue;}
       const details=el('details'),fields=el('div'),anchor=el('select'),visible=el('input'),message=hint(''),summary=el('summary');fields.className='form-grid scene-pose-fields';
       details.append(summary);
-      const options=[['base','Fester Bezug: URDF-Basis'],...data.links.map(name=>['link:'+name,'Roboter-Link: '+name])];
-      if(!options.some(([v])=>v===item.anchor))options.push([item.anchor,'Fehlender Bezug: '+item.anchor]);
-      for(const [value,label]of options){const o=el('option',label);o.value=value;anchor.append(o);}anchor.value=item.anchor;anchor.setAttribute('aria-label','Modellbezug');
+      const choices=[['base',options.world?'Anlagenursprung':'Fester Bezug: URDF-Basis'],...(!options.world?data.links.map(name=>['link:'+name,'Roboter-Link: '+name]):[])];
+      if(!choices.some(([v])=>v===item.anchor))choices.push([item.anchor,'Fehlender Bezug: '+item.anchor]);
+      for(const [value,label]of choices){const o=el('option',label);o.value=value;anchor.append(o);}anchor.value=item.anchor;anchor.setAttribute('aria-label','Modellbezug');
       const inputs=vectorFields(fields,['X [mm]','Y [mm]','Z [mm]','Roll [°]','Pitch [°]','Yaw [°]','Skalierung'],[...item.position,...item.rotation,item.scale]);
       visible.type='checkbox';visible.checked=item.visible;const label=el('label','Sichtbar ');label.append(visible);
       let saved=item,lastPreview=item;
@@ -66,9 +67,9 @@ export function createSceneTools(scene,robot,data,send,fit){
         if(visible.checked===next.visible)dirty.delete('visible');
         saved=next;preview();
       }};
-      details.append(anchor,fields,label,button('Platzierung speichern',()=>{try{const change=placement();message.textContent='';send('robotSceneUpdate',{id:item.id,change});}catch(e){message.textContent=e.message;}}),button('Aus Szene entfernen',()=>send('robotSceneUpdate',{id:item.id,change:{remove:true}})),message);models.append(details);editors.set(item.id,editor);preview();
+      details.append(anchor,fields,label,saveButton('Platzierung speichern',()=>{try{const change=placement();message.textContent='';send('robotSceneUpdate',{id:item.id,change});}catch(e){message.textContent=e.message;}}),saveButton('Aus Szene entfernen',()=>send('robotSceneUpdate',{id:item.id,change:{remove:true}})),message);models.append(details);editors.set(item.id,editor);preview();
     }
-    if(!sceneData?.models?.length)models.append(hint('Noch keine STEP-Modelle. Über „STEP hinzufügen“ eine .step- oder .stp-Datei auswählen.'));
+    if(!sceneData?.models?.length)models.append(hint(options.world?'Noch kein Anlagenmodell. Über „STEP-Anlagenmodell hinzufügen“ eine STEP-/STP-Datei auswählen.':'Noch keine STEP-Modelle. Über „STEP am Roboter hinzufügen“ eine STEP-/STP-Datei auswählen.'));
   }
   return {root,
     update(next,projection){
@@ -80,7 +81,7 @@ export function createSceneTools(scene,robot,data,send,fit){
         }
         renderModels();if(initial)fit();
       }
-      const key=JSON.stringify(projection||null);if(key!==projectionKey){projectionKey=key;projectionData=projection;pathSelect.replaceChildren();for(const name of [...new Set((projection?.segments||[]).map(s=>s.group))]){const o=el('option',name);o.value=name;pathSelect.append(o);}pose.forEach(n=>n.value=0);paths.open=!!projection;showPath();}
+      const key=JSON.stringify(projection||null);if(!options.world&&key!==projectionKey){projectionKey=key;projectionData=projection;pathSelect.replaceChildren();for(const name of [...new Set((projection?.segments||[]).map(s=>s.group))]){const o=el('option',name);o.value=name;pathSelect.append(o);}pose.forEach(n=>n.value=0);paths.open=!!projection;showPath();}
     },
     bounds(){const box=new THREE.Box3().setFromObject(robot);for(const o of [...objects.values(),pathRoot])if(o.visible&&o.parent)box.union(new THREE.Box3().setFromObject(o));return box;},
     dispose(){objects.forEach(clear);objects.clear();editors.clear();clear(pathRoot);}

@@ -17,9 +17,19 @@ Sichtbarkeit, Werkzeugauswahl, ausgeblendete Zonen und Bezüge werden pro Gerät
 
 **Positionen & Bahn** und **Live & 3D** verwenden dieselbe lokale Three.js/WebGL-Szene mit dem für das Gerät gespeicherten URDF-Modell. Positionen & Bahn ergänzt die Positionstabellen und Job-Zielpunkte.
 
+## Gemeinsame Anlagenansicht
+
+**Live & 3D** und **Positionen & Bahn** zeigen die gemeinsame Projektszene. Unter **Roboter im Projekt** lassen sich Geräte einzeln mit **In Szene** oder gemeinsam mit **Alle Roboter hinzufügen** aufnehmen. Jeder Roboter verwendet das Modell aus seinem Geräteprojekt. Fehlende oder beschädigte Modelle werden beim jeweiligen Roboter gemeldet; über die Geräteauswahl und **Robotermodell einrichten** ein HC20-Modell wählen oder URDF importieren.
+
+Den Roboter aufklappen und XYZ in mm sowie Roll/Pitch/Yaw in Grad (ZYX) eingeben. **Verschieben** und **Drehen** aktivieren Achsgriffe im Viewport. Während des Ziehens pausiert die Kamerabedienung, Escape blendet die Griffe aus. **Platzierung speichern** sichert den Basisversatz; Gelenke, angehängte STEP-Modelle, Controllergeometrie und bestätigte Job-Zielpunkte folgen diesem Versatz. Live-Achsen gelten weiterhin für das ausgewählte Gerät; die anderen Roboter zeigen ihre Offline-Nullpose. Neue Roboter beginnen entlang X mit 2 m Abstand und lassen sich anschließend passend ausrichten.
+
+**STEP-Anlagenmodell hinzufügen** importiert ein gemeinsames Anlagenmodell am Anlagenursprung. Anlagenmodelle und Roboterplatzierungen liegen in der Projektwurzel unter **.robot-scene/scene.json**. Sie bleiben bei Gerätewechseln und erneutem Öffnen erhalten und werden einschließlich STEP-Originalen und Meshes im Projektarchiv gesichert. Gerätespezifische STEP-Modelle bleiben unter **Geometrie und Zielpunkte des ausgewählten Roboters** erhalten und werden über **STEP am Roboter hinzufügen** ergänzt.
+
+Die Hauptansicht enthält Anlagenimport, **Einpassen** und einen gemeinsamen Live-Start/Stopp-Schalter. Modellsetup, Controllergeometrie, Offline-Achsen/IK und Messwerte sind aufklappbar. Das automatische Laden ersetzt den bisherigen Neu-laden-Button. **Einpassen** richtet die Kamera auf die sichtbaren Roboter und Modelle aus; Speichern und Liveupdates erhalten die Kamera. Platzierungsänderungen betreffen ausschließlich die Darstellung.
+
 ## STEP-Modelle hinzufügen
 
-1. **Positionen & Bahn → STEP hinzufügen**: eine oder mehrere lokale .step/.stp-Dateien wählen. Die Konvertierung läuft lokal in einem separaten Worker. STEP-Einheiten werden in Meter umgerechnet.
+1. **Geometrie und Zielpunkte des ausgewählten Roboters → STEP am Roboter hinzufügen**: eine oder mehrere lokale .step/.stp-Dateien wählen. Die Konvertierung läuft lokal in einem separaten Worker. STEP-Einheiten werden in Meter umgerechnet.
 2. Unter **STEP-Modelle** das Modell aufklappen. Position XYZ in mm, Drehung Roll/Pitch/Yaw in Grad (ZYX) und Skalierung in den kompakten Feldern eingeben. Gültige Eingaben werden sofort in der 3D-Ansicht angezeigt.
 3. Als Bezug **URDF-Basis** für Werkstücke/Vorrichtungen oder einen **Roboter-Link** für beispielsweise einen Greifer wählen. **Platzierung speichern** übernimmt die Werte im Geräteprojekt; angehängte Modelle folgen den Gelenken. Ein nach einem URDF-Wechsel fehlender Link blendet das Modell aus, bis ein gültiger Bezug gewählt wird.
 4. **Sichtbar** und Modellbezug wirken ebenfalls sofort in der Vorschau. **Platzierung speichern** sichert die Änderungen dauerhaft; Kameraperspektive, aufgeklappte Modellfelder und weitere ungespeicherte Eingaben bleiben erhalten. Mit **Einpassen** lässt sich die Ansicht ausdrücklich neu ausrichten. Alternativ **Aus Szene entfernen** wählen. Beim Entfernen werden die ursprünglichen STEP-Dateien und konvertierten Geometrien für eine mögliche Wiederherstellung behalten.
@@ -34,13 +44,13 @@ Gelbe Punkte sind statische Ziele, blaue Linien verbinden aufeinanderfolgende Zi
 
 ## Modell importieren
 
-**HC20-Modell wählen** bietet das mitgelieferte **HC20 / HC20DT / HC20XP** und **HC20DTP** aus [ROS-Industrial motoman_hc20_support](https://github.com/ros-industrial/motoman/tree/846fbbc57c60223f12bf4795ea6404982d57709e/motoman_hc20_support). Die Meshes liegen lokal bei; ROS, Xacro oder Downloads sind dafür nicht erforderlich. Die DTP-Variante besitzt eigene Handgelenk-Meshes und einen S-Achsbereich von ±210° gegenüber ±180° beim HC20. Das tatsächliche Typenschild prüfen und die passende Variante wählen. Die Pulszuordnung beginnt unbestätigt.
+**Robotermodell einrichten → HC20-Modell wählen** bietet das mitgelieferte **HC20 / HC20DT / HC20XP** und **HC20DTP** aus [ROS-Industrial motoman_hc20_support](https://github.com/ros-industrial/motoman/tree/846fbbc57c60223f12bf4795ea6404982d57709e/motoman_hc20_support). Die Meshes liegen lokal bei; ROS, Xacro oder Downloads sind dafür nicht erforderlich. Die DTP-Variante besitzt eigene Handgelenk-Meshes und einen S-Achsbereich von ±210° gegenüber ±180° beim HC20. Das tatsächliche Typenschild prüfen und die passende Variante wählen. Die Pulszuordnung beginnt unbestätigt.
 
 Original-Xacro, DAE/STL, Materialdefinitionen, Paketmetadaten, Lizenzhinweise und SHA-256-Liste sind unter `resources/models/` enthalten. Quellrevision: `846fbbc57c60223f12bf4795ea6404982d57709e`. `tools/build-hc20.js` prüft die Originaldateien gegen diese Liste und expandiert ausschließlich die mitgelieferten Makros zu URDF. Fremde Xacro-Dateien werden weiterhin nicht ausgeführt. HC30PL wird nicht als HC20-Variante angeboten.
 
 Voreingestellter Ausgabelink ist `tool0`, sofern vorhanden. In der HC20-Nullpose liegt dieser relativ zu `base_link` bei **1080 / 0 / 1200 mm**. Der zusätzliche Herstellerframe `base` liegt **380 mm oberhalb von `base_link`**. Diese Frames und das wirkliche Controller-Werkzeug müssen bei Vergleichen berücksichtigt werden; der Viewer setzt sie nicht gleich. Das Modell allein bestätigt keine Pulsübersetzung oder Kalibrierung des angeschlossenen Roboters.
 
-1. Geräteprojekt öffnen und **Live & 3D → URDF importieren** wählen.
+1. Geräteprojekt öffnen und **Live & 3D → Robotermodell einrichten → URDF importieren** wählen.
 2. Eine `.urdf` und anschließend den Paketordner auswählen. Dieser muss URDF, Meshes und Texturen enthalten. Für `package://mein_paket/...` entweder `mein_paket` selbst oder dessen übergeordneten Paketordner wählen.
 3. Gelenke über Regler bewegen, Ansicht mit der Maus drehen/verschieben/zoomen und mit **Einpassen** ausrichten. **Demo-Modell** importiert eine künstliche Sechsachs-Kette; es ist kein Modell eines bestimmten Yaskawa-Roboters.
 
