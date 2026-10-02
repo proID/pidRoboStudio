@@ -4,7 +4,7 @@
 
 ## Bedienung
 
-Der Button **Ladder** direkt neben **Engineering** öffnet die lokale `CIOPRG.LST` des ausgewählten Roboters. Ohne vorhandene Datei erscheint eine Dateiauswahl im Roboterordner. Eine Roboterverbindung ist dafür nicht erforderlich.
+Der Menüpunkt **Engineering → Ladder** öffnet die lokale `CIOPRG.LST` des ausgewählten Roboters. Ohne vorhandene Datei erscheint eine Dateiauswahl im Roboterordner. Eine Roboterverbindung ist dafür nicht erforderlich.
 
 Links stehen die Netzwerke getrennt nach **Anwender (PART 2)** und **System (PART 1)**. Die Suche findet Adressen, Namen und Kommentare. Systemlogik lässt sich ansehen und kommentieren; logische Änderungen sind ausschließlich im Anwenderbereich möglich.
 

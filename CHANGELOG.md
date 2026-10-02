@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Open the selected robot's local CIOPRG.LST using the Ladder button beside Engineering; choose a local file when no ladder program is present yet.
+- Open the selected robot's local CIOPRG.LST using Engineering → Ladder; choose a local file when no ladder program is present yet.
 - Edit CIOPRG.LST in a graphical contact-plan editor with stacked, scrollable networks, top-aligned branches, operand editing and signal cross-references.
 - Store ladder titles, comments and signal descriptions in a separate JSON sidecar; preserve unchanged controller bytes, local backups, undo and unsaved-edit transfer protection.
 - Resolve signal and variable names in online/offline comparisons and Studio upload previews from the owning robot's local name table, retaining the correct names when switching robots.
