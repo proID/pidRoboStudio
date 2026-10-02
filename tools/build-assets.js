@@ -2,6 +2,7 @@
 const esbuild = require('esbuild');
 const fs = require('node:fs/promises');
 async function main() {
+  await esbuild.build({ entryPoints: ['frontend/ladder-editor.js'], outfile: 'resources/ladder-editor.js', bundle: true, format: 'iife', platform: 'browser', target: 'chrome120', minify: true });
   await esbuild.build({ entryPoints: ['iconv-lite'], outfile: 'src/vendor/name-encoding.cjs', supported: { 'template-literal': false }, bundle: true, format: 'cjs', platform: 'node', target: 'node18', minify: true, legalComments: 'eof' });
   let encodingNotices = '# Name-file encoding components\n\n';
   for (const name of ['iconv-lite', 'safer-buffer']) encodingNotices += '## ' + name + '\n\n' + await fs.readFile('node_modules/' + name + '/LICENSE', 'utf8') + '\n\n';

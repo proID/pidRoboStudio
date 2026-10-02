@@ -40,7 +40,7 @@ function registerStudio(context, vscode) {
   const treeChanged = new vscode.EventEmitter();
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 20);
   status.text = '$(circuit-board) pidRoboStudio'; status.command = 'inform.studio.open'; status.show();
-  const dirty = file => vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty);
+  const dirty = file => require('./ladder-document').isLadderDirty(file) || vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty);
   function session(device = project.device()) {
     if (!device) throw new Error('Zuerst einen Roboter hinzufügen.');
     if (!sessions.has(device.id)) {
@@ -260,6 +260,7 @@ function registerStudio(context, vscode) {
         case 'openFile': {
           const file = (await localFiles(project.folder(device))).get(input.name);
           if (!file) throw new Error('Datei nicht im Geräteprojekt vorhanden.');
+          if (/^(?:CIOPRG|COIPRG)\.LST$/i.test(path.basename(file))) { await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(file), 'inform.ladderEditor'); break; }
           await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file))); break;
         }
         case 'compareDownload':

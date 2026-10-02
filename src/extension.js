@@ -156,6 +156,7 @@ async function preferredWorkspaceSpellings() {
 }
 
 function activate(context) {
+  require('./ladder-editor').registerLadderEditor(context, vscode);
   require('./job-navigation').registerJobNavigation(context, vscode);
   require('./studio').registerStudio(context, vscode);
   require('./file-explorer').registerFileExplorer(context, vscode, currentProject);

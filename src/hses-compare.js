@@ -47,7 +47,7 @@ async function compareFiles({ vscode, context, client, resource, progress, log }
       const item = { name, online: online.has(name), offline: local.has(name) };
       try {
         const uri = local.get(name);
-        if (uri && vscode.workspace.textDocuments.some(doc => doc.uri.toString() === uri.toString() && doc.isDirty)) {
+        if (uri && ((uri.scheme === 'file' && require('./ladder-document').isLadderDirty(uri.fsPath)) || vscode.workspace.textDocuments.some(doc => doc.uri.toString() === uri.toString() && doc.isDirty))) {
           throw new Error('Ungespeicherte Editoränderungen: Datei zuerst speichern und Vergleich erneut starten.');
         }
         const offlineBytes = uri ? Buffer.from(await vscode.workspace.fs.readFile(uri)) : undefined;

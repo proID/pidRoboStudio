@@ -38,6 +38,8 @@ Neu in 0.4.0: lesende Live-Diagnose und Watchlisten, Signalaufzeichnung mit Offl
 
 ## Features
 
+- Grafischer KOP-Editor für `CIOPRG.LST`: Kontakte, Parallelzweige, Zeit-/Zähl- und Rechenbausteine, Netzwerksuche, Querverweise und separat gespeicherte JSON-Kommentare. Systemlogik bleibt lesend; lokale Sicherungen und Konfliktprüfung schützen die Dateien. Bedienung und Grenzen: [Kontaktplan-Editor](docs/LADDER-EDITOR.md).
+
 - Syntax highlighting generated from the supplied `motoman_INFORM.xml` UDL.
 - Nested folding for `IFTHEN`/`IFTHENEXP`, `SWITCH`, `FOR`, `WHILE` and `WHILEEXP` blocks.
 - Highlighting for instructions, structured control words, comments, strings, numbers, operators, job headers, labels, signals, controller values and INFORM variables.

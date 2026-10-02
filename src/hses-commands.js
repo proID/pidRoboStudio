@@ -12,6 +12,7 @@ const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
 
 
 function registerHsesCommands(context, vscode, createClient = options => new HsesClient(options)) {
+  const ladderDirty = uri => uri?.scheme === 'file' && require('./ladder-document').isLadderDirty(uri.fsPath);
   const log = vscode.window.createOutputChannel('INFORM HSES');
   context.subscriptions.push(log);
   let busy = false;
@@ -67,7 +68,7 @@ function registerHsesCommands(context, vscode, createClient = options => new Hse
       if (device.host !== client.host || device.port !== client.port) throw new Error('Datenordner gehört zu einem anderen Roboterziel.');
       const { StudioService } = require('./studio-service');
       const key = hash(currentProject.root).slice(0, 16);
-      const dirty = file => vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty);
+      const dirty = file => require('./ladder-document').isLadderDirty(file) || vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty);
       const service = new StudioService({ device, root: currentProject.folder(device), storage: path.join(context.globalStorageUri.fsPath, 'studio', key, device.id), dirty });
       const locals = await localFiles(service.root), expected = new Map();
       for (const name of selected) if (locals.has(name)) expected.set(name, hash(await service.readLocal(locals.get(name))));
@@ -80,7 +81,7 @@ function registerHsesCommands(context, vscode, createClient = options => new Hse
     const existing = [];
     for (const name of selected) {
       const uri = vscode.Uri.joinPath(target, name);
-      if (vscode.workspace.textDocuments.some(doc => doc.uri.toString() === uri.toString() && doc.isDirty)) throw new Error(`Ungespeicherte Änderungen in ${name}. Bitte zuerst speichern oder schließen.`);
+      if (ladderDirty(uri) || vscode.workspace.textDocuments.some(doc => doc.uri.toString() === uri.toString() && doc.isDirty)) throw new Error(`Ungespeicherte Änderungen in ${name}. Bitte zuerst speichern oder schließen.`);
       try { await vscode.workspace.fs.stat(uri); existing.push(name); }
       catch (error) { if (error.code !== 'FileNotFound') throw error; }
     }
@@ -91,7 +92,7 @@ function registerHsesCommands(context, vscode, createClient = options => new Hse
         const bytes = await client.download(name, signal);
         if (signal.aborted) throw new Error('Download abgebrochen.');
         const uri = vscode.Uri.joinPath(target, name);
-        if (vscode.workspace.textDocuments.some(doc => doc.uri.toString() === uri.toString() && doc.isDirty)) throw new Error(`Ungespeicherte Änderungen in ${name}.`);
+        if (ladderDirty(uri) || vscode.workspace.textDocuments.some(doc => doc.uri.toString() === uri.toString() && doc.isDirty)) throw new Error(`Ungespeicherte Änderungen in ${name}.`);
         if (uri.scheme === 'file' && nameSync.isNameFile(name)) {
           const device = currentProject.deviceFor(uri.fsPath);
           if (device && (device.host !== client.host || path.resolve(currentProject.folder(device)).toLowerCase() !== path.resolve(target.fsPath).toLowerCase())) throw new Error('Namensdateien bitte in den Geräteordner des passenden Roboters laden.');
@@ -109,7 +110,7 @@ function registerHsesCommands(context, vscode, createClient = options => new Hse
     if (devices.some(device => device.host === client.host && device.port === client.port && device.readOnly !== false)) throw new Error('Dieses Roboterziel ist im Studio-Projekt schreibgeschützt.');
     const source = (await vscode.window.showOpenDialog({ title: 'Datei auf Roboter laden', defaultUri: resource, canSelectFiles: true, canSelectFolders: false, canSelectMany: false, filters: { 'Yaskawa-Dateien': ['JBI', 'DAT', 'CND', 'PRM', 'SYS', 'LST'] } }))?.[0];
     if (!source) return;
-    if (vscode.workspace.textDocuments.some(doc => doc.uri.toString() === source.toString() && doc.isDirty)) throw new Error('Die Datei hat ungespeicherte Änderungen. Bitte zuerst speichern.');
+    if (ladderDirty(source) || vscode.workspace.textDocuments.some(doc => doc.uri.toString() === source.toString() && doc.isDirty)) throw new Error('Die Datei hat ungespeicherte Änderungen. Bitte zuerst speichern.');
     const name = fileName(path.posix.basename(source.path).toUpperCase());
     const extension = name.split('.').pop();
     const bytes = Buffer.from(await vscode.workspace.fs.readFile(source));

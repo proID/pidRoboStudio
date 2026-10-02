@@ -1,0 +1,229 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const l = require('../src/ladder');
+const { LadderDocument, sidecarPath, isLadderDirty } = require('../src/ladder-document');
+const header = '/CIOPRG YBS\r\n//NAME STANDARD\r\n//ATTR SC\r\n//CIOAP GENERAL\r\n//$M\r\n0,0,0\r\n//KEY 0\r\nPART 1\r\nSTR #80011\r\nOUT #70025\r\nPART 2\r\n';
+const footer = 'END\r\n//ALARM1\r\nAlarm \x82\xa0\r\n\r\n//MESSAGE1\r\nVendor notes\r\n';
+const sample = body => Buffer.from(header + body.replace(/\n/g, '\r\n') + '\r\n' + footer, 'latin1');
+const model = body => l.attachMetadata(l.parse(sample(body)));
+const user = m => l.networks(m).filter(n => n.part === 2);
+const edit = (m, type, extra = {}) => l.applyOperation(m, { type, networkId: user(m)[0].id, ...extra });
+
+test('CIOPRG roundtrip retains every byte, legacy text, EOL and trailing empty lines', () => {
+  for (const bytes of [sample('STR #20010\nOUT #70000'), Buffer.from(sample('STR #20010\nOUT #70000').toString('latin1').replace(/\r\n/g, '\n'), 'latin1')]) {
+    assert.deepEqual(l.serialize(l.parse(bytes)), bytes);
+  }
+});
+test('parse nested branches and preserve precedence through graphical insertion and deletion', () => {
+  const m = model('STR #20010\nAND #20011\nSTR-NOT #20012\nAND #20013\nOR-STR\nOUT #70000');
+  const n = user(m)[0]; assert.equal(n.graph.input.kind, 'parallel');
+  assert.equal(n.graph.input.children[0].kind, 'series');
+  assert.equal(n.graph.input.children[1].children[0].op, 'STR-NOT');
+  const added = edit(m, 'insertContact', { index: 0, connection: 'parallel', address: '#20014' });
+  assert.match(user(added)[0].raw, /^STR #20010\r\nOR #20014\r\nAND #20011/);
+  const removed = edit(added, 'deleteContact', { index: 1 });
+  const interpret = (items, values) => {
+    let acc; const stack = [];
+    for (const i of items) {
+      const value = i.op.endsWith('-NOT') ? !values[i.args[0]] : values[i.args[0]];
+      if (i.op.startsWith('STR')) { if (acc !== undefined) stack.push(acc); acc = value; }
+      else if (i.op === 'AND-STR') acc = stack.pop() && acc;
+      else if (i.op === 'OR-STR') acc = stack.pop() || acc;
+      else if (i.op.startsWith('AND')) acc = acc && value;
+      else if (i.op.startsWith('OR')) acc = acc || value;
+      else if (i.op === 'OUT') return acc;
+    }
+  };
+  for (let bits = 0; bits < 16; bits++) {
+    const v = Object.fromEntries(Array.from({ length: 4 }, (_, i) => ['#2001' + i, !!(bits & (1 << i))]));
+    assert.equal(interpret(user(removed)[0].instructions, v), (v['#20010'] && v['#20011']) || (!v['#20012'] && v['#20013']));
+  }
+  assert.throws(() => edit(model('STR #20010\nOUT #70000'), 'deleteContact', { index: 0 }), /letzte Kontakt/);
+});
+test('timer, counter, arithmetic and group transfer have distinct graph semantics', () => {
+  const m = model('STR #20010\nSTR #20011\nCNT M010,3\nOR #20012\nOUT #70000\nSTR #20013\nTMR M011,100\nOUT #70001\nGSTR #15030\nGOUT #05030\nSTR #20014\nMOV M499,#40240\nSTR #20015\nBMOV M010,5,M100');
+  const ns = user(m); assert.equal(ns.length, 5); assert.ok(ns.every(n => !n.error));
+  assert.equal(ns[0].graph.input.children[0].op, 'CNT');
+  assert.deepEqual(ns[0].graph.input.children[0].children.map(n => n.args[0]), ['#20010', '#20011']);
+  assert.equal(ns[1].graph.input.op, 'TMR'); assert.equal(ns[2].graph.input.kind, 'group');
+  assert.equal(ns[3].graph.output.op, 'MOV'); assert.equal(ns[4].graph.output.op, 'BMOV');
+});
+test('operand editing changes only the chosen instruction bytes', () => {
+  const m = model('  STR  #20010\n\tAND-NOT #20011\nOUT #70000');
+  const edited = edit(m, 'operands', { index: 1, value: '#20012' });
+  assert.deepEqual(l.serialize(edited), Buffer.from(l.serialize(m).toString('latin1').replace('#20011', '#20012'), 'latin1'));
+  assert.match(user(edit(edited, 'toggle', { index: 1 }))[0].raw, /AND #20012/);
+});
+test('system logic and unsupported networks cannot be edited, but accept separate notes', () => {
+  const m = model('STR #20010\nFUTURE M020\nOUT #70000'), system = l.networks(m)[0];
+  assert.ok(user(m)[0].error);
+  for (const type of ['deleteNetwork', 'move', 'toggle', 'operands']) assert.throws(() => l.applyOperation(m, { type, networkId: system.id, index: 0, value: '#20010', direction: 1 }), /Systemlogik/);
+  assert.throws(() => edit(m, 'operands', { index: 0, value: '#20011' }), /nur gelesen/);
+  const commented = edit(m, 'notes', { title: 'Später', comment: 'Original bewahren' });
+  assert.deepEqual(l.serialize(commented), l.serialize(m));
+});
+test('invalid structures and malformed operands are rejected', () => {
+  for (const source of ['STR #20018\nOUT #70000', 'STR #20010\nAND-STR\nOUT #70000', 'STR #20010\nSTR #20011\nOUT #70000', 'GSTR #20010\nOUT #70000', 'STR #20010\nTMR M560,10\nOUT #70000', 'STR #20010\nMOV 4,#20010', 'STR #20010\nBMOV M999,4,M001']) assert.ok(user(model(source))[0].error, source);
+  for (const text of ['/CIOPRG YBS\nPART 2\nEND\n', '/CIOPRG YBS\nPART 1\nPART 2\n', 'PART 1\nPART 2\nEND\n']) assert.ok(l.parse(Buffer.from(text)).diagnostics.length);
+});
+test('output overlap across system/user/groups and timer reuse produce diagnostics', () => {
+  const m = model('GSTR #20020\nGOUT #70020\nSTR #20010\nTMR M001,10\nOUT #70000\nSTR #20011\nTMR M001,20\nOUT #70001');
+  assert.ok(l.diagnostics(m).some(d => /#70025.*mehrfach/.test(d.message)));
+  assert.ok(l.diagnostics(m).some(d => /M1.*mehrfach/.test(d.message)));
+});
+test('network IDs retain notes through insertion, moves, edits and reload', () => {
+  let m = model('STR #20010\nOUT #70000\nSTR #20011\nOUT #70001');
+  const id = user(m)[0].id;
+  m = edit(m, 'notes', { title: 'Freigabe', comment: 'Förderband\n日本語' });
+  m = edit(m, 'new', { input: '#20012', output: '#70002' });
+  m = l.applyOperation(m, { type: 'move', networkId: id, direction: 1 });
+  m = l.applyOperation(m, { type: 'operands', networkId: id, index: 0, value: '#20013' });
+  const reloaded = l.attachMetadata(l.parse(l.serialize(m)), l.metadataFor(m));
+  assert.equal(user(reloaded)[1].id, id); assert.equal(user(reloaded)[1].title, 'Freigabe');
+  assert.equal(reloaded.orphans.length, 0); assert.equal(user(reloaded)[1].comment, 'Förderband\n日本語');
+});
+test('external changes retain only unambiguous notes and expose orphans without reassignment', () => {
+  let m = model('STR #20010\nOUT #70000\nSTR #20011\nOUT #70001');
+  m = edit(m, 'notes', { title: 'Important', comment: 'Do not lose' });
+  const metadata = l.metadataFor(m);
+  const external = l.serialize(m).toString('latin1').replace('#20010', '#20012');
+  const reloaded = l.attachMetadata(l.parse(Buffer.from(external, 'latin1')), metadata);
+  assert.equal(user(reloaded)[0].title, undefined); assert.equal(reloaded.orphans[0].title, 'Important');
+  assert.ok(l.metadataFor(reloaded).unassigned.some(n => n.title === 'Important'));
+  const reopened = l.attachMetadata(l.parse(l.serialize(reloaded)), l.metadataFor(reloaded));
+  assert.equal(user(reopened)[0].title, ''); assert.equal(reopened.orphans[0].title, 'Important');
+  assert.throws(() => l.validateMetadata({ ...metadata, version: 2 }));
+  assert.throws(() => l.validateMetadata({ ...metadata, signals: { '../bad': { title: '', comment: '' } } }));
+});
+test('repeated identical networks do not silently inherit notes after external changes', () => {
+  const m = model('STR #20010\nOUT #70000\nSTR #20010\nOUT #70000');
+  const noted = edit(m, 'notes', { title: 'First duplicate', comment: '' });
+  const bytes = Buffer.concat([l.serialize(noted), Buffer.from('external\r\n')]);
+  const reopened = l.attachMetadata(l.parse(bytes), l.metadataFor(noted));
+  assert.ok(user(reopened).every(n => !n.title)); assert.ok(reopened.orphans.some(n => n.title));
+});
+
+async function fixture(t, body = 'STR #20010\nOUT #70000') {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pid-ladder-')); const file = path.join(root, 'CIOPRG.LST');
+  await fs.writeFile(file, sample(body)); const doc = await LadderDocument.open({ fsPath: file });
+  t.after(async () => { doc.dispose(); await fs.rm(root, { recursive: true, force: true }); });
+  return { doc, file, root, commentFile: sidecarPath(file) };
+}
+test('comment-only save preserves source bytes and mtime, writes JSON, backup and reloads', async t => {
+  const f = await fixture(t), before = await fs.stat(f.file), bytes = await fs.readFile(f.file);
+  f.doc.edit({ type: 'notes', networkId: user(f.doc.model)[0].id, title: 'Freigabe', comment: 'Separat gespeichert' }, 0);
+  assert.ok(isLadderDirty(f.file)); const backup = await f.doc.save();
+  assert.equal((await fs.stat(f.file)).mtimeMs, before.mtimeMs); assert.deepEqual(await fs.readFile(f.file), bytes);
+  assert.deepEqual(await fs.readFile(path.join(backup, 'source.bin')), bytes);
+  assert.ok(!f.doc.dirty); assert.ok(!isLadderDirty(f.file));
+  await f.doc.revert(); assert.equal(user(f.doc.model)[0].title, 'Freigabe');
+  const { localFiles } = require('../src/studio-project'); assert.deepEqual([...(await localFiles(f.root)).keys()], ['CIOPRG.LST']);
+});
+test('logic save preserves header, system and trailer and updates note fingerprint', async t => {
+  const f = await fixture(t);
+  f.doc.edit({ type: 'operands', networkId: user(f.doc.model)[0].id, index: 0, value: '#20011' }, 0);
+  await f.doc.save(); assert.deepEqual(await fs.readFile(f.file), sample('STR #20011\nOUT #70000'));
+  const meta = JSON.parse(await fs.readFile(f.commentFile)); assert.equal(meta.sourceHash, l.hash(await fs.readFile(f.file)));
+});
+test('external source/sidecar changes and dirty text editors block saves without losing content', async t => {
+  for (const target of ['source', 'comments', 'dirty']) {
+    const f = await fixture(t); f.doc.edit({ type: 'toggle', networkId: user(f.doc.model)[0].id, index: 0 }, 0);
+    if (target === 'source') await fs.appendFile(f.file, 'External');
+    if (target === 'comments') await fs.writeFile(f.commentFile, '{}');
+    const before = await fs.readFile(f.file);
+    await assert.rejects(f.doc.save({ dirty: () => target === 'dirty' }), /geändert|ungespeichert/);
+    assert.deepEqual(await fs.readFile(f.file), before); assert.ok(f.doc.dirty);
+    if (target === 'comments') assert.equal(await fs.readFile(f.commentFile, 'utf8'), '{}');
+  }
+});
+test('save cancellation and validation failures leave both files untouched', async t => {
+  const f = await fixture(t); const original = await fs.readFile(f.file);
+  f.doc.edit({ type: 'operands', networkId: user(f.doc.model)[0].id, index: 1, value: '#70025' }, 0);
+  await assert.rejects(f.doc.save(), /mehrfach/); assert.deepEqual(await fs.readFile(f.file), original);
+  await f.doc.revert(); await assert.rejects(f.doc.save({ cancelled: () => true }), /abgebrochen/);
+  await assert.rejects(fs.stat(f.commentFile), { code: 'ENOENT' });
+});
+test('undo/redo snapshots, stale view rejection and hot-exit backup keep unsaved edits', async t => {
+  const f = await fixture(t);
+  const change = f.doc.edit({ type: 'notes', networkId: user(f.doc.model)[0].id, title: 'Unsaved', comment: 'Keep' }, 0);
+  assert.throws(() => f.doc.edit({ type: 'deleteNetwork' }, 0), /aktuell/);
+  f.doc.restore(change.before); assert.ok(!f.doc.dirty);
+  f.doc.restore(change.after); assert.ok(f.doc.dirty);
+  const backup = path.join(f.root, 'recovery.json'); await f.doc.backup(backup);
+  const restored = await LadderDocument.open({ fsPath: f.file }, backup); t.after(() => restored.dispose());
+  assert.ok(restored.dirty); assert.equal(user(restored.model)[0].title, 'Unsaved');
+  await restored.save(); assert.ok(!restored.dirty);
+});
+test('malformed or unsupported sidecars fail visibly instead of being overwritten', async t => {
+  const f = await fixture(t); await fs.writeFile(f.commentFile, '{broken');
+  await assert.rejects(LadderDocument.open({ fsPath: f.file }));
+  assert.equal(await fs.readFile(f.commentFile, 'utf8'), '{broken');
+});
+test('transfer preflight rejects malformed ladder files and flags controller validation limits', () => {
+  const { preflight } = require('../src/transfer-preflight');
+  assert.throws(() => preflight('CIOPRG.LST', Buffer.from('broken')), /Ladder-Prüfung/);
+  assert.match(preflight('CIOPRG.LST', sample('STR #20010\nOUT #70000')).summary, /ersetzt keine/);
+});
+test('inserts timer/counter blocks, replaces outputs and creates group networks', () => {
+  let m = model('STR #20010\nOUT #70000');
+  m = edit(m, 'function', { op: 'TMR', value: 'M010,25' }); assert.equal(user(m)[0].graph.input.op, 'TMR');
+  m = edit(m, 'function', { op: 'CNT', value: 'M011,10', reset: '#20011' }); assert.equal(user(m)[0].graph.input.children[1].args[0], '#20011');
+  m = edit(m, 'output', { op: 'MOV', value: '12,M100' }); assert.equal(user(m)[0].graph.output.op, 'MOV');
+  m = edit(m, 'new', { group: true, input: '#15030', output: '#05030' }); assert.equal(user(m)[1].graph.output.op, 'GOUT');
+  assert.deepEqual(l.diagnostics(m), []);
+  assert.ok(user(model('GSTR #15030\nAND #20010\nOUT #70000'))[0].error);
+  assert.match(user(model('STR #20010\nSTR #20011\nTMR M020,10\nAND-STR\nOUT #70000'))[0].error, /nur Listenansicht/);
+});
+test('custom editor delegates dirty history to the host and refuses untrusted edits', async t => {
+  const f = await fixture(t), subscriptions = [], events = [], messages = [], commands = new Map();
+  let receive;
+  const disposable = { dispose() {} };
+  const vscode = {
+    EventEmitter: class { event = () => disposable; fire(event) { events.push(event); } dispose() {} },
+    Uri: { joinPath: (_, name) => ({ toString: () => name }) },
+    workspace: { textDocuments: [], isTrusted: true },
+    commands: { registerCommand(name, fn) { commands.set(name, fn); return disposable; }, async executeCommand() {} },
+    window: { registerCustomEditorProvider: () => disposable }
+  };
+  const provider = require('../src/ladder-editor').registerLadderEditor({ subscriptions, extensionUri: {} }, vscode);
+  const panel = { webview: { asWebviewUri: u => u, cspSource: 'test', postMessage: message => messages.push(message), onDidReceiveMessage: fn => { receive = fn; return disposable; } }, onDidDispose() {} };
+  await provider.resolveCustomEditor(f.doc, panel);
+  const op = { type: 'notes', networkId: user(f.doc.model)[0].id, title: 'Native history', comment: '' };
+  await receive({ action: 'edit', operation: op, revision: 0, requestId: 7 });
+  assert.equal(events.length, 1); assert.equal(messages.at(-1).requestId, 7); assert.ok(f.doc.dirty);
+  events[0].undo(); assert.ok(!f.doc.dirty); events[0].redo(); assert.ok(f.doc.dirty);
+  await provider.saveCustomDocument(f.doc, { isCancellationRequested: false }); assert.ok(!f.doc.dirty);
+  vscode.workspace.isTrusted = false;
+  await receive({ action: 'edit', operation: op, revision: f.doc.revision, requestId: 8 });
+  assert.match(messages.at(-1).message, /vertrauenswürdigen/); assert.equal(events.length, 1);
+  assert.equal(messages.at(-1).requestId, 8); assert.ok(commands.has('inform.ladder.open'));
+});
+test('byte/word/block destinations overlap coils and timer registers are exclusive', () => {
+  for (const sink of ['MOV 12,#70020', 'MOV 12,W#70010', 'BMOV #20010,2,#70010']) {
+    const m = model('STR #20010\n' + sink); assert.ok(l.diagnostics(m).some(d => /#70025/.test(d.message)), sink);
+  }
+  const m = model('STR #20010\nTMR M101,10\nOUT #70000\nSTR #20011\nBMOV M010,4,M100');
+  assert.ok(l.diagnostics(m).some(d => /M101.*Zeit-/.test(d.message)));
+});
+test('failed second-file commit rolls back source and retains original comments and backup', async t => {
+  const f = await fixture(t); await f.doc.save(); const original = await fs.readFile(f.file), comments = await fs.readFile(f.commentFile);
+  f.doc.edit({ type: 'toggle', networkId: user(f.doc.model)[0].id, index: 0 }, 0);
+  const rename = fs.rename;
+  t.mock.method(fs, 'rename', async (from, to) => { if (to === f.commentFile) throw new Error('Injected sidecar failure'); return rename(from, to); });
+  await assert.rejects(f.doc.save(), /Injected/);
+  assert.deepEqual(await fs.readFile(f.file), original); assert.deepEqual(await fs.readFile(f.commentFile), comments); assert.ok(f.doc.dirty);
+});
+test('Save As writes an independent pair and refuses occupied sidecars', async t => {
+  const f = await fixture(t), destination = path.join(f.root, 'COPY.LST'), original = await fs.readFile(f.file);
+  f.doc.edit({ type: 'notes', networkId: user(f.doc.model)[0].id, title: 'Copy', comment: 'Pair' }, 0);
+  await f.doc.saveAs(destination); assert.deepEqual(await fs.readFile(destination), original);
+  assert.ok(JSON.parse(await fs.readFile(sidecarPath(destination))).networks.some(n => n.title === 'Copy'));
+  assert.deepEqual(await fs.readFile(f.file), original); assert.ok(f.doc.dirty);
+  await assert.rejects(f.doc.saveAs(destination), /existiert/);
+  const occupied = path.join(f.root, 'OCCUPIED.LST'); await fs.writeFile(sidecarPath(occupied), 'owned');
+  await assert.rejects(f.doc.saveAs(occupied), /existiert/); await assert.rejects(fs.stat(occupied), { code: 'ENOENT' });
+});

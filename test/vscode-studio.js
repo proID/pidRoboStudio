@@ -13,6 +13,13 @@ async function run() {
     const commands = await vscode.commands.getCommands(); assert.ok(commands.includes('inform.studio.open'));
     await vscode.commands.executeCommand('inform.studio.open'); checks.push('studio webview opened');
     const root = vscode.workspace.workspaceFolders[0].uri.fsPath;
+    assert.ok(commands.includes('inform.ladder.open'));
+    const ladderFile = vscode.Uri.file(path.join(root, 'CIOPRG.LST'));
+    await fs.writeFile(ladderFile.fsPath, '/CIOPRG YBS\r\nPART 1\r\nSTR #80011\r\nOUT #70025\r\nPART 2\r\nSTR #20010\r\nOUT #70000\r\nEND\r\n');
+    await vscode.commands.executeCommand('vscode.openWith', ladderFile, 'inform.ladderEditor');
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.input.viewType, 'inform.ladderEditor');
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    checks.push('CIOPRG custom KOP editor opens in native extension host');
     const { currentProject } = require(path.join(extension.extensionPath, 'src', 'studio-project')); await currentProject.open(root);
     assert.ok(commands.includes('inform.openCalledJob'));
     assert.ok(commands.includes('inform.jobNavigation.back'));

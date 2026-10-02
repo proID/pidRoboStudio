@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "pidRoboStudio Ladder-Kommentare",
+  "type": "object",
+  "required": ["version", "sourceHash", "networks", "signals"],
+  "properties": {
+    "version": { "const": 1 },
+    "sourceHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "networks": {
+      "type": "array", "maxItems": 20000,
+      "items": {
+        "type": "object", "required": ["id", "part", "fingerprint", "occurrence", "title", "comment"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[\\w-]{1,80}$" },
+          "part": { "enum": [1, 2] },
+          "fingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "occurrence": { "type": "integer", "minimum": 0 },
+          "title": { "type": "string", "maxLength": 200 },
+          "comment": { "type": "string", "maxLength": 10000 }
+        }
+      }
+    },
+    "signals": {
+      "type": "object", "maxProperties": 20000,
+      "propertyNames": { "pattern": "^(?:#\\d{4}[0-7]|W#\\d{4}0|M\\d{1,3})$" },
+      "additionalProperties": {
+        "type": "object", "required": ["title", "comment"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 200 },
+          "comment": { "type": "string", "maxLength": 10000 }
+        }
+      }
+    },
+    "unassigned": { "$ref": "#/properties/networks" }
+  }
+}
