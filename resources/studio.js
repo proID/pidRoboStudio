@@ -56,7 +56,7 @@ function render() {
     $('connection').className = `badge ${connection.state || ''}`;
     $('lastSeen').textContent = `Verbindung vom lokalen Engineering-PC · Letzte Antwort: ${connection.lastSeen ? new Date(connection.lastSeen).toLocaleString() : 'noch keine'}${connection.error ? ' · ' + connection.error : ''}`;
     const busy = !!state.busy;
-    ['connect', 'compare', 'prepare', 'download', 'downloadPick', 'downloadAll', 'editDevice', 'graph', 'importNames', 'rewire'].forEach(id => $(id).disabled = busy);
+    ['connect', 'compare', 'prepare', 'download', 'downloadPick', 'downloadAll', 'editDevice', 'graph', 'importNames', 'rewire', 'openLadder'].forEach(id => $(id).disabled = busy);
     ['compare', 'prepare', 'download', 'downloadPick', 'downloadAll', 'importNames'].forEach(id => $(id).disabled ||= connection.state !== 'online');
     $('disconnect').disabled = connection.state === 'offline' && !busy;
     $('apply').disabled = busy || device.readOnly !== false || state.plan?.state !== 'prepared' || connection.state !== 'online';

@@ -123,7 +123,8 @@ input:not([type=checkbox]),select{padding:5px 8px;background:var(--field);color:
 .main-nav>button,.main-nav>.studio-menu>summary{border:0;border-radius:4px;padding:6px 9px}
 .main-nav .active{color:var(--accent);border-bottom:0}
 .main-nav>.active,.main-nav>.studio-menu.active>summary{background:var(--selection)}
-.context-nav{display:flex;align-items:center;margin:0;border:0}
+.context-nav{display:flex;align-items:center;gap:4px;margin:0;border:0}
+.context-nav>button{padding:5px 9px;min-height:28px;border:0;border-radius:4px}
 .context-nav>.studio-menu.active>summary{background:var(--selection);color:var(--accent)}
 .context-nav .menu-content .active{color:var(--accent)}
 .main-nav>.studio-menu:last-child .menu-content{left:auto;right:0}

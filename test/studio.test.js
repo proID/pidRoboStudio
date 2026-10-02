@@ -47,6 +47,37 @@ async function workspaceHarness(t, { folders = [], remembered, global = new Map(
 }
 function rootForTest() { return path.resolve(__dirname, '..'); }
 
+test('Ladder navigation opens only the selected robot program offline, including legacy spelling', async t => {
+  const f = await fixture(t), first = f.project.folder();
+  await f.project.saveDevice({ ...device, id: 'r2', name: 'Other robot', folder: 'robots/r2', readOnly: true });
+  const second = f.project.folder(f.project.device('r2'));
+  const firstFile = path.join(first, 'cioprg.lst'), secondFile = path.join(second, 'COIPRG.LST');
+  await fs.writeFile(firstFile, '/CIOPRG YBS\nPART 1\nPART 2\nEND\n');
+  await fs.writeFile(secondFile, '/CIOPRG YBS\nPART 1\nPART 2\nEND\n');
+  const h = await workspaceHarness(t, { folders: [f.root] }); await h.show();
+  h.vscode.window.showOpenDialog = async () => { throw new Error('Existing robot program must open directly'); };
+  await h.handle({ action: 'select', id: 'r1' });
+  await h.handle({ action: 'openLadder', deviceId: 'r2' });
+  assert.equal(h.calls.filter(call => call[0] === 'inform.ladder.open').length, 0, 'reject stale robot context');
+  await h.handle({ action: 'openLadder', deviceId: 'r1' });
+  await h.handle({ action: 'select', id: 'r2' });
+  await h.handle({ action: 'openLadder', deviceId: 'r2' });
+  assert.deepEqual(h.calls.filter(call => call[0] === 'inform.ladder.open').map(call => call[1].fsPath), [firstFile, secondFile]);
+});
+
+test('Ladder navigation offers local selection when missing and cancellation opens nothing', async t => {
+  const f = await fixture(t), h = await workspaceHarness(t, { folders: [f.root] }); await h.show();
+  let options, chosen;
+  h.vscode.window.showOpenDialog = async input => { options = input; return chosen; };
+  await h.handle({ action: 'openLadder', deviceId: 'r1' });
+  assert.equal(options.defaultUri.fsPath, f.project.folder());
+  assert.equal(options.canSelectFiles, true); assert.equal(options.canSelectFolders, false);
+  assert.equal(h.calls.filter(call => call[0] === 'inform.ladder.open').length, 0);
+  const selected = h.vscode.Uri.file(path.join(f.root, 'REFERENCE.LST')); chosen = [selected];
+  await h.handle({ action: 'openLadder', deviceId: 'r1' });
+  assert.equal(h.calls.find(call => call[0] === 'inform.ladder.open')[1], selected);
+});
+
 async function nameProviders(vscode, scope, workspaceRoot) {
   const vm = require('node:vm'), providers = {};
   const source = await fs.readFile(path.join(rootForTest(), 'src/extension.js'), 'utf8');

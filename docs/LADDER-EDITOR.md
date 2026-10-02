@@ -4,6 +4,8 @@
 
 ## Bedienung
 
+Der Button **Ladder** direkt neben **Engineering** öffnet die lokale `CIOPRG.LST` des ausgewählten Roboters. Ohne vorhandene Datei erscheint eine Dateiauswahl im Roboterordner. Eine Roboterverbindung ist dafür nicht erforderlich.
+
 Links stehen die Netzwerke getrennt nach **Anwender (PART 2)** und **System (PART 1)**. Die Suche findet Adressen, Namen und Kommentare. Systemlogik lässt sich ansehen und kommentieren; logische Änderungen sind ausschließlich im Anwenderbereich möglich.
 
 In der Mitte stehen alle Netzwerke des gewählten Bereichs untereinander. Mit dem Mausrad oder der Bildlaufleiste lässt sich durch das Programm scrollen. Jedes Netzwerk zeigt Nummer, Titel und Kommentar direkt über dem Kontaktplan. Ein Klick in der linken Liste springt zum Netzwerk; ein Klick auf den Netzwerkkopf oder einen Baustein wählt es zum Bearbeiten aus. Die Suche filtert sowohl die Liste als auch die Kontaktpläne. Beim Bearbeiten bleibt die Scrollposition erhalten.

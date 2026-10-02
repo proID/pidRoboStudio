@@ -260,6 +260,13 @@ function registerStudio(context, vscode) {
           }
           break;
         }
+        case 'openLadder': {
+          const folder = project.folder(device), local = await localFiles(folder, ['LST']);
+          const file = local.get('CIOPRG.LST') || local.get('COIPRG.LST');
+          const uri = file ? vscode.Uri.file(file) : (await vscode.window.showOpenDialog({ title: 'CIOPRG.LST im Kontaktplan öffnen', defaultUri: vscode.Uri.file(folder), canSelectFiles: true, canSelectFolders: false, canSelectMany: false, filters: { 'Ladder-Programm': ['LST', 'lst'] } }))?.[0];
+          if (uri && project.root === previousRoot && project.device() === device && generation === actionEpoch) await vscode.commands.executeCommand('inform.ladder.open', uri);
+          break;
+        }
         case 'openFile': {
           const file = (await localFiles(project.folder(device))).get(input.name);
           if (!file) throw new Error('Datei nicht im Geräteprojekt vorhanden.');
