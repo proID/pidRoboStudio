@@ -129,6 +129,28 @@ test('logic save preserves header, system and trailer and updates note fingerpri
   await f.doc.save(); assert.deepEqual(await fs.readFile(f.file), sample('STR #20011\nOUT #70000'));
   const meta = JSON.parse(await fs.readFile(f.commentFile)); assert.equal(meta.sourceHash, l.hash(await fs.readFile(f.file)));
 });
+
+test('edits during an in-flight save remain dirty and are persisted by the next save', async t => {
+  const f = await fixture(t), id = user(f.doc.model)[0].id;
+  f.doc.edit({ type: 'notes', networkId: id, title: 'Before save', comment: '' }, f.doc.revision);
+  const saving = f.doc.save();
+  try {
+    assert.equal(f.doc.saving, true);
+    f.doc.edit({ type: 'notes', networkId: id, title: 'Typed during save', comment: 'Keep this input' }, f.doc.revision);
+    f.doc.edit({ type: 'operands', networkId: id, index: 0, value: '#20011' }, f.doc.revision);
+  } finally { await saving; }
+  assert.deepEqual(await fs.readFile(f.file), sample('STR #20010\nOUT #70000'));
+  const saved = JSON.parse(await fs.readFile(f.commentFile));
+  assert.equal(saved.networks.find(n => n.id === id).title, 'Before save');
+  assert.equal(user(f.doc.model)[0].title, 'Typed during save');
+  assert.ok(f.doc.dirty); assert.ok(isLadderDirty(f.file));
+  await f.doc.save();
+  assert.deepEqual(await fs.readFile(f.file), sample('STR #20011\nOUT #70000'));
+  assert.ok(!f.doc.dirty); assert.ok(!isLadderDirty(f.file));
+  await f.doc.revert();
+  assert.equal(user(f.doc.model)[0].title, 'Typed during save');
+  assert.equal(user(f.doc.model)[0].comment, 'Keep this input');
+});
 test('external source/sidecar changes and dirty text editors block saves without losing content', async t => {
   for (const target of ['source', 'comments', 'dirty']) {
     const f = await fixture(t); f.doc.edit({ type: 'toggle', networkId: user(f.doc.model)[0].id, index: 0 }, 0);

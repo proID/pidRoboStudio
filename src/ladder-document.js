@@ -45,7 +45,8 @@ class LadderDocument {
   }
   get dirty() { return this.snapshot() !== this.savedState; }
   edit(operation, revision) {
-    if (this.saving) throw new Error('Speichern läuft. Danach erneut bearbeiten.');
+    // A save writes its captured snapshot. Later edits stay in the model and
+    // remain dirty when that older snapshot becomes savedState.
     if (revision !== this.revision) throw new Error('Ansicht ist nicht mehr aktuell. Bitte erneut bearbeiten.');
     const before = this.snapshot();
     this.model = ladder.applyOperation(this.model, operation); this.revision++;
