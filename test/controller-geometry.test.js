@@ -113,7 +113,7 @@ test('changing an active device endpoint or folder reloads the viewer and discar
  const window={addEventListener:(name,fn)=>listeners[name]=fn};
  vm.runInNewContext(compiled+'\nmakeViewer = createFakeViewer;',{
   require:()=>({}),window,setInterval(){},document:{createElement:tag=>new Element(tag)},
-  createFakeViewer(){const v={root:new Element('div'),actions:new Element('div'),overlayTools:new Element('div'),sceneTools:new Element('div'),dispose(){this.disposed=true;},scene(){},live(){},geometry(data){this.geometryData=data;}};viewers.push(v);return v;}
+  createFakeViewer(){const v={root:new Element('div'),actions:new Element('div'),projectTools:new Element('div'),overlayTools:new Element('div'),sceneTools:new Element('div'),dispose(){this.disposed=true;},scene(){},live(){},geometry(data){this.geometryData=data;}};viewers.push(v);return v;}
  });
  const device={id:'r',host:'127.0.0.1',port:10040,monitorPort:10041,profile:'yrc1000',folder:'robots/r'},state={root:'project',activeId:'r',devices:[device],robot:{},busy:false},context={tab:'robot',root:new Element('main'),state,send:action=>messages.push(action)};
  window.pidRobot.render(context);assert.equal(messages.length,1);assert.equal(messages[0],'robotLoad');
@@ -130,4 +130,14 @@ test('overlay switches work before geometry arrives and retain their state throu
  const ui=await overlays(t,true),box=ui.input('TCP anzeigen');box.checked=false;box.onchange();assert.equal(ui.messages.at(-1).settings.tcp,false);
  ui.editor.update(undefined,{quality:'unknown'});assert.equal(ui.input('TCP anzeigen').checked,false);
  const cubes=ui.input('Cube-Zonen anzeigen');cubes.checked=false;cubes.onchange();assert.equal(ui.messages.at(-1).settings.tcp,false);assert.equal(ui.messages.at(-1).settings.cubes,false);
+});
+
+test('controller overlays follow a placed robot basis exactly once, including rotation and live tool changes',async t=>{
+ const ui=await overlays(t),world=new ui.THREE.Group();world.add(ui.scene);ui.scene.position.set(2,-1,0.3);ui.scene.rotation.set(0,0,Math.PI/3,'ZYX');
+ ui.editor.update({...ui.data,source:'Placed robot'},{quality:'unknown'});
+ const zone=ui.group('controller-cubes').children[0],tcp=ui.group('controller-tcp');
+ assert.ok(Math.abs(zone.matrix.elements[12]-1)<1e-12);assert.ok(Math.abs(zone.matrix.elements[14]-0.88)<1e-12);
+ assert.ok(Math.abs(tcp.matrix.elements[12]-1)<1e-12);assert.ok(Math.abs(tcp.matrix.elements[14]-1.25)<1e-12);
+ world.updateMatrixWorld(true);const expected=new ui.THREE.Vector3(1,0,1.25).applyMatrix4(ui.scene.matrixWorld),actual=new ui.THREE.Vector3().setFromMatrixPosition(tcp.matrixWorld);assert.ok(actual.distanceTo(expected)<1e-12);
+ ui.tool.position.x=2;ui.editor.pose();assert.ok(Math.abs(tcp.matrix.elements[12]-2)<1e-12);
 });

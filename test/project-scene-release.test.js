@@ -1,0 +1,85 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const os=require('node:os');
+const vm=require('node:vm');
+const {StudioProject}=require('../src/studio-project');
+const {readProjectScene,addProjectRobots,updateProjectRobot,importStep}=require('../src/studio-scene');
+const triangle=[{positions:[0,0,0,1,0,0,0,1,0],indices:[0,1,2]}];
+async function fixture(t){
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-project-release-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const project=new StudioProject();await project.create(root,'Scene');
+ for(const n of [1,2])await project.saveDevice({id:'r'+n,name:'Robot '+n,host:'192.0.2.'+n,profile:'yrc1000',folder:'robots/r'+n});
+ const demo=path.resolve(__dirname,'../resources/demo');
+ for(const device of project.data.devices)await require('../src/robot-model').importModel(path.join(demo,'robot.urdf'),demo,project.folder(device));
+ project.select('r1');await addProjectRobots(project);
+ const step=path.join(root,'tool.step');await fs.writeFile(step,'original');
+ return {root,project,step};
+}
+test('secondary robots include their device STEP scene and keep valid URDF when a STEP manifest is corrupt',async t=>{
+ const {project,step}=await fixture(t),folder=project.folder(project.device('r2'));
+ const id=await importStep(step,folder,async()=>triangle);
+ let scene=await readProjectScene(project);assert.equal(scene.robots[1].scene.models[0].id,id);assert.ok(scene.robots[1].model);assert.equal(scene.robots[0].scene,undefined);
+ await fs.writeFile(path.join(folder,'.robot-scene','scene.json'),'broken JSON');
+ scene=await readProjectScene(project);assert.ok(scene.robots[1].model);assert.equal(scene.robots[1].scene,undefined);assert.match(scene.robots[1].error,/STEP-Geometrie/);assert.ok(scene.robots[0].model);
+});
+test('including a robot added after scene materialization keeps its displayed 2 m spacing',async t=>{
+ const {project}=await fixture(t);
+ await project.saveDevice({id:'r3',name:'Robot 3',host:'192.0.2.3',profile:'yrc1000',folder:'robots/r3'});project.select('r1');
+ const before=(await readProjectScene(project)).robots[2];assert.deepEqual(before.position,[4000,0,0]);assert.equal(before.included,false);
+ await updateProjectRobot(project,'r3',{included:true});assert.deepEqual((await readProjectScene(project)).robots[2].position,before.position);
+});
+class Element{
+ constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.value='';}
+ set value(v){this._value=String(v);}get value(){return this._value;}
+ setAttribute(k,v){this.attributes[k]=v;}
+ append(...nodes){for(const node of nodes){node.remove();node.parent=this;this.children.push(node);}}
+ remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=undefined;}}
+ replaceChildren(...nodes){for(const n of [...this.children])n.remove();this.append(...nodes);}
+}
+async function frontend(name,dependencies){
+ const source=await fs.readFile(path.join(__dirname,'../frontend',name),'utf8'),module={exports:{}};
+ vm.runInNewContext(require('esbuild').transformSync(source,{format:'cjs'}).code,{module,require:n=>dependencies[n],document:{createElement:tag=>new Element(tag)},atob:s=>Buffer.from(s,'base64').toString('binary'),Blob,URL,TextDecoder});
+ return module.exports;
+}
+async function editor(t){
+ const THREE=await import('three'),sceneTools=await frontend('scene-view.js',{three:THREE}),projectTools=await frontend('project-robots.js',{three:THREE,'./scene-view.js':sceneTools});
+ const scene=new THREE.Scene(),active=new THREE.Group();scene.add(active);
+ let robot,onError,loaded,disposals=0;const item={id:'r2',name:'Second',included:true,position:[2000,1000,0],rotation:[0,0,90],model:{id:'second',links:['base','tool']},scene:{models:[
+  {id:'base-part',name:'Base',position:[100,0,0],rotation:[0,0,0],scale:1,anchor:'base',visible:true,meshes:triangle},
+  {id:'tool-part',name:'Tool',position:[0,0,200],rotation:[0,0,0],scale:1,anchor:'link:tool',visible:true,meshes:triangle}
+ ]}};
+ const ui=projectTools.createProjectRobots(scene,{id:'r1',group:active},(_model,_status,report)=>{
+  robot=new THREE.Group();const tool=new THREE.Group();tool.position.set(1,0,0);robot.add(tool);robot.links={tool};onError=report;
+  loaded={robot,errors:[],dispose(){disposals++;robot.removeFromParent();}};return loaded;
+ },()=>{},()=>{});
+ t.after(()=>ui.dispose());ui.update({robots:[item],models:[]});
+ const descendants=n=>[n,...n.children.flatMap(descendants)],row=ui.root.children.find(n=>n.className==='scene-models').children[0];
+ return {THREE,scene,ui,item,robot,row,loaded,report:message=>{loaded.errors.push(message);onError(message);},disposals:()=>disposals,geometry:()=>{const group=robot.parent;return group.children.find(n=>n!==robot&&n.children.some(child=>child.isMesh));},status:()=>row.children.at(-1).textContent,descendants};
+}
+test('secondary base and link STEP attachments follow robot placement exactly once, refresh and dispose',async t=>{
+ const u=await editor(t),worldPosition=object=>{u.scene.updateMatrixWorld(true);return object.getWorldPosition(new u.THREE.Vector3());};
+ const base=u.geometry(),tool=u.robot.links.tool.children[0];
+ assert.ok(worldPosition(base).distanceTo(new u.THREE.Vector3(2,1.1,0))<1e-12);
+ assert.ok(worldPosition(tool).distanceTo(new u.THREE.Vector3(2,2,0.2))<1e-12);
+ let disposed=0;base.children[0].geometry.addEventListener('dispose',()=>disposed++);
+ const changed={...u.item,scene:{models:[{...u.item.scene.models[0],position:[300,0,0]},u.item.scene.models[1]]}};
+ u.ui.update({robots:[changed],models:[]});assert.equal(disposed,1);assert.ok(worldPosition(u.geometry()).distanceTo(new u.THREE.Vector3(2,1.3,0))<1e-12);
+ u.robot.links.tool.position.x=1.5;assert.ok(worldPosition(u.robot.links.tool.children[0]).distanceTo(new u.THREE.Vector3(2,2.5,0.2))<1e-12);
+ const current=u.geometry();current.children[0].geometry.addEventListener('dispose',()=>disposed++);
+ u.ui.update({robots:[{...changed,included:false}],models:[]});assert.equal(disposed,2);assert.equal(u.disposals(),1);assert.equal(current.parent,null);assert.equal(u.robot.links.tool.children.length,0);
+});
+test('secondary geometry and asynchronous mesh errors are visible in their robot row and survive refreshes',async t=>{
+ const u=await editor(t);u.ui.update({robots:[{...u.item,error:'STEP-Geometrie: Invalid triangles'}],models:[]});assert.match(u.status(),/Invalid triangles/);
+ u.report('STL parsing failed');assert.match(u.status(),/STL parsing failed/);assert.match(u.status(),/Invalid triangles/);
+ u.ui.update({robots:[u.item],models:[]});assert.match(u.status(),/STL parsing failed/);
+});
+test('robot loader exposes a real STL parser failure through its error list and callback',async()=>{
+ const THREE=await import('three'),{STLLoader}=await import('three/examples/jsm/loaders/STLLoader.js');let callbackError,meshError;
+ class Urdf{constructor(manager){this.manager=manager;}parse(){const robot=new THREE.Group();this.loadMeshCb('bad.stl',this.manager,new THREE.MeshBasicMaterial(),(_mesh,error)=>{meshError=error;});return robot;}}
+ const {loadRobot}=await frontend('robot-loader.js',{three:THREE,'three/examples/jsm/loaders/STLLoader.js':{STLLoader},'three/examples/jsm/loaders/ColladaLoader.js':{},'urdf-loader':Urdf});
+ const loaded=loadRobot({assets:{'bad.stl':Buffer.alloc(3).toString('base64')},urdf:'fake'},new Element('p'),message=>{callbackError=message;});
+ assert.ok(meshError instanceof Error);assert.ok(callbackError);assert.equal(loaded.errors[0],callbackError);loaded.dispose();
+});

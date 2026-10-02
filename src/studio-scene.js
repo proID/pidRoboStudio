@@ -54,6 +54,14 @@ async function manifest(dir) {
   if (data.version !== 1 || !Array.isArray(data.models) || data.models.length > 24) throw new Error('Ungültige Szene (maximal 24 Modelle).');
   const ids = new Set();
   for (const m of data.models) { if (!/^[a-f0-9]{24}$/.test(m.id) || ids.has(m.id) || typeof m.name !== 'string') throw new Error('Ungültiges Szenenmodell.'); ids.add(m.id); Object.assign(m, placement(m)); }
+  if (data.robots !== undefined) {
+    if (!Array.isArray(data.robots) || data.robots.length > 256) throw new Error('Ungültige Projektroboter.');
+    const robotIds = new Set();
+    data.robots = data.robots.map(r => {
+      if (!r || typeof r.id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(r.id) || robotIds.has(r.id) || typeof r.included !== 'boolean') throw new Error('Ungültiger Projektroboter.');
+      robotIds.add(r.id); return { id:r.id, included:r.included, ...robotPlacement(r) };
+    });
+  }
   return data;
 }
 async function readScene(root) {
@@ -82,4 +90,53 @@ async function updateModel(root, id, change) {
   else Object.assign(item, placement({ ...item, ...change }));
   await atomicJson(path.join(dir, 'scene.json'), data);
 }
-module.exports = { placement, validateMeshes, convertStep, importStep, readScene, updateModel };
+function robotPlacement(input = {}) {
+  const p = placement({position:input.position,rotation:input.rotation});
+  return {position:p.position,rotation:p.rotation};
+}
+async function readProjectScene(project) {
+  const data = await readScene(project.root);
+  const robots = [];
+  for (const [index, device] of project.data.devices.entries()) {
+    const saved = data.robots?.find(r => r.id === device.id);
+    const item = {id:device.id,name:device.name,included:saved?.included ?? (data.robots === undefined && device.id === project.activeId),...robotPlacement(saved || {position:[index*2000,0,0]})};
+    if (item.included) {
+      try { item.model = await require('./robot-model').readModel(project.folder(device)); if (!item.model) item.error='Kein Robotermodell eingerichtet. Gerät auswählen und ein Modell importieren.'; }
+      catch (error) { item.error=error.message; }
+      if (device.id !== project.activeId) {
+        try { item.scene = await readScene(project.folder(device)); }
+        catch (error) { item.error = [item.error, 'STEP-Geometrie: '+error.message].filter(Boolean).join(' · '); }
+      }
+    }
+    robots.push(item);
+  }
+  return {...data,robots};
+}
+async function updateProjectRobot(project, id, change = {}) {
+  const dir = await directory(project.root), data = await manifest(dir);
+  const device = project.data.devices.find(d => d.id === id);
+  if (!device) throw new Error('Roboter gehört nicht zum Projekt.');
+  if (change.included !== undefined && typeof change.included !== 'boolean') throw new Error('Ungültige Robotersichtbarkeit.');
+  // Materialize the initial active robot before the first edit, including edits to another robot.
+  data.robots ||= project.data.devices.map((d,index)=>({id:d.id,included:d.id===project.activeId,...robotPlacement({position:[index*2000,0,0]})}));
+  let item = data.robots.find(r => r.id === id);
+  if (!item) { item={id,included:false,...robotPlacement({position:[project.data.devices.indexOf(device)*2000,0,0]})}; data.robots.push(item); }
+  Object.assign(item,robotPlacement({...item,...change}));
+  if (change.included !== undefined) item.included=change.included;
+  await atomicJson(path.join(dir,'scene.json'),data);
+}
+async function addProjectRobots(project) {
+  const dir = await directory(project.root), data = await manifest(dir);
+  data.robots = project.data.devices.map((d,index)=>({id:d.id,included:true,...robotPlacement(data.robots?.find(r=>r.id===d.id)||{position:[index*2000,0,0]})}));
+  await atomicJson(path.join(dir,'scene.json'),data);
+}
+async function sceneFiles(root) {
+  const dir = await directory(root), data = await manifest(dir), files=[];
+  for (const name of ['scene.json',...data.models.flatMap(m=>[m.id+'.step',m.id+'.json'])]) {
+    const file=path.join(dir,name);
+    try { if (!inside(dir,await fs.realpath(file))) throw new Error('Szenendatei außerhalb des Projekts.'); files.push(file); }
+    catch(error) { if(error.code!=='ENOENT'||name!=='scene.json') throw error; }
+  }
+  return files;
+}
+module.exports = { robotPlacement, readProjectScene, updateProjectRobot, addProjectRobots, sceneFiles, placement, validateMeshes, convertStep, importStep, readScene, updateModel };

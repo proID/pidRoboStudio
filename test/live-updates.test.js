@@ -42,7 +42,7 @@ test('live pulses do not require any model and transient failures recover withou
 test('live pulse reading works before URDF calibration and never guesses joint angles',async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-live-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const sim=await startSimulator({filePort:0,monitorPort:0});t.after(()=>sim.close());const d={id:'r',name:'Test',host:'127.0.0.1',port:sim.filePort,monitorPort:sim.monitorPort,profile:'yrc1000micro',readOnly:true};
  await importPreset('hc20dtp',path.resolve(__dirname,'..'),root);const session=new RobotSession(d,undefined,async()=>async()=>{});t.after(()=>session.dispose());await session.connect();
- const studio=createRobotTools({project:{root,activeId:'r',device:()=>d,folder:()=>root},vscode:{window:{}},context:{},session:()=>session,service:()=>({storage:root}),publish:()=>{},post:()=>{},busy:()=>true,requireOnline:()=>{}});t.after(()=>studio.dispose());
+ const studio=createRobotTools({project:{root,data:{devices:[d]},activeId:'r',device:()=>d,folder:()=>root},vscode:{window:{}},context:{},session:()=>session,service:()=>({storage:root}),publish:()=>{},post:()=>{},busy:()=>true,requireOnline:()=>{}});t.after(()=>studio.dispose());
  await studio.handle({action:'robotLoad'},d);await studio.handle({action:'robotLive'},d);const state=studio.view(d);assert.equal(state.enabled,true);assert.equal(state.live.quality,'good');assert.ok(state.live.pulses.length>=6);assert.equal(state.live.modelQuality,'unmapped');assert.equal(state.live.joints,undefined);assert.match(state.live.reason,/Zuordnung|zuordnung/);assert.ok(sim.requests.some(p=>p.readUInt16LE(24)===0x75));assert.ok(sim.requests.every(p=>[0x74,0x75].includes(p.readUInt16LE(24))));
 });
 

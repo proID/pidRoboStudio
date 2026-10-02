@@ -124,9 +124,11 @@ async function exportArchive(project, destination, dirty = () => false, storeFor
       }
     }
   }
+  for (const file of await require('./studio-scene').sceneFiles(project.root)) list.set(path.relative(project.root,file).replace(/\\/g,'/'),file);
   await addDocuments(project.documentationFolder());
   for (const device of project.data.devices) {
     await addDocuments(project.documentationFolder(device));
+    for (const file of await require('./studio-scene').sceneFiles(project.folder(device))) list.set(path.relative(project.root,file).replace(/\\/g,'/'),file);
     for (const file of await require('./controller-geometry').geometryFiles(project.folder(device))) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     for (const file of await require('./robot-model').modelFiles(project.folder(device))) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     for (const file of (await localFiles(project.folder(device))).values()) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);

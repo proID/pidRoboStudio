@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Resolve signal and variable names in online/offline comparisons and Studio upload previews from the owning robot's local name table, retaining the correct names when switching robots.
+- Show project robots together in a shared plant scene, with per-robot XYZ/rotation fields and mouse placement handles.
+- Import a shared STEP plant model and preserve robot placements, device attachments and STEP originals/meshes in project archives.
+- Keep placement controls beside the viewport and group model setup, controller geometry, offline kinematics and live diagnostics into collapsible sections.
 - Combine the live diagnostic status and robot scene in the Live & 3D view.
 - Read Cube, TCP, tool interference and user-frame geometry from local controller exports or a read-only HSES snapshot.
 - Persist independent overlay switches, individual Cube visibility, tool selection and model references per robot; include settings and snapshots in project archives.
