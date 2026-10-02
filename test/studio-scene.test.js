@@ -195,3 +195,14 @@ test('offline scene actions operate on project layouts without opening a robot c
  const id=await importStep(path.join(root,'tool.STEP'),root,async()=>triangle);await studio.handle({action:'robotProjectSceneUpdate',id,change:{position:[500,100,0]}},device);assert.equal(messages.at(-1).scene.models[0].position[0],500);
  await assert.rejects(studio.handle({action:'robotProjectRobotUpdate',id:'outsider',change:{}},device),/gehört nicht/);
 });
+
+test('a damaged selected robot model does not block the plant and valid project robots',async t=>{
+ const {project,root}=await projectFixture(t),messages=[],device=project.device();
+ await fs.writeFile(path.join(project.folder(device),'.inform-studio/robot-model.json'),'{invalid model');
+ const plant=await importStep(path.join(root,'tool.STEP'),root,async()=>triangle);
+ await require('../src/studio-scene').addProjectRobots(project);
+ const studio=require('../src/studio-robot').createRobotTools({project,context:{extensionUri:{fsPath:path.resolve(__dirname,'..')}},vscode:{window:{}},session(){throw Error('No robot connections');},busy:()=>true,publish(){},post:m=>messages.push(m)});t.after(()=>studio.dispose());
+ await studio.handle({action:'robotLoad'},device);
+ const model=messages.find(m=>m.type==='robotModel'),scene=messages.find(m=>m.type==='robotProjectScene').scene;
+ assert.equal(model.model,undefined);assert.ok(model.error);assert.ok(scene.robots[0].error);assert.ok(scene.robots[1].model);assert.equal(scene.models[0].id,plant);
+});

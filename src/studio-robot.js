@@ -24,7 +24,13 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   async function loadProjectScene(d){const root=project.root,generation=epoch,scene=await readProjectScene(project);if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotProjectScene',deviceId:d.id,root,scene});}
   async function loadScene(d){post({type:'robotScene',deviceId:d.id,root:project.root,scene:await readScene(project.folder(d))});}
   async function loadGeometry(d,local=false){post({type:'robotGeometry',deviceId:d.id,root:project.root,geometry:await geometry.readGeometry(project.folder(d),d,local)});}
-  async function load(d){const s=get(d);s.model=await readModel(project.folder(d));s.live={quality:'unknown'};post({type:'robotModel',deviceId:d.id,root:project.root,model:s.model});await loadProjectScene(d);}
+  async function load(d){
+    const s=get(d),root=project.root,generation=epoch;let model,error;
+    try{model=await readModel(project.folder(d));}catch(e){error=e.message;}
+    if(project.root!==root||epoch!==generation||project.activeId!==d.id)return;
+    s.model=model;s.live={quality:'unknown'};
+    post({type:'robotModel',deviceId:d.id,root,model,error});await loadProjectScene(d);
+  }
   async function live(d,background=false){
     const s=get(d),generation=epoch,start=Date.now(),intervalMs=pollInterval(poseInterval(),500);
     s.next=start+intervalMs;

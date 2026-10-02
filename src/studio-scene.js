@@ -103,6 +103,10 @@ async function readProjectScene(project) {
     if (item.included) {
       try { item.model = await require('./robot-model').readModel(project.folder(device)); if (!item.model) item.error='Kein Robotermodell eingerichtet. Gerät auswählen und ein Modell importieren.'; }
       catch (error) { item.error=error.message; }
+      if (device.id !== project.activeId) {
+        try { item.scene = await readScene(project.folder(device)); }
+        catch (error) { item.error = [item.error, 'STEP-Geometrie: '+error.message].filter(Boolean).join(' · '); }
+      }
     }
     robots.push(item);
   }
@@ -116,7 +120,7 @@ async function updateProjectRobot(project, id, change = {}) {
   // Materialize the initial active robot before the first edit, including edits to another robot.
   data.robots ||= project.data.devices.map((d,index)=>({id:d.id,included:d.id===project.activeId,...robotPlacement({position:[index*2000,0,0]})}));
   let item = data.robots.find(r => r.id === id);
-  if (!item) { item={id,included:false,...robotPlacement()}; data.robots.push(item); }
+  if (!item) { item={id,included:false,...robotPlacement({position:[project.data.devices.indexOf(device)*2000,0,0]})}; data.robots.push(item); }
   Object.assign(item,robotPlacement({...item,...change}));
   if (change.included !== undefined) item.included=change.included;
   await atomicJson(path.join(dir,'scene.json'),data);

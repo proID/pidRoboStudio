@@ -242,5 +242,5 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 .scene-toolbar>.scene-section button{margin:4px}
 .project-robots>.hint{max-width:540px}.project-robots .scene-models label{justify-content:flex-start}
 .project-robots .scene-models .actions{gap:6px}
-.live-robot-layout{display:block!important}.project-scene .robot-viewport{height:clamp(380px,55vh,760px)}
+.live-robot-view .live-robot-layout,.robot-scene-view .live-robot-layout{display:block}.project-scene .robot-viewport{height:clamp(380px,55vh,760px)}
 @media(max-width:950px){.project-scene-body{grid-template-columns:minmax(0,1fr)}.project-scene-tools{max-height:none;overflow:visible}}
