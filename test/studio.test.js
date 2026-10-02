@@ -15,10 +15,12 @@ const job = value => Buffer.from(`/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\nSET I0
 async function workspaceHarness(t, { folders = [], remembered, global = new Map(), startup = false, client, engineeringFactory, storage = os.tmpdir(), confirmation = async () => undefined, picker = async () => undefined, rewireFactory } = {}) {
   const vm = require('node:vm'), { createRequire } = require('node:module');
   const source = path.resolve(__dirname, '../src/studio.js'), realRequire = createRequire(source);
-  const project = new StudioProject(), commands = new Map(), calls = [], notices = [], subscriptions = [], state = new Map(), states = [];
+  const project = new StudioProject(), commands = new Map(), calls = [], notices = [], subscriptions = [], state = new Map(), states = [], contents = new Map();
   if (remembered) state.set('studio.projectRoot', remembered);
   let handle, selected, viewChange, testPanel, panels = 0, reveals = 0, inputName = 'New project'; const disposable = { dispose() {} };
-  const uri = file => ({ scheme: 'file', fsPath: file, toString: () => file });
+  const uri = file => ({ scheme: file.startsWith('inform-snapshot:') ? 'inform-snapshot' : 'file', fsPath: file, toString: () => file });
+  const scopeModule = { exports: {} };
+  vm.runInNewContext(await fs.readFile(path.join(path.dirname(source), 'studio-scope.js'), 'utf8'), { module: scopeModule, require: name => name === './studio-project' ? { ...realRequire(name), currentProject: project } : realRequire(name) });
   const feature = () => ({ view() {}, pause() {}, reset() {}, dispose() {}, async handle() {} });
   const vscode = { EventEmitter: class { fire() {} dispose() {} }, StatusBarAlignment: { Left: 1 }, ViewColumn: { One: 1 }, Uri: { file: uri, parse: uri, joinPath: (_, name) => uri(name) },
     window: { createOutputChannel: () => ({ ...disposable, appendLine() {} }), createStatusBarItem: () => ({ ...disposable, show() {} }), registerTreeDataProvider: () => disposable,
@@ -26,10 +28,11 @@ async function workspaceHarness(t, { folders = [], remembered, global = new Map(
       showWarningMessage: confirmation,
       showQuickPick: picker,
       createWebviewPanel: () => { panels++; return testPanel = { visible: true, onDidChangeViewState(fn) { viewChange=fn; }, dispose() {}, reveal() { reveals++; }, webview: { asWebviewUri: u => u, postMessage(message) { states.push(message.state); }, onDidReceiveMessage: fn => { handle = fn; } }, onDidDispose() {} }; } },
-    workspace: { isTrusted: true, workspaceFolders: folders.map(f => ({ uri: uri(f) })), textDocuments: [], registerTextDocumentContentProvider: () => disposable, getConfiguration: () => ({ get: (key, fallback) => key === 'studio.openOnStartup' ? startup : fallback }) },
+    workspace: { isTrusted: true, workspaceFolders: folders.map(f => ({ uri: uri(f) })), textDocuments: [], registerTextDocumentContentProvider: (scheme, provider) => { contents.set(scheme, provider); return disposable; }, getConfiguration: () => ({ get: (key, fallback) => key === 'studio.openOnStartup' ? startup : fallback }) },
     commands: { registerCommand: (name, fn) => { commands.set(name, fn); return disposable; }, executeCommand: async (...args) => { calls.push(args); } }, env: {} };
   const loaded = { exports: {} }; vm.runInNewContext(await fs.readFile(source, 'utf8'), { module: loaded, require: name => {
     if (name === './studio-project') return { ...realRequire(name), currentProject: project };
+    if (name === './studio-scope') return scopeModule.exports;
     if (name === './studio-session' && client) return { ...realRequire(name), RobotSession: class extends RobotSession { constructor(device) { super(device, () => client, async () => async () => {}); } } };
     if (name === './studio-engineering') return { createEngineering: engineeringFactory || feature };
     if (name === './rewire-ui' && rewireFactory) return { createRewireUi: rewireFactory };
@@ -40,9 +43,91 @@ async function workspaceHarness(t, { folders = [], remembered, global = new Map(
   const memento = map => ({ get: key => map.get(key), update: async (key, value) => { if (value === undefined) map.delete(key); else map.set(key, value); } });
   loaded.exports.registerStudio({ subscriptions, extensionUri: uri(rootForTest()), globalStorageUri: uri(storage), workspaceState: memento(state), globalState: memento(global) }, vscode);
   t.after(() => { for (const s of subscriptions) s.dispose?.(); });
-  return { project, calls, notices, state, states, global, vscode, command: name => commands.get(name)(), panels: () => panels, reveals: () => reveals, visibility: visible => { testPanel.visible=visible; viewChange(); }, show: () => commands.get('inform.studio.open')(), choose: file => { selected = file; }, handle: input => handle(input) };
+  return { project, calls, notices, state, states, global, vscode, contents, scope: scopeModule.exports, command: name => commands.get(name)(), panels: () => panels, reveals: () => reveals, visibility: visible => { testPanel.visible=visible; viewChange(); }, show: () => commands.get('inform.studio.open')(), choose: file => { selected = file; }, handle: input => handle(input) };
 }
 function rootForTest() { return path.resolve(__dirname, '..'); }
+
+async function nameProviders(vscode, scope, workspaceRoot) {
+  const vm = require('node:vm'), providers = {};
+  const source = await fs.readFile(path.join(rootForTest(), 'src/extension.js'), 'utf8');
+  const position = class { constructor(line, character) { Object.assign(this, { line, character }); } };
+  const editorApi = { ...vscode,
+    Uri: { ...vscode.Uri, joinPath: (base, ...parts) => vscode.Uri.file(path.join(base.fsPath, ...parts)) },
+    workspace: { ...vscode.workspace, fs: { readFile: uri => fs.readFile(uri.fsPath) }, getWorkspaceFolder: uri => uri.scheme === 'file' && uri.fsPath.startsWith(workspaceRoot) ? { uri: vscode.Uri.file(workspaceRoot) } : undefined },
+    Position: position, Range: class {}, InlayHintKind: { Parameter: 1, Type: 2 },
+    MarkdownString: class { constructor(value) { this.value = value; } },
+    Hover: class { constructor(contents) { this.contents = contents; } },
+    InlayHint: class { constructor(position, label) { Object.assign(this, { position, label }); } },
+    languages: { registerHoverProvider: (_, provider) => { providers.hover = provider; }, registerInlayHintsProvider: (_, provider) => { providers.inlay = provider; } }
+  };
+  const helpers = source.slice(source.indexOf('function folderForDocument('), source.indexOf('async function preferredWorkspaceSpellings('));
+  const registrations = source.slice(source.indexOf('  context.subscriptions.push(vscode.languages.registerHoverProvider('), source.indexOf('  context.subscriptions.push(vscode.languages.registerDefinitionProvider('));
+  vm.runInNewContext(helpers + registrations, { vscode: editorApi, studioScope: scope, symbolMap: require('../src/symbol-map'), path, Buffer, context: { subscriptions: [] }, selector: {}, inlayChangeEmitter: {} });
+  return providers;
+}
+
+test('comparison names use the owning robot for both snapshots, hints and hover after switching robots', async t => {
+  const f = await fixture(t), first = f.project.folder();
+  const text = '/JOB\n//NAME TEST\n//INST\nIFTHENEXP IN#(149)=ON\nSET B002 1\nENDIF\nEND';
+  f.remote.set('TEST.JBI', Buffer.from(text));
+  await fs.writeFile(path.join(first, 'TEST.JBI'), text.replace('B002 1', 'B002 2'));
+  await fs.writeFile(path.join(f.root, '.inform-symbols.json'), JSON.stringify({ signals: { 'IN#(149)': 'Quit cutted' } }));
+  await fs.writeFile(path.join(first, '.inform-symbols.json'), JSON.stringify({ signals: { 'IN#(149)': 'EnOpenSide1' }, jobs: { TEST: { B2: 'PackageOpened' } } }));
+  await f.project.saveDevice({ ...device, id: 'r2', name: 'Robot 2', folder: 'robots/r2' });
+  await fs.writeFile(path.join(f.project.folder(), '.inform-symbols.json'), JSON.stringify({ signals: { 'IN#(149)': 'OtherRobot' } }));
+  const h = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'storage') });
+  await h.show(); h.project.select('r1');
+  await h.handle({ action: 'connect', deviceId: 'r1' });
+  await h.handle({ action: 'compare', deviceId: 'r1', types: ['JBI'] });
+  await h.handle({ action: 'diff', deviceId: 'r1', name: 'TEST.JBI' });
+  assert.deepEqual(h.notices, []);
+  const diff = h.calls.find(call => call[0] === 'vscode.diff'); assert.ok(diff);
+  h.project.select('r2');
+  const providers = await nameProviders(h.vscode, h.scope, f.root);
+  for (const uri of diff.slice(1, 3)) {
+    const lines = h.contents.get(uri.scheme).provideTextDocumentContent(uri).split('\n');
+    const document = { uri, getText: () => lines.join('\n'), lineCount: lines.length, lineAt: line => ({ text: lines[line] }) };
+    const hints = await providers.inlay.provideInlayHints(document, { start: { line: 0 }, end: { line: lines.length - 1 } });
+    assert.deepEqual(Array.from(hints, hint => hint.label), ['EnOpenSide1', 'PackageOpened']);
+    assert.match(hints[0].tooltip.value, /IN#\(149\).*EnOpenSide1/);
+    const hover = await providers.hover.provideHover(document, { line: 3, character: 12 });
+    assert.match(hover.contents.value, /EnOpenSide1/);
+    assert.equal(h.scope.deviceFor(uri).id, 'r1');
+  }
+  const orphan = { uri: h.vscode.Uri.parse('inform-snapshot:/unknown/TEST.JBI'), getText: () => text, lineCount: 1, lineAt: () => ({ text: 'WAIT IN#(149)=ON' }) };
+  assert.equal((await providers.inlay.provideInlayHints(orphan, { start: { line: 0 }, end: { line: 0 } })).length, 0, 'unknown previews must not borrow workspace aliases');
+  await fs.unlink(path.join(first, '.inform-symbols.json'));
+  orphan.uri = diff[1];
+  assert.equal((await providers.inlay.provideInlayHints(orphan, { start: { line: 0 }, end: { line: 0 } })).length, 0, 'a missing robot map must not fall back to workspace or selected robot names');
+});
+
+test('standalone HSES comparison binds names to the explicitly chosen offline folder', async t => {
+  const f = await fixture(t), first = f.project.folder();
+  await fs.writeFile(path.join(f.root, '.inform-symbols.json'), JSON.stringify({ signals: { 'IN#(149)': 'Quit cutted' } }));
+  await fs.writeFile(path.join(first, '.inform-symbols.json'), JSON.stringify({ signals: { 'IN#(149)': 'EnOpenSide1' } }));
+  const h = await workspaceHarness(t, { folders: [f.root] }); await h.show();
+  const vm = require('node:vm'), { createRequire } = require('node:module');
+  const source = path.join(rootForTest(), 'src/hses-compare.js'), realRequire = createRequire(source), loaded = { exports: {} };
+  vm.runInNewContext(await fs.readFile(source, 'utf8'), { module: loaded, Buffer, require: name => name === './studio-scope' ? h.scope : name === './studio-project' ? { ...realRequire(name), currentProject: h.project } : realRequire(name) });
+  let picks = 0; const subscriptions = [];
+  t.after(() => subscriptions.forEach(item => item.dispose()));
+  const vscode = { ...h.vscode,
+    Uri: { ...h.vscode.Uri, joinPath: (base, ...parts) => h.vscode.Uri.file(path.join(base.fsPath, ...parts)) },
+    window: { ...h.vscode.window, showOpenDialog: async () => [h.vscode.Uri.file(first)], showQuickPick: async choices => ++picks === 1 ? ['JBI'] : picks === 2 ? choices[0] : undefined },
+    workspace: { ...h.vscode.workspace, fs: { createDirectory: uri => fs.mkdir(uri.fsPath, { recursive: true }), writeFile: (uri, bytes) => fs.writeFile(uri.fsPath, bytes), readFile: uri => fs.readFile(uri.fsPath) } }
+  };
+  await loaded.exports.compareFiles({ vscode, context: { subscriptions, globalStorageUri: vscode.Uri.file(path.join(f.root, 'storage')) }, client: { ...f.client, host: '127.0.0.1', port: 10041 }, progress: async (_, action) => action(new AbortController().signal), log: { appendLine() {} } });
+  const diff = h.calls.find(call => call[0] === 'vscode.diff'); assert.ok(diff);
+  const providers = await nameProviders(vscode, h.scope, f.root);
+  for (const uri of diff.slice(1, 3)) {
+    const document = { uri, getText: () => 'WAIT IN#(149)=ON', lineCount: 1, lineAt: () => ({ text: 'WAIT IN#(149)=ON' }) };
+    const hints = await providers.inlay.provideInlayHints(document, { start: { line: 0 }, end: { line: 0 } });
+    assert.deepEqual(Array.from(hints, hint => hint.label), ['EnOpenSide1']);
+    assert.equal(h.scope.sourceFolder(vscode, uri).uri.fsPath, first);
+  }
+  subscriptions.forEach(item => item.dispose());
+  assert.equal(h.scope.sourceFolder(vscode, diff[1]), undefined);
+});
 
 test('archive and comparison exclusions persist per robot, normalize names and validate jobs', async t => {
   const f = await fixture(t);

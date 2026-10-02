@@ -65,7 +65,12 @@ function optionsFromConfig(document) {
 }
 
 function folderForDocument(document) {
-  return studioScope.sourceFolder(vscode, document.uri) || vscode.workspace.getWorkspaceFolder(document.uri) || vscode.workspace.workspaceFolders?.[0];
+  const source = studioScope.sourceFolder(vscode, document.uri);
+  if (source) return source;
+  // An unbound virtual preview has no known name table. Never borrow names
+  // from an unrelated workspace or the currently selected robot.
+  if (document.uri.scheme !== 'file') return undefined;
+  return vscode.workspace.getWorkspaceFolder(document.uri) || vscode.workspace.workspaceFolders?.[0];
 }
 
 function mapUriForDocument(document) {

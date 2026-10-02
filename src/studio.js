@@ -16,6 +16,7 @@ const { LivePoller } = require('./studio-polling');
 const { transferComparedFile } = require('./studio-compare-actions');
 const { fileName } = require('./hses-client');
 const { isNameFile } = require('./name-sync');
+const studioScope = require('./studio-scope');
 
 function registerStudio(context, vscode) {
   let visibleTab = 'files', visibleScope, viewEpoch = 0, geometrySaves = Promise.resolve();
@@ -127,15 +128,17 @@ function registerStudio(context, vscode) {
     }
     await refresh();
   }
-  async function snapshot(file, name) {
+  async function snapshot(file, name, folder) {
     const key = crypto.randomBytes(12).toString('hex');
     const uri = vscode.Uri.parse(`inform-snapshot:/${key}/${encodeURIComponent(name)}`);
     snapshots.set(uri.toString(), decodeVarname(await fs.readFile(file)).text);
+    context.subscriptions.push(studioScope.bindDocument(uri, folder));
     return uri;
   }
-  async function diff(item, kind) {
-    const left = await snapshot(kind === 'plan' ? item.backup : item.onlineSnapshot, item.name);
-    const right = await snapshot(kind === 'plan' ? item.payload : item.offlineSnapshot, item.name);
+  async function diff(item, kind, root) {
+    const folder = { name: path.basename(root), uri: vscode.Uri.file(root), index: 0 };
+    const left = await snapshot(kind === 'plan' ? item.backup : item.onlineSnapshot, item.name, folder);
+    const right = await snapshot(kind === 'plan' ? item.payload : item.offlineSnapshot, item.name, folder);
     await vscode.commands.executeCommand('vscode.diff', left, right, `${item.name}: ${kind === 'plan' ? 'Roboter → vorbereitet' : 'Online ↔ Offline'} · schreibgeschützte Momentaufnahme`);
   }
   async function handle(input, fromEditor = false) {
@@ -296,7 +299,7 @@ function registerStudio(context, vscode) {
           const report = input.kind === 'plan' ? plans.get(device.id) : comparisons.get(device.id);
           const item = report?.files.find(file => file.name === input.name);
           if (!item || item.error) throw new Error('Kein vollständiger Vergleich für diese Datei.');
-          await diff(item, input.kind); break;
+          await diff(item, input.kind, report.root); break;
         }
         case 'prepare': {
           const current = session(device); requireOnline(current);

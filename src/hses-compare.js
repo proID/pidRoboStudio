@@ -5,6 +5,7 @@ const path = require('node:path');
 const { currentProject, localFiles } = require('./studio-project');
 const { compareContent } = require('./file-comparison');
 const { fileName } = require('./hses-client');
+const { bindDocument } = require('./studio-scope');
 const TYPES = ['JBI', 'DAT', 'CND', 'PRM', 'SYS', 'LST'];
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
@@ -91,7 +92,10 @@ async function compareFiles({ vscode, context, client, resource, progress, log }
     if (!selected) return;
     const item = selected.item;
     if (item.error) { await vscode.window.showErrorMessage(`${item.name}: ${item.error}`); continue; }
-    await vscode.commands.executeCommand('vscode.diff', vscode.Uri.parse(item.onlineSnapshot), vscode.Uri.parse(item.offlineSnapshot),
+    const online = vscode.Uri.parse(item.onlineSnapshot), offline = vscode.Uri.parse(item.offlineSnapshot);
+    const source = { name: path.basename(folder.fsPath), uri: folder, index: 0 };
+    context.subscriptions?.push(bindDocument(online, source), bindDocument(offline, source));
+    await vscode.commands.executeCommand('vscode.diff', online, offline,
       `${item.name}: Online (${client.host}${item.online ? '' : ', fehlt'}) ↔ Offline${item.offline ? '' : ' (fehlt)'} · Momentaufnahme`);
   }
 }
