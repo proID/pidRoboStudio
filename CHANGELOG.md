@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draw consecutive parallel ladder paths on shared branch buses while retaining instruction order, selection and original LST bytes.
+
 - Share the RoboStudio palette with the Ladder editor and keep symbols at a uniform zoom across networks and viewport sizes; grow network space around fixed-size blocks.
 
 - Align CIO ladder blocks with Yaskawa 181275-1CD: MLTMR support, combined GRP, terminal pulse/arithmetic blocks, named operands, instruction help and scoped micro signal/register references. Include implicit block/flag references and program-step accounting while preserving robot-compatible LST bytes.

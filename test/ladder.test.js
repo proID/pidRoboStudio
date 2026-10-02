@@ -55,6 +55,25 @@ test('timer, counter, arithmetic and group transfer have distinct graph semantic
   assert.equal(ns[3].graph.output.op, 'MOV'); assert.equal(ns[4].graph.output.op, 'BMOV');
 });
 
+test('consecutive parallel paths share bus width without changing source or crossing series/function boundaries', () => {
+  for (const count of [2, 3, 8]) {
+    const body = Array.from({ length: count }, (_, i) => `${i ? 'OR' : 'STR'} #7021${i}`).concat('OUT #70220').join('\n');
+    const m = model(body), n = user(m)[0], before = JSON.stringify(n.graph);
+    assert.deepEqual(dimensions(n.graph.input), { w: 220, h: 132 * count }, 'more OR paths add rows, not nested bus columns');
+    assert.equal(JSON.stringify(n.graph), before);
+    assert.deepEqual(l.serialize(m), sample(body));
+    const edited = edit(m, 'operands', { index: count - 1, value: '#70310' });
+    assert.equal(user(edited)[0].instructions[count - 1].args[0], '#70310');
+    assert.deepEqual(user(edited)[0].instructions.slice(0, -2), n.instructions.slice(0, -2), 'editing the last branch retains preceding instruction identities');
+  }
+  const stacked = user(model('STR #70210\nOR #70211\nSTR #70212\nOR #70213\nOR-STR\nOUT #70220'))[0];
+  assert.deepEqual(dimensions(stacked.graph.input), { w: 220, h: 528 }, 'both sides of OR-STR join the same buses');
+  const mixed = user(model('STR #70210\nSTR #70211\nOR #70212\nAND-STR\nOR #70213\nOUT #70220'))[0];
+  assert.deepEqual(dimensions(mixed.graph.input), { w: 440, h: 396 }, 'AND keeps the inner parallel group scoped to its series path');
+  const timer = user(model('STR #70210\nOR #70211\nTMR M010,1\nOR #70212\nOUT #70220'))[0];
+  assert.deepEqual(dimensions(timer.graph.input), { w: 464, h: 396 }, 'timer input branches remain before the timer');
+});
+
 test('manual instruction families preserve source bytes and distinguish timed logic from terminal blocks', () => {
   const examples = [
     'STR #70010\nMLTMR M010,100\nOUT #70100',

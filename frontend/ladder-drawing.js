@@ -1,9 +1,14 @@
 'use strict';
 const { blockRows, instructions } = require('../src/ladder-reference');
 const ROW = 132, BASELINE = 62, CONTACT_WIDTH = 172, FUNCTION_WIDTH = 196;
+function parallelBranches(node) {
+  // Consecutive OR/OR-STR nodes share one pair of buses. Keep series paths and
+  // function inputs intact, and keep the original leaves for instruction selection.
+  return node.children.flatMap(child => child.kind === 'parallel' ? parallelBranches(child) : [child]);
+}
 function dimensions(node) {
   if (!node.children) return { w: CONTACT_WIDTH, h: ROW };
-  const children = node.children.map(dimensions);
+  const children = (node.kind === 'parallel' ? parallelBranches(node) : node.children).map(dimensions);
   if (node.kind === 'series') return { w: children.reduce((sum, m) => sum + m.w, 0), h: Math.max(...children.map(m => m.h)) };
   if (node.kind === 'parallel') return { w: Math.max(...children.map(m => m.w)) + 48, h: children.reduce((sum, m) => sum + m.h, 0) };
   return { w: Math.max(...children.map(m => m.w)) + FUNCTION_WIDTH, h: children.reduce((sum, m) => sum + m.h, 0) };
@@ -78,7 +83,7 @@ function drawNetwork(n, canvas, number, { zoom, signals, selectedId, selectedInd
     }
     if (node.kind === 'parallel') {
       let nextY = y; const centers = [];
-      for (const child of node.children) {
+      for (const child of parallelBranches(node)) {
         const d = dimensions(child), cy = nextY + BASELINE; centers.push(cy);
         draw(child, x + 24, nextY); line(x + 24 + d.w, cy, x + m.w - 24, cy); nextY += d.h;
       }

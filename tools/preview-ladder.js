@@ -27,6 +27,7 @@ async function main() {
     'STR #20025', 'PLS #70112',
     'STR #20026', 'PLF #70113',
     'STR #20027', 'BMOV M100,5,M150',
+    ...Array.from({ length: 8 }, (_, i) => `${i ? 'OR' : 'STR'} #7021${i}`), 'OUT #70220',
     'END', '//ALARM1', '', '//MESSAGE1', '', 'Synthetic offline preview', ''].join('\r\n'));
   await fs.unlink(file + '.comments.json').catch(error => { if (error.code !== 'ENOENT') throw error; });
   const doc = await LadderDocument.open({ fsPath: file });
