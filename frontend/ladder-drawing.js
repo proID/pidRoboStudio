@@ -18,7 +18,8 @@ function drawNetwork(n, canvas, number, { zoom, signals, selectedId, selectedInd
   }
   const grouped = n.graph.input.kind === 'group';
   const size = grouped ? { w: 0, h: ROW } : dimensions(n.graph.input), width = Math.max(320, size.w + 244), height = size.h + 40;
-  const scale = zoom === 'fit' ? Math.max(.35, Math.min(1, (canvas.clientWidth - 24) / width)) : zoom;
+  // The viewport never scales an individual network. Only the shared zoom does.
+  const scale = zoom;
   const svg = (tag, attrs = {}, value) => {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [key, v] of Object.entries(attrs)) node.setAttribute(key, v);
@@ -95,11 +96,17 @@ function drawNetwork(n, canvas, number, { zoom, signals, selectedId, selectedInd
     for (const [i, child] of node.children.entries()) {
       const d = dimensions(child), cy = nextY + BASELINE;
       if (node.op === 'CNT') line(x - 13, cy, x, cy);
-      draw(child, x, nextY); line(x + d.w, cy, boxX + 16, cy);
-      if (node.op === 'CNT') text(boxX + 9, cy - 8, i === 0 ? 'C ↑' : 'R', 'signal-name', 'end');
+      draw(child, x, nextY);
+      const portY = node.op === 'CNT' ? y + BASELINE + i * ROW : cy;
+      // Keep CNT's two ports and block height fixed even with a branched C input.
+      // Route R in the free gap after the input circuits, outside their branch buses.
+      line(x + d.w, cy, boxX + 2, cy);
+      if (cy !== portY) line(boxX + 2, cy, boxX + 2, portY);
+      line(boxX + 2, portY, boxX + 16, portY);
+      if (node.op === 'CNT') text(boxX + 9, portY - 8, i === 0 ? 'C ↑' : 'R', 'signal-name', 'end');
       nextY += d.h;
     }
-    block(node, boxX, y, { w: 184, h: node.op === 'CNT' ? m.h : ROW, through: true });
+    block(node, boxX, y, { w: 184, h: node.op === 'CNT' ? 2 * ROW : ROW, through: true });
   }
   const y = 20, rowY = y + BASELINE;
   line(25, 19, 25, height - 19, 'rail');

@@ -16,7 +16,7 @@ Die Bausteine folgen den Rollen aus Kapitel 12: **S/S1/S2** sind Quellen bzw. So
 
 **Netzwerk** fügt ein Kontakt-/Spulennetzwerk oder eine Byte-Gruppenübertragung ein. Die Pfeile ändern die Ausführungsreihenfolge, **Entfernen** löscht nach einem Dialog. Änderungen werden erst mit **Speichern / Strg+S** auf die lokalen Dateien geschrieben. **Rückgängig / Strg+Z** und **Wiederholen / Strg+Y** verwenden den Verlauf des Editors; auch Kommentaränderungen sind enthalten. Eingaben für Titel und Kommentare werden unmittelbar als ungespeicherte Dokumentänderungen geführt. Operanden werden ausdrücklich mit **Übernehmen** angewendet.
 
-Die Kontaktpläne passen sich zunächst an die Fensterbreite an; feste Zoomstufen ermöglichen Detailarbeit. Unter den Plänen lassen sich die tatsächliche Anweisungsliste des ausgewählten Netzwerks und die Prüfhinweise aufklappen. **Speichern unter …** schreibt LST und JSON gemeinsam an einen neuen, freien lokalen Dateinamen.
+Der Editor verwendet dieselbe Farbpalette und Theme-Umschaltung wie RoboStudio. Kontakte, Beschriftungen und Funktionsblöcke behalten ihre feste Größe; standardmäßig gilt 100 % für alle Netzwerke. Breite Netzwerke lassen sich horizontal scrollen, ihre Höhe wächst mit den Zweigen. Der Zoom verändert alle Netzwerke gemeinsam und bleibt beim Ändern der Fensterbreite konstant. Auch CNT behält feste Abmessungen; umfangreiche Eingangszweige werden an seine festen C-/R-Anschlüsse geführt. Unter den Plänen lassen sich die tatsächliche Anweisungsliste des ausgewählten Netzwerks und die Prüfhinweise aufklappen. **Speichern unter …** schreibt LST und JSON gemeinsam an einen neuen, freien lokalen Dateinamen.
 
 ## Kommentare und Dateierhaltung
 

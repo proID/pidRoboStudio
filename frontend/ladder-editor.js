@@ -3,7 +3,7 @@ const api = acquireVsCodeApi();
 const $ = id => document.getElementById(id);
 const { drawNetwork } = require('./ladder-drawing');
 const reference = require('../src/ladder-reference');
-let state, selectedId, selectedIndex, part = 2, pending = false, zoom = 'fit';
+let state, selectedId, selectedIndex, part = 2, pending = false, zoom = 1;
 let notesKey, signalKey, notesDirty = false, signalDirty = false;
 let operandKey;
 let requestId = 0, waitingId;
@@ -84,7 +84,7 @@ function renderNetworkStack(items, list) {
     comment.textContent = n.comment || ''; comment.hidden = !n.comment;
     // Keep existing cards mounted so selection and edits do not reset the viewport.
     if (stack.children[position] !== card) stack.insertBefore(card, stack.children[position] || null);
-    const signature = JSON.stringify([n.raw, n.error, ordinal, n.id === selectedId ? selectedIndex : null, zoom, canvas.clientWidth,
+    const signature = JSON.stringify([n.raw, n.error, ordinal, n.id === selectedId ? selectedIndex : null, zoom,
       n.instructions.map(i => i.args.map(address => state.signals[address]))]);
     if (entry.signature !== signature) { drawNetwork(n, canvas, ordinal, { zoom, signals: state.signals, selectedId, selectedIndex, select: (id, index) => selectNetwork(id, { jump: false, index }) }); entry.signature = signature; }
   }
@@ -189,12 +189,7 @@ function render({ filterChanged = false } = {}) {
 
 $('search').oninput = () => { commitDrafts(); render({ filterChanged: true }); $('canvas').scrollTop = 0; };
 for (const [id, number] of [['userPart', 2], ['systemPart', 1]]) $(id).onclick = () => { commitDrafts(); part = number; selectedId = undefined; selectedIndex = undefined; render(); $('canvas').scrollTop = 0; };
-$('zoom').onchange = () => { zoom = $('zoom').value === 'fit' ? 'fit' : Number($('zoom').value); render(); };
-let stackWidth;
-new ResizeObserver(() => {
-  const width = $('canvas').clientWidth;
-  if (state && width !== stackWidth) { stackWidth = width; render(); }
-}).observe($('canvas'));
+$('zoom').onchange = () => { zoom = Number($('zoom').value); render(); };
 $('notesForm').onsubmit = event => { event.preventDefault(); commitNotes(); };
 for (const id of ['title', 'comment']) $(id).oninput = () => { notesDirty = true; $('dirty').textContent = 'Ungespeichert'; commitNotes(); };
 // Mark edits in the host on blur, and always flush before save or navigation.

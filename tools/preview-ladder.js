@@ -57,7 +57,7 @@ async function main() {
         html = html.replace("default-src 'none';", "default-src 'none'; connect-src 'self';").replace('<script nonce="preview"', '<script nonce="preview">' + mock + '</script><script nonce="preview"');
         res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html); return;
       }
-      if (!['/ladder-editor.js', '/ladder-editor.css'].includes(req.url)) { res.writeHead(404); res.end(); return; }
+      if (!['/ladder-editor.js', '/ladder-editor.css', '/studio-theme.css'].includes(req.url)) { res.writeHead(404); res.end(); return; }
       res.setHeader('Content-Type', req.url.endsWith('.css') ? 'text/css' : 'text/javascript'); res.end(await fs.readFile(path.join(__dirname, '..', 'resources', req.url.slice(1))));
     } catch (error) { res.writeHead(500); res.end(error.message); }
   });

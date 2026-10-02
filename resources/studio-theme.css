@@ -1,0 +1,5 @@
+/* Shared pidRoboStudio palette. The application theme, not the OS, selects light mode. */
+:root{color-scheme:dark;--bg:#15171b;--fg:#edf0f5;--panel:#1c1f25;--sidebar:#17191e;--field:#20242b;--border:#2a2e37;--muted:#929ba9;--accent:#a1afff;--selection:#a1afff1c;--success:#67c7a8}
+body.vscode-light{color-scheme:light;--bg:#f5f6f8;--fg:#20252d;--panel:#fff;--sidebar:#f0f1f4;--field:#eceef3;--border:#d4d8e1;--muted:#596273;--accent:#465ab3;--selection:#465ab315;--success:#237d60}
+body.vscode-high-contrast,body.vscode-high-contrast-light{--bg:var(--vscode-editor-background);--fg:var(--vscode-editor-foreground);--panel:var(--vscode-sideBar-background);--sidebar:var(--vscode-sideBar-background);--field:var(--vscode-input-background);--border:var(--vscode-contrastBorder);--muted:var(--vscode-descriptionForeground);--accent:var(--vscode-focusBorder);--selection:var(--vscode-list-activeSelectionBackground)}
+body.vscode-high-contrast-light{color-scheme:light}

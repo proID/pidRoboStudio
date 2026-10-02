@@ -1,3 +1,4 @@
+@import url("./studio-theme.css");
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);height:100vh;display:flex;flex-direction:column;overflow:hidden}
@@ -93,9 +94,7 @@ footer{display:flex;align-items:center;justify-content:space-between;border-top:
 @media(min-width:1300px){.live-robot-view .live-robot-layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:start}.live-robot-view [data-robot-live]{padding-top:12px}.live-robot-view [data-robot-live] .actions{gap:6px}.live-robot-view [data-robot-live] .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* PIDVISION shell: compact context bars and a workspace that fills the window. */
-:root{color-scheme:dark;--bg:#15171b;--fg:#edf0f5;--panel:#1c1f25;--sidebar:#17191e;--field:#20242b;--border:#2a2e37;--muted:#929ba9;--accent:#a1afff;--selection:#a1afff1c;--success:#67c7a8}
-body.vscode-light{color-scheme:light;--bg:#f5f6f8;--fg:#20252d;--panel:#fff;--sidebar:#f0f1f4;--field:#eceef3;--border:#d4d8e1;--muted:#596273;--accent:#465ab3;--selection:#465ab315;--success:#237d60}
-body.vscode-high-contrast,body.vscode-high-contrast-light{--bg:var(--vscode-editor-background);--fg:var(--vscode-editor-foreground);--panel:var(--vscode-sideBar-background);--sidebar:var(--vscode-sideBar-background);--field:var(--vscode-input-background);--border:var(--vscode-contrastBorder);--muted:var(--vscode-descriptionForeground);--accent:var(--vscode-focusBorder);--selection:var(--vscode-list-activeSelectionBackground)}
+
 body{font:12px Inter,"Segoe UI",sans-serif}
 button{min-height:28px;padding:4px 9px}
 button:hover:not(:disabled){background:var(--selection)}
