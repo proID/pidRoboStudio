@@ -59,7 +59,7 @@ function drawNetwork(n, canvas, number) {
   const horizontalScroll = canvas.scrollLeft;
   canvas.replaceChildren();
   if (!n.graph) { canvas.append(el('p', n.error, 'unsupported'), el('pre', n.raw)); return; }
-  const size = dimensions(n.graph.input), width = size.w + 244, height = Math.max(210, size.h + 70);
+  const size = dimensions(n.graph.input), width = size.w + 244, height = size.h + 40;
   const scale = zoom === 'fit' ? Math.max(.35, Math.min(1, (canvas.clientWidth - 44) / width)) : zoom;
   const drawing = svg('svg', { viewBox: `0 0 ${width} ${height}`, width: width * scale, height: height * scale, role: 'group', 'aria-label': 'Kontaktplan Netzwerk ' + number });
   function line(x1, y1, x2, y2, className = 'wire') { drawing.append(svg('line', { x1, y1, x2, y2, class: className })); }
@@ -91,48 +91,50 @@ function drawNetwork(n, canvas, number) {
       if (node.op === 'TMR' && /^\d+$/.test(node.args[1])) text(center, mid + 51, (Number(node.args[1]) / 10).toLocaleString('de-DE') + ' s', 'signal-name');
     }
   }
-  function draw(node, x, y, availableHeight) {
-    const m = dimensions(node), centerY = y + availableHeight / 2;
-    if (!node.children) { symbol(node, x, centerY - 54); return; }
-    if (node.kind === 'series') { let next = x; for (const child of node.children) { draw(child, next, y, availableHeight); next += dimensions(child).w; } return; }
+  function draw(node, x, y) {
+    // Every subtree enters and exits on its first row. Additional branches grow
+    // downwards without moving the following contacts or output off that row.
+    const m = dimensions(node), rowY = y + 54;
+    if (!node.children) { symbol(node, x, y); return; }
+    if (node.kind === 'series') { let next = x; for (const child of node.children) { draw(child, next, y); next += dimensions(child).w; } return; }
     if (node.kind === 'parallel') {
-      let nextY = centerY - m.h / 2; const centers = [];
+      let nextY = y; const centers = [];
       for (const child of node.children) {
-        const d = dimensions(child), cy = nextY + d.h / 2; centers.push(cy);
-        line(x + 24, cy, x + 24, cy); draw(child, x + 24, nextY, d.h);
+        const d = dimensions(child), cy = nextY + 54; centers.push(cy);
+        draw(child, x + 24, nextY);
         line(x + 24 + d.w, cy, x + m.w - 24, cy); nextY += d.h;
       }
-      line(x, centerY, x + 24, centerY); line(x + m.w - 24, centerY, x + m.w, centerY);
+      line(x, rowY, x + 24, rowY); line(x + m.w - 24, rowY, x + m.w, rowY);
       line(x + 24, centers[0], x + 24, centers.at(-1)); line(x + m.w - 24, centers[0], x + m.w - 24, centers.at(-1));
-      for (const cx of [x + 24, x + m.w - 24]) drawing.append(svg('circle', { cx, cy: centerY, r: 3, class: 'junction' }));
+      for (const cx of [x + 24, x + m.w - 24]) drawing.append(svg('circle', { cx, cy: rowY, r: 3, class: 'junction' }));
       return;
     }
     // Timer and counter inputs stay separate; a CNT reset is not an OR branch.
-    const inputWidth = m.w - 196; let nextY = centerY - m.h / 2;
+    const inputWidth = m.w - 196; let nextY = y;
     const boxX = x + inputWidth + 12;
-    if (node.op === 'CNT') line(x - 13, centerY - m.h / 2 + 14, x - 13, centerY + m.h / 2 - 14, 'rail');
+    if (node.op === 'CNT') line(x - 13, y + 14, x - 13, y + m.h - 14, 'rail');
     for (const [i, child] of node.children.entries()) {
-      const d = dimensions(child), cy = nextY + d.h / 2;
+      const d = dimensions(child), cy = nextY + 54;
       if (node.op === 'CNT') line(x - 13, cy, x, cy);
-      draw(child, x, nextY, d.h); line(x + d.w, cy, boxX + 14, cy);
+      draw(child, x, nextY); line(x + d.w, cy, boxX + 14, cy);
       if (node.op === 'CNT') text(boxX + 6, cy - 7, i === 0 ? 'C' : 'R', 'signal-name', 'end');
       nextY += d.h;
     }
     if (node.op === 'CNT') {
-      const top = centerY - m.h / 2 + 18, boxHeight = m.h - 36;
+      const top = y + 18, boxHeight = m.h - 36;
       drawing.append(svg('rect', { x: boxX + 14, y: top, width: 144, height: boxHeight, rx: 4, class: 'function-box' }));
       const hit = svg('g', { role: 'button', tabindex: 0, class: 'part-symbol' + (n.id === selectedId && selectedIndex === node.index ? ' selected' : ''), 'aria-label': node.op + ' ' + node.args.join(', '), 'data-index': node.index });
       hit.append(svg('rect', { x: boxX + 14, y: top, width: 144, height: boxHeight, rx: 4, class: 'part-hit' }));
       const choose = () => selectNetwork(n.id, { jump: false, index: node.index });
       hit.onclick = choose; hit.onkeydown = event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); choose(); } }; drawing.append(hit);
-      text(boxX + 86, centerY - 9, 'CNT', 'function-name'); text(boxX + 86, centerY + 17, node.args.join(', '), 'block-args'); line(boxX + 158, centerY, x + m.w, centerY);
-    } else symbol(node, boxX, centerY - 54, 184);
+      text(boxX + 86, rowY - 9, 'CNT', 'function-name'); text(boxX + 86, rowY + 17, node.args.join(', '), 'block-args'); line(boxX + 158, rowY, x + m.w, rowY);
+    } else symbol(node, boxX, y, 184);
   }
-  const y = 35, middle = y + size.h / 2;
+  const y = 20, rowY = y + 54;
   line(25, 19, 25, height - 19, 'rail'); line(width - 25, 19, width - 25, height - 19, 'rail');
-  if (n.graph.input.op !== 'CNT') line(25, middle, 38, middle);
-  draw(n.graph.input, 38, y, size.h);
-  symbol(n.graph.output, 38 + size.w, middle - 54); line(38 + size.w + 172, middle, width - 25, middle);
+  if (n.graph.input.op !== 'CNT') line(25, rowY, 38, rowY);
+  draw(n.graph.input, 38, y);
+  symbol(n.graph.output, 38 + size.w, y); line(38 + size.w + 172, rowY, width - 25, rowY);
   canvas.append(drawing);
   canvas.scrollLeft = horizontalScroll;
   if (focusedIndex !== null) drawing.querySelector(`[data-index="${focusedIndex}"]`)?.focus({ preventScroll: true });
