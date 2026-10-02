@@ -6,6 +6,7 @@ let state, selectedId, selectedIndex, part = 2, pending = false, zoom = 'fit';
 let notesKey, signalKey, notesDirty = false, signalDirty = false;
 let requestId = 0, waitingId;
 const queue = [];
+const networkCards = new Map();
 const contactOps = new Set(['STR', 'STR-NOT', 'AND', 'AND-NOT', 'OR', 'OR-NOT']);
 const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
 const svg = (tag, attrs = {}, text) => { const n = document.createElementNS(svgNS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (text !== undefined) n.textContent = text; return n; };
@@ -27,7 +28,16 @@ function commitSignal() {
   signalDirty = false; edit({ type: 'signal', address: signalKey, title: $('signalTitle').value, comment: $('signalComment').value });
 }
 function commitDrafts() { commitNotes(); commitSignal(); }
-function selectNetwork(id) { commitDrafts(); selectedId = id; selectedIndex = undefined; render(); }
+function selectNetwork(id, { jump = true, index } = {}) {
+  commitDrafts(); selectedId = id; selectedIndex = index;
+  if (jump) $('search').value = '';
+  render();
+  if (jump) scrollToNetwork(id);
+}
+function scrollToNetwork(id) {
+  const card = networkCards.get(id)?.card;
+  if (card) $('canvas').scrollTop = card.offsetTop - 12;
+}
 function selectedOperation(type, extra = {}) { commitDrafts(); edit({ type, networkId: selectedId, index: selectedIndex, ...extra }); }
 function loadSignal() {
   const address = $('signalAddress').value;
@@ -44,20 +54,21 @@ function dimensions(node) {
   if (node.kind === 'parallel') return { w: Math.max(...children.map(m => m.w)) + 48, h: children.reduce((s, m) => s + m.h, 0) };
   return { w: Math.max(...children.map(m => m.w)) + 196, h: children.reduce((s, m) => s + m.h, 0) };
 }
-function drawNetwork(n) {
-  const canvas = $('canvas'); canvas.replaceChildren();
-  if (!n) { canvas.append(el('p', 'Keine passenden Netzwerke.', 'empty')); return; }
+function drawNetwork(n, canvas, number) {
+  const focusedIndex = canvas.contains(document.activeElement) ? document.activeElement.getAttribute('data-index') : null;
+  const horizontalScroll = canvas.scrollLeft;
+  canvas.replaceChildren();
   if (!n.graph) { canvas.append(el('p', n.error, 'unsupported'), el('pre', n.raw)); return; }
   const size = dimensions(n.graph.input), width = size.w + 244, height = Math.max(210, size.h + 70);
   const scale = zoom === 'fit' ? Math.max(.35, Math.min(1, (canvas.clientWidth - 44) / width)) : zoom;
-  const drawing = svg('svg', { viewBox: `0 0 ${width} ${height}`, width: width * scale, height: height * scale, role: 'group', 'aria-label': 'Kontaktplan Netzwerk ' + (state.networks.filter(item => item.part === n.part).indexOf(n) + 1) });
+  const drawing = svg('svg', { viewBox: `0 0 ${width} ${height}`, width: width * scale, height: height * scale, role: 'group', 'aria-label': 'Kontaktplan Netzwerk ' + number });
   function line(x1, y1, x2, y2, className = 'wire') { drawing.append(svg('line', { x1, y1, x2, y2, class: className })); }
   function text(x, y, value, className = 'address', anchor = 'middle') { drawing.append(svg('text', { x, y, class: className, 'text-anchor': anchor }, value)); }
   function symbol(node, x, y, w = 172, h = 108) {
-    const center = x + w / 2, mid = y + h / 2, selected = node.index === selectedIndex;
+    const center = x + w / 2, mid = y + h / 2, selected = n.id === selectedId && node.index === selectedIndex;
     const hit = svg('g', { class: 'part-symbol' + (selected ? ' selected' : ''), role: 'button', tabindex: 0, 'aria-label': `${node.op} ${node.args.join(', ')}`, 'data-index': node.index });
     hit.append(svg('rect', { x: x + 4, y: y + 3, width: w - 8, height: h - 6, rx: 7, class: 'part-hit' }));
-    const choose = () => { commitSignal(); selectedIndex = node.index; render(); };
+    const choose = () => selectNetwork(n.id, { jump: false, index: node.index });
     hit.addEventListener('click', choose); hit.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); choose(); } });
     const address = node.args[0], name = state.signals[address]?.title;
     hit.append(svg('title', {}, [node.op + ' ' + node.args.join(', '), name, state.signals[address]?.comment].filter(Boolean).join('\n')));
@@ -110,10 +121,10 @@ function drawNetwork(n) {
     if (node.op === 'CNT') {
       const top = centerY - m.h / 2 + 18, boxHeight = m.h - 36;
       drawing.append(svg('rect', { x: boxX + 14, y: top, width: 144, height: boxHeight, rx: 4, class: 'function-box' }));
-      const hit = svg('g', { role: 'button', tabindex: 0, class: 'part-symbol' + (selectedIndex === node.index ? ' selected' : ''), 'aria-label': node.op + ' ' + node.args.join(', ') });
+      const hit = svg('g', { role: 'button', tabindex: 0, class: 'part-symbol' + (n.id === selectedId && selectedIndex === node.index ? ' selected' : ''), 'aria-label': node.op + ' ' + node.args.join(', '), 'data-index': node.index });
       hit.append(svg('rect', { x: boxX + 14, y: top, width: 144, height: boxHeight, rx: 4, class: 'part-hit' }));
-      const choose = () => { selectedIndex = node.index; render(); };
-      hit.onclick = choose; hit.onkeydown = event => { if (event.key === 'Enter') choose(); }; drawing.append(hit);
+      const choose = () => selectNetwork(n.id, { jump: false, index: node.index });
+      hit.onclick = choose; hit.onkeydown = event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); choose(); } }; drawing.append(hit);
       text(boxX + 86, centerY - 9, 'CNT', 'function-name'); text(boxX + 86, centerY + 17, node.args.join(', '), 'block-args'); line(boxX + 158, centerY, x + m.w, centerY);
     } else symbol(node, boxX, centerY - 54, 184);
   }
@@ -123,8 +134,51 @@ function drawNetwork(n) {
   draw(n.graph.input, 38, y, size.h);
   symbol(n.graph.output, 38 + size.w, middle - 54); line(38 + size.w + 172, middle, width - 25, middle);
   canvas.append(drawing);
+  canvas.scrollLeft = horizontalScroll;
+  if (focusedIndex !== null) drawing.querySelector(`[data-index="${focusedIndex}"]`)?.focus({ preventScroll: true });
 }
 function shorten(value) { return value.length > 21 ? value.slice(0, 20) + '…' : value; }
+
+function renderNetworkStack(items, list) {
+  const stack = $('canvas'), scroll = stack.scrollTop;
+  const anchor = [...stack.children].find(card => card.dataset.networkId && card.offsetTop + card.offsetHeight > scroll);
+  const anchorOffset = anchor ? anchor.offsetTop - scroll : 0;
+  const visible = new Set(items.map(n => n.id));
+  for (const [id, entry] of networkCards) {
+    if (!visible.has(id)) { entry.card.remove(); networkCards.delete(id); }
+  }
+  stack.querySelector('.empty')?.remove();
+  if (!items.length) { stack.append(el('p', 'Keine passenden Netzwerke.', 'empty')); return; }
+  for (const [position, n] of items.entries()) {
+    let entry = networkCards.get(n.id);
+    if (!entry) {
+      const card = el('article', undefined, 'network-card'); card.dataset.networkId = n.id;
+      const header = el('button', undefined, 'network-header');
+      header.onclick = () => selectNetwork(n.id, { jump: false });
+      const number = el('span', undefined, 'eyebrow'), title = el('strong'), badge = el('span', undefined, 'badge');
+      header.append(number, title, badge);
+      const comment = el('p', undefined, 'network-comment'), canvas = el('div', undefined, 'canvas');
+      card.append(header, comment, canvas);
+      entry = { card, header, number, title, badge, comment, canvas }; networkCards.set(n.id, entry);
+    }
+    const { card, header, number, title, badge, comment, canvas } = entry;
+    const ordinal = list.indexOf(n) + 1;
+    card.classList.toggle('active', n.id === selectedId);
+    card.setAttribute('aria-label', `Netzwerk ${ordinal} · ${n.title || n.graph?.output.args.at(-1) || 'Anweisungsliste'}`);
+    header.setAttribute('aria-pressed', n.id === selectedId);
+    number.textContent = `NETZWERK ${String(ordinal).padStart(3, '0')} · ZEILE ${n.line}`;
+    title.textContent = n.title || n.graph?.output.args.at(-1) || 'Anweisungsliste';
+    badge.textContent = n.part === 1 ? 'System · schreibgeschützt' : n.error ? 'Anweisungsliste' : '';
+    badge.hidden = !badge.textContent;
+    comment.textContent = n.comment || ''; comment.hidden = !n.comment;
+    // Keep existing cards mounted so selection and edits do not reset the viewport.
+    if (stack.children[position] !== card) stack.insertBefore(card, stack.children[position] || null);
+    const signature = JSON.stringify([n.raw, n.error, ordinal, n.id === selectedId ? selectedIndex : null, zoom, canvas.clientWidth,
+      n.instructions.map(i => i.args.map(address => state.signals[address]))]);
+    if (entry.signature !== signature) { drawNetwork(n, canvas, ordinal); entry.signature = signature; }
+  }
+  stack.scrollTop = anchor?.isConnected ? anchor.offsetTop - anchorOffset : scroll;
+}
 
 function renderReferences(address) {
   $('references').replaceChildren();
@@ -136,11 +190,13 @@ function renderReferences(address) {
   }
   if (!references.length) $('references').append(el('p', 'Keine direkten Verwendungen.', 'hint'));
 }
-function render() {
+function render({ filterChanged = false } = {}) {
   if (!state) return;
   const list = state.networks.filter(n => n.part === part), query = $('search').value.trim().toLocaleLowerCase();
   const filtered = list.filter(n => !query || [n.raw, n.title, n.comment, ...n.instructions.flatMap(i => i.args.map(a => (state.signals[a]?.title || '') + ' ' + (state.signals[a]?.comment || '')))].join(' ').toLocaleLowerCase().includes(query));
-  if (!selectedId || !state.networks.some(n => n.id === selectedId && n.part === part)) selectedId = filtered[0]?.id;
+  // A comment edit can stop matching the search; keep its inspector attached to
+  // that network until the user navigates or changes the search themselves.
+  if (!list.some(n => n.id === selectedId) || (filterChanged && !filtered.some(n => n.id === selectedId))) { selectedId = filtered[0]?.id; selectedIndex = undefined; }
   const n = network(), writable = state.trusted !== false && n?.editable;
   $('filename').textContent = state.filename; $('sidecar').textContent = state.sidecar;
   $('dirty').textContent = state.dirty || notesDirty || signalDirty ? 'Ungespeichert' : 'Gespeichert'; $('dirty').classList.toggle('modified', state.dirty);
@@ -149,14 +205,13 @@ function render() {
   const scroll = $('networkList').scrollTop;
   $('networkList').replaceChildren(...filtered.map(item => {
     const button = el('button', undefined, 'network-item' + (item.id === selectedId ? ' active' : ''));
-    button.setAttribute('aria-pressed', item.id === selectedId); button.onclick = () => selectNetwork(item.id);
+    button.setAttribute('aria-pressed', item.id === selectedId); button.onclick = () => { selectNetwork(item.id, { jump: false }); scrollToNetwork(item.id); };
     button.append(el('span', String(list.indexOf(item) + 1).padStart(3, '0'), 'network-no'), el('strong', item.title || item.graph?.output.args.at(-1) || 'Unbekanntes Netzwerk'), el('small', item.comment || item.instructions.map(i => i.op).filter((op, i, all) => all.indexOf(op) === i).join(' · ')));
     return button;
   })); $('networkList').scrollTop = scroll;
   $('networkCount').textContent = `${filtered.length} von ${list.length} Netzwerken · PART ${part}`;
   $('networkNumber').textContent = n ? `${part === 1 ? 'SYSTEM' : 'ANWENDER'} · NETZWERK ${list.indexOf(n) + 1} · ZEILE ${n.line}` : 'NETZWERK';
   $('networkTitle').textContent = n?.title || n?.graph?.output.args.at(-1) || 'Netzwerk auswählen';
-  $('networkComment').textContent = n?.comment || ''; $('networkComment').hidden = !n?.comment;
   $('editHint').textContent = part === 1 ? 'Systemlogik · schreibgeschützt · Kommentare möglich' : n?.error ? 'Nicht unterstützte Logik · Original bleibt erhalten' : 'Baustein auswählen · Eigenschaften rechts bearbeiten';
   $('newNetwork').disabled = !state.structureValid || state.trusted === false;
   ['moveUp', 'moveDown', 'deleteNetwork'].forEach(id => $(id).disabled = !writable);
@@ -195,13 +250,17 @@ function render() {
     const box = el('details'); box.append(el('summary', `${state.orphans.length} Kommentare ohne eindeutige Netzwerkzuordnung`));
     for (const entry of state.orphans) box.append(el('p', [entry.title, entry.comment].filter(Boolean).join(' · ') || entry.id)); $('diagnostics').append(box);
   }
-  drawNetwork(n);
+  renderNetworkStack(filtered, list);
 }
 
-$('search').oninput = render;
-for (const [id, number] of [['userPart', 2], ['systemPart', 1]]) $(id).onclick = () => { commitDrafts(); part = number; selectedId = undefined; selectedIndex = undefined; render(); };
-$('zoom').onchange = () => { zoom = $('zoom').value === 'fit' ? 'fit' : Number($('zoom').value); drawNetwork(network()); };
-new ResizeObserver(() => { if (state && zoom === 'fit') drawNetwork(network()); }).observe($('canvas'));
+$('search').oninput = () => { commitDrafts(); render({ filterChanged: true }); $('canvas').scrollTop = 0; };
+for (const [id, number] of [['userPart', 2], ['systemPart', 1]]) $(id).onclick = () => { commitDrafts(); part = number; selectedId = undefined; selectedIndex = undefined; render(); $('canvas').scrollTop = 0; };
+$('zoom').onchange = () => { zoom = $('zoom').value === 'fit' ? 'fit' : Number($('zoom').value); render(); };
+let stackWidth;
+new ResizeObserver(() => {
+  const width = $('canvas').clientWidth;
+  if (state && width !== stackWidth) { stackWidth = width; render(); }
+}).observe($('canvas'));
 $('notesForm').onsubmit = event => { event.preventDefault(); commitNotes(); };
 for (const id of ['title', 'comment']) $(id).oninput = () => { notesDirty = true; $('dirty').textContent = 'Ungespeichert'; commitNotes(); };
 // Mark edits in the host on blur, and always flush before save or navigation.
@@ -240,9 +299,10 @@ document.addEventListener('keydown', event => {
 window.addEventListener('message', event => {
   if (event.data.type !== 'state') return;
   const previous = state; state = { ...event.data.state, trusted: event.data.trusted };
-  if (previous && state.networks.length > previous.networks.length) { selectedId = state.networks.find(n => !previous.networks.some(old => old.id === n.id))?.id || selectedId; part = 2; }
+  const inserted = previous && state.networks.find(n => !previous.networks.some(old => old.id === n.id));
+  if (inserted) { selectedId = inserted.id; selectedIndex = undefined; part = inserted.part; $('search').value = ''; }
   if (event.data.requestId === waitingId) pending = false;
   $('status').textContent = event.data.message || 'Bereit · Änderungen bleiben lokal';
-  render(); pump();
+  render(); if (inserted) scrollToNetwork(inserted.id); pump();
 });
 send('ready');

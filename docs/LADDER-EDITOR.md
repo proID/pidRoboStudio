@@ -6,11 +6,13 @@
 
 Links stehen die Netzwerke getrennt nach **Anwender (PART 2)** und **System (PART 1)**. Die Suche findet Adressen, Namen und Kommentare. Systemlogik lässt sich ansehen und kommentieren; logische Änderungen sind ausschließlich im Anwenderbereich möglich.
 
+In der Mitte stehen alle Netzwerke des gewählten Bereichs untereinander. Mit dem Mausrad oder der Bildlaufleiste lässt sich durch das Programm scrollen. Jedes Netzwerk zeigt Nummer, Titel und Kommentar direkt über dem Kontaktplan. Ein Klick in der linken Liste springt zum Netzwerk; ein Klick auf den Netzwerkkopf oder einen Baustein wählt es zum Bearbeiten aus. Die Suche filtert sowohl die Liste als auch die Kontaktpläne. Beim Bearbeiten bleibt die Scrollposition erhalten.
+
 Ein Klick auf einen Kontakt, eine Spule oder einen Funktionsbaustein öffnet rechts seine Operanden und direkten Querverweise. **Öffner / Schließer** negiert Kontakte. **In Reihe** und **Parallelzweig** ergänzen einen Kontakt an der Auswahl. **Kontakt entfernen** entfernt den gewählten Kontakt; der letzte Eingang bleibt erforderlich. **Baustein** fügt TMR/CNT vor dem Ausgang ein oder ersetzt den bisherigen Ausgang durch eine Spule, Flankenauswertung oder Rechenfunktion. Ein CNT erhält einen getrennten Rücksetzeingang. TMR-Sollwerte sind in 100 ms angegeben.
 
 **Netzwerk** fügt ein Kontakt-/Spulennetzwerk oder eine Byte-Gruppenübertragung ein. Die Pfeile ändern die Ausführungsreihenfolge, **Entfernen** löscht nach einem Dialog. Änderungen werden erst mit **Speichern / Strg+S** auf die lokalen Dateien geschrieben. **Rückgängig / Strg+Z** und **Wiederholen / Strg+Y** verwenden den Verlauf des Editors; auch Kommentaränderungen sind enthalten. Eingaben für Titel und Kommentare werden unmittelbar als ungespeicherte Dokumentänderungen geführt. Operanden werden ausdrücklich mit **Übernehmen** angewendet.
 
-Die Zeichenfläche passt sich zunächst an die Fensterbreite an; feste Zoomstufen ermöglichen Detailarbeit. Unter dem Plan stehen die tatsächliche Anweisungsliste und Prüfhinweise. **Speichern unter …** schreibt LST und JSON gemeinsam an einen neuen, freien lokalen Dateinamen.
+Die Kontaktpläne passen sich zunächst an die Fensterbreite an; feste Zoomstufen ermöglichen Detailarbeit. Unter den Plänen lassen sich die tatsächliche Anweisungsliste des ausgewählten Netzwerks und die Prüfhinweise aufklappen. **Speichern unter …** schreibt LST und JSON gemeinsam an einen neuen, freien lokalen Dateinamen.
 
 ## Kommentare und Dateierhaltung
 
