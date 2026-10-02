@@ -1,0 +1,1203 @@
+{
+  "source": "Yaskawa 181275-1CD / RE-CKI-A469 rev. 4, chapters 4, 6 and 7",
+  "scope": "Reference names only; actual assignments depend on controller software, application and options.",
+  "signals": [
+    {
+      "addresses": [
+        "#40010"
+      ],
+      "name": "SYSTEM ALARM REQUEST",
+      "page": 38
+    },
+    {
+      "addresses": [
+        "#40011"
+      ],
+      "name": "SYSTEM MESSAGE REQUEST",
+      "page": 39
+    },
+    {
+      "addresses": [
+        "#40012"
+      ],
+      "name": "USER ALARM REQUEST",
+      "page": 39
+    },
+    {
+      "addresses": [
+        "#40013"
+      ],
+      "name": "USER MESSAGE REQUEST",
+      "page": 40
+    },
+    {
+      "addresses": [
+        "#40014"
+      ],
+      "name": "ALARM RESET",
+      "page": 40
+    },
+    {
+      "addresses": [
+        "#40070"
+      ],
+      "name": "MASTER JOB CALLING",
+      "page": 41
+    },
+    {
+      "addresses": [
+        "#40040",
+        "#40041"
+      ],
+      "name": "Selection of Modes",
+      "page": 41
+    },
+    {
+      "addresses": [
+        "#40042",
+        "#40056",
+        "#40057"
+      ],
+      "name": "Selection of Operating Modes",
+      "page": 41
+    },
+    {
+      "addresses": [
+        "#40050",
+        "#40051",
+        "#40052"
+      ],
+      "name": "Selection of Cycles",
+      "page": 42
+    },
+    {
+      "addresses": [
+        "#40053"
+      ],
+      "name": "Play Mode Enable",
+      "page": 42
+    },
+    {
+      "addresses": [
+        "#40044"
+      ],
+      "name": "EXTERNAL START",
+      "page": 43
+    },
+    {
+      "addresses": [
+        "#40045"
+      ],
+      "name": "EXTERNAL SERVO ON",
+      "page": 43
+    },
+    {
+      "addresses": [
+        "#40054",
+        "#40065",
+        "#40066"
+      ],
+      "name": "EXTERNAL SERVO OFF",
+      "page": 44
+    },
+    {
+      "addresses": [
+        "#40067"
+      ],
+      "name": "EXTERNAL HOLD",
+      "page": 44
+    },
+    {
+      "addresses": [
+        "#40566"
+      ],
+      "name": "EXSVON",
+      "page": 44
+    },
+    {
+      "addresses": [
+        "#40016"
+      ],
+      "name": "In-Guard Safe Operating Instruction",
+      "page": 45
+    },
+    {
+      "addresses": [
+        "#40046"
+      ],
+      "name": "Check Operation",
+      "page": 45
+    },
+    {
+      "addresses": [
+        "#40047"
+      ],
+      "name": "PROHIBIT WEAVING",
+      "page": 45
+    },
+    {
+      "addresses": [
+        "#40060"
+      ],
+      "name": "MACHINE LOCK",
+      "page": 45
+    },
+    {
+      "addresses": [
+        "#40061"
+      ],
+      "name": "INVALID SHOCK DETECTION",
+      "page": 45
+    },
+    {
+      "addresses": [
+        "#40063"
+      ],
+      "name": "OVERRUN RELEASE REQUEST",
+      "page": 46
+    },
+    {
+      "addresses": [
+        "#40090",
+        "#40091"
+      ],
+      "name": "1-Step Back Operating Instruction",
+      "page": 46
+    },
+    {
+      "addresses": [
+        "#40130",
+        "#40131"
+      ],
+      "name": "SEQUENCE WAIT",
+      "page": 46
+    },
+    {
+      "addresses": [
+        "#40170",
+        "#40171"
+      ],
+      "name": "Work Home Position Return Request",
+      "page": 48
+    },
+    {
+      "addresses": [
+        "#40064"
+      ],
+      "name": "EDIT LOCK",
+      "page": 49
+    },
+    {
+      "addresses": [
+        "#40527"
+      ],
+      "name": "PP Buzzer",
+      "page": 49
+    },
+    {
+      "addresses": [
+        "#40560"
+      ],
+      "name": "AUTO BACKUP",
+      "page": 49
+    },
+    {
+      "addresses": [
+        "#40580"
+      ],
+      "name": "ENERGY SAVER PROHIBITION",
+      "page": 49
+    },
+    {
+      "addresses": [
+        "#40600"
+      ],
+      "name": "IO TRACE START",
+      "page": 49
+    },
+    {
+      "addresses": [
+        "#40780",
+        "#40781",
+        "#40782",
+        "#40783",
+        "#40784",
+        "#40785",
+        "#40786",
+        "#40787",
+        "#40790",
+        "#40791",
+        "#40792",
+        "#40793",
+        "#40794",
+        "#40795",
+        "#40796",
+        "#40797",
+        "#40800",
+        "#40801",
+        "#40802",
+        "#40803",
+        "#40804",
+        "#40805",
+        "#40806",
+        "#40807",
+        "#40810",
+        "#40811",
+        "#40812",
+        "#40813",
+        "#40814",
+        "#40815",
+        "#40816",
+        "#40817"
+      ],
+      "name": "SAFETY LOGIC CIRCUIT SPECIFIC INPUT",
+      "page": 49
+    },
+    {
+      "addresses": [
+        "#40021",
+        "#40022",
+        "#40023",
+        "#40024",
+        "#40025"
+      ],
+      "name": "SUB 1 to 5 ALARM REQUEST",
+      "page": 50
+    },
+    {
+      "addresses": [
+        "#40071",
+        "#40072",
+        "#40073",
+        "#40074",
+        "#40075"
+      ],
+      "name": "SUB1 to 5 MASTER CALL",
+      "page": 50
+    },
+    {
+      "addresses": [
+        "#40250",
+        "#40251",
+        "#40252",
+        "#40253",
+        "#40254",
+        "#40255"
+      ],
+      "name": "SUB 1 to 5 and MASTER START",
+      "page": 50
+    },
+    {
+      "addresses": [
+        "#40270",
+        "#40271",
+        "#40272",
+        "#40273",
+        "#40274",
+        "#40275"
+      ],
+      "name": "SUB 1 to 5 HOLD",
+      "page": 50
+    },
+    {
+      "addresses": [
+        "#41130",
+        "#41190"
+      ],
+      "name": "WORK START RESPONSE",
+      "page": 51
+    },
+    {
+      "addresses": [
+        "#41131",
+        "#41191"
+      ],
+      "name": "WORK END RESPONSE",
+      "page": 51
+    },
+    {
+      "addresses": [
+        "#41132",
+        "#41192"
+      ],
+      "name": "WORK TIME MEASURE",
+      "page": 51
+    },
+    {
+      "addresses": [
+        "#50010",
+        "#50011",
+        "#50012",
+        "#50013",
+        "#50014"
+      ],
+      "name": "ALARM/ERROR OCCURRENCE",
+      "page": 71
+    },
+    {
+      "addresses": [
+        "#50015",
+        "#50016"
+      ],
+      "name": "BATTERY WEAK",
+      "page": 71
+    },
+    {
+      "addresses": [
+        "#50017"
+      ],
+      "name": "COOLING FAN ERROR",
+      "page": 71
+    },
+    {
+      "addresses": [
+        "#50697"
+      ],
+      "name": "SHOCK DTCT ALM",
+      "page": 72
+    },
+    {
+      "addresses": [
+        "#50726"
+      ],
+      "name": "MOTOR TEMPERATURE RAISED (85°C)",
+      "page": 72
+    },
+    {
+      "addresses": [
+        "#51240",
+        "#51241"
+      ],
+      "name": "DETECT OVERLOAD",
+      "page": 72
+    },
+    {
+      "addresses": [
+        "#50050",
+        "#50051",
+        "#50052"
+      ],
+      "name": "CYCLE SETTING",
+      "page": 73
+    },
+    {
+      "addresses": [
+        "#50053",
+        "#50054"
+      ],
+      "name": "MODE SETTING",
+      "page": 73
+    },
+    {
+      "addresses": [
+        "#50056"
+      ],
+      "name": "COMMAND REMOTE SETTING",
+      "page": 73
+    },
+    {
+      "addresses": [
+        "#50061"
+      ],
+      "name": "DRY-RUN SETTING",
+      "page": 73
+    },
+    {
+      "addresses": [
+        "#50062"
+      ],
+      "name": "MACHINE LOCK SETTING",
+      "page": 73
+    },
+    {
+      "addresses": [
+        "#50063"
+      ],
+      "name": "SOFT LIMIT RELEASE SETTING",
+      "page": 73
+    },
+    {
+      "addresses": [
+        "#50064"
+      ],
+      "name": "CHECK RUN SETTING",
+      "page": 73
+    },
+    {
+      "addresses": [
+        "#50020"
+      ],
+      "name": "HEAD OF MASTER JOB",
+      "page": 74
+    },
+    {
+      "addresses": [
+        "#50066"
+      ],
+      "name": "POSITION CHECK COMPLETED",
+      "page": 74
+    },
+    {
+      "addresses": [
+        "#50067"
+      ],
+      "name": "FULL SPEED RUNNING",
+      "page": 74
+    },
+    {
+      "addresses": [
+        "#50071"
+      ],
+      "name": "HOLDING (Hold Lamp)",
+      "page": 74
+    },
+    {
+      "addresses": [
+        "#50073"
+      ],
+      "name": "SERVO ON",
+      "page": 74
+    },
+    {
+      "addresses": [
+        "#50075"
+      ],
+      "name": "JOB EDITING OPERATION INDICATION",
+      "page": 75
+    },
+    {
+      "addresses": [
+        "#50076"
+      ],
+      "name": "JOG OPERATION INDICATION",
+      "page": 75
+    },
+    {
+      "addresses": [
+        "#50270",
+        "#50271",
+        "#50280",
+        "#50281",
+        "#50290",
+        "#50291",
+        "#50292"
+      ],
+      "name": "OPERATION TARGET CONTROL GROUP",
+      "page": 75
+    },
+    {
+      "addresses": [
+        "#50320",
+        "#50321",
+        "#50330",
+        "#50331",
+        "#50332"
+      ],
+      "name": "SERVO ON STATUS",
+      "page": 75
+    },
+    {
+      "addresses": [
+        "#50360",
+        "#50361",
+        "#50370",
+        "#50371",
+        "#50372"
+      ],
+      "name": "SEQUENCE WAITING",
+      "page": 75
+    },
+    {
+      "addresses": [
+        "#50400",
+        "#50401",
+        "#50410",
+        "#50411",
+        "#50412"
+      ],
+      "name": "SEQUENCE CONTINUING",
+      "page": 76
+    },
+    {
+      "addresses": [
+        "#50440",
+        "#50441",
+        "#50450",
+        "#50451",
+        "#50452"
+      ],
+      "name": "CONTROL GROUP RUNNING",
+      "page": 76
+    },
+    {
+      "addresses": [
+        "#50480",
+        "#50481"
+      ],
+      "name": "WORK RESTART PROHIBIT",
+      "page": 76
+    },
+    {
+      "addresses": [
+        "#50490",
+        "#50491"
+      ],
+      "name": "PERMISSIBLE WORK RUNNING",
+      "page": 77
+    },
+    {
+      "addresses": [
+        "#50500",
+        "#50501"
+      ],
+      "name": "SEARCH START",
+      "page": 77
+    },
+    {
+      "addresses": [
+        "#50520",
+        "#50527"
+      ],
+      "name": "LOCUS DEVIATION",
+      "page": 77
+    },
+    {
+      "addresses": [
+        "#50725"
+      ],
+      "name": "DIALOG DISPLAYED AT START",
+      "page": 77
+    },
+    {
+      "addresses": [
+        "#50080",
+        "#50081",
+        "#50082",
+        "#50083",
+        "#50084",
+        "#50085",
+        "#50086",
+        "#50087",
+        "#50090",
+        "#50091",
+        "#50092",
+        "#50093",
+        "#50094",
+        "#50095",
+        "#50096",
+        "#50097",
+        "#50100",
+        "#50101",
+        "#50102",
+        "#50103",
+        "#50104",
+        "#50105",
+        "#50106",
+        "#50107",
+        "#50110",
+        "#50111",
+        "#50112",
+        "#50113",
+        "#50114",
+        "#50115",
+        "#50116",
+        "#50117",
+        "#50120",
+        "#50121",
+        "#50122",
+        "#50123",
+        "#50124",
+        "#50125",
+        "#50126",
+        "#50127",
+        "#50130",
+        "#50131",
+        "#50132",
+        "#50133",
+        "#50134",
+        "#50135",
+        "#50136",
+        "#50137",
+        "#50140",
+        "#50141",
+        "#50142",
+        "#50143",
+        "#50144",
+        "#50145",
+        "#50146",
+        "#50147",
+        "#50150",
+        "#50151",
+        "#50152",
+        "#50153",
+        "#50154",
+        "#50155",
+        "#50156",
+        "#50157"
+      ],
+      "name": "IN-CUBE",
+      "page": 78
+    },
+    {
+      "addresses": [
+        "#50160",
+        "#50161",
+        "#50162",
+        "#50163",
+        "#50164",
+        "#50165",
+        "#50166",
+        "#50167",
+        "#50170",
+        "#50171",
+        "#50172",
+        "#50173",
+        "#50174",
+        "#50175",
+        "#50176",
+        "#50177"
+      ],
+      "name": "S-AXIS INTERFERENCE AREA",
+      "page": 78
+    },
+    {
+      "addresses": [
+        "#50811"
+      ],
+      "name": "SPHERE INTERFERENCE",
+      "page": 78
+    },
+    {
+      "addresses": [
+        "#51400",
+        "#51401",
+        "#51402"
+      ],
+      "name": "Arithmetic Flag",
+      "page": 79
+    },
+    {
+      "addresses": [
+        "#50074"
+      ],
+      "name": "I/O SIMULATED",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50560",
+        "#50561"
+      ],
+      "name": "SHOCK DETECTION VALID",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50690",
+        "#50691",
+        "#50692",
+        "#50693"
+      ],
+      "name": "SECURITY MODE",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50696"
+      ],
+      "name": "WRONG DATA",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50727"
+      ],
+      "name": "IN ENERGY SAVER MODE",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50766"
+      ],
+      "name": "AUTO BACKUP DATA CREATED",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50767"
+      ],
+      "name": "AUTO BACKUP DATA TRANSMITTED",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50770"
+      ],
+      "name": "JOB STUCK",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50900"
+      ],
+      "name": "IN IO TRACE",
+      "page": 80
+    },
+    {
+      "addresses": [
+        "#50911"
+      ],
+      "name": "SYSRUN",
+      "page": 81
+    },
+    {
+      "addresses": [
+        "#50912"
+      ],
+      "name": "BRAKE LINE GROUND CHECK",
+      "page": 81
+    },
+    {
+      "addresses": [
+        "#50913"
+      ],
+      "name": "AXES DETACHMENT",
+      "page": 81
+    },
+    {
+      "addresses": [
+        "#50914"
+      ],
+      "name": "PAUSE STOPPING",
+      "page": 81
+    },
+    {
+      "addresses": [
+        "#50915"
+      ],
+      "name": "ABORT STOPPING",
+      "page": 81
+    },
+    {
+      "addresses": [
+        "#50916"
+      ],
+      "name": "SYSTEM BACKUP DATA CREATED",
+      "page": 81
+    },
+    {
+      "addresses": [
+        "#50917"
+      ],
+      "name": "SYSTEM BACKUP DATA TRANSMITTED",
+      "page": 81
+    },
+    {
+      "addresses": [
+        "#50021",
+        "#50022",
+        "#50023",
+        "#50024",
+        "#50025"
+      ],
+      "name": "TOP SUB 1 to 5 MASTER",
+      "page": 82
+    },
+    {
+      "addresses": [
+        "#50601",
+        "#50602",
+        "#50603",
+        "#50604",
+        "#50605"
+      ],
+      "name": "SUB HELD",
+      "page": 82
+    },
+    {
+      "addresses": [
+        "#50621",
+        "#50622",
+        "#50623",
+        "#50624",
+        "#50625"
+      ],
+      "name": "SUB ALARM OCCUR",
+      "page": 82
+    },
+    {
+      "addresses": [
+        "#50640",
+        "#50641",
+        "#50642",
+        "#50643",
+        "#50644",
+        "#50645"
+      ],
+      "name": "CRD WORKING",
+      "page": 82
+    },
+    {
+      "addresses": [
+        "#50660",
+        "#50661",
+        "#50662",
+        "#50663",
+        "#50664",
+        "#50665"
+      ],
+      "name": "SUB 1 to 5 MASTER OPERATING",
+      "page": 82
+    },
+    {
+      "addresses": [
+        "#50700",
+        "#50701",
+        "#50702",
+        "#50703",
+        "#50704",
+        "#50705"
+      ],
+      "name": "SELECT JOB",
+      "page": 82
+    },
+    {
+      "addresses": [
+        "#50771",
+        "#50772",
+        "#50773",
+        "#50774",
+        "#50775"
+      ],
+      "name": "JOB STACK",
+      "page": 83
+    },
+    {
+      "addresses": [
+        "#51010"
+      ],
+      "name": "SINGLE MODE SELECTING",
+      "page": 83
+    },
+    {
+      "addresses": [
+        "#51011"
+      ],
+      "name": "SYNCRO MODE SELECTING",
+      "page": 83
+    },
+    {
+      "addresses": [
+        "#50510",
+        "#50511"
+      ],
+      "name": "SERVO FLOAT ON",
+      "page": 84
+    },
+    {
+      "addresses": [
+        "#51530",
+        "#51590"
+      ],
+      "name": "WORK START Instructions",
+      "page": 85
+    },
+    {
+      "addresses": [
+        "#51531",
+        "#51591"
+      ],
+      "name": "WORK END Instructions",
+      "page": 85
+    },
+    {
+      "addresses": [
+        "#51532",
+        "#51592"
+      ],
+      "name": "WORK CONTINUING PROHIBIT Instructions",
+      "page": 85
+    },
+    {
+      "addresses": [
+        "#80011",
+        "#80012",
+        "#80013"
+      ],
+      "name": "MODE SELECTION",
+      "page": 107
+    },
+    {
+      "addresses": [
+        "#80015"
+      ],
+      "name": "*PROGRAMMING PENDANT PANEL HOLD",
+      "page": 107
+    },
+    {
+      "addresses": [
+        "#80016"
+      ],
+      "name": "OPERATION START",
+      "page": 107
+    },
+    {
+      "addresses": [
+        "#80017"
+      ],
+      "name": "SERVO POWER ON",
+      "page": 107
+    },
+    {
+      "addresses": [
+        "#80023"
+      ],
+      "name": "*SAFETY PLUG INPUT",
+      "page": 107
+    },
+    {
+      "addresses": [
+        "#80025"
+      ],
+      "name": "*EXTERNAL EMERGENCY STOP",
+      "page": 107
+    },
+    {
+      "addresses": [
+        "#80026"
+      ],
+      "name": "*PROGRAMMING PENDANT EMERGENCY STOP",
+      "page": 107
+    },
+    {
+      "addresses": [
+        "#80027"
+      ],
+      "name": "* YRC1000micro DOOR EMERGENCY STOP",
+      "page": 108
+    },
+    {
+      "addresses": [
+        "#80031",
+        "#80053"
+      ],
+      "name": "SERVO ON CONDITION 1",
+      "page": 108
+    },
+    {
+      "addresses": [
+        "#80033"
+      ],
+      "name": "SERVO ON CONDITION 2",
+      "page": 108
+    },
+    {
+      "addresses": [
+        "#80034"
+      ],
+      "name": "ENABLE SWITCH INPUT",
+      "page": 108
+    },
+    {
+      "addresses": [
+        "#80040"
+      ],
+      "name": "SAFE SPEED 2",
+      "page": 109
+    },
+    {
+      "addresses": [
+        "#80041"
+      ],
+      "name": "SAFE SPEED 1",
+      "page": 109
+    },
+    {
+      "addresses": [
+        "#80046"
+      ],
+      "name": "SAFE SPEED MODE SELECT",
+      "page": 109
+    },
+    {
+      "addresses": [
+        "#80047"
+      ],
+      "name": "FULL-SPEED TEST",
+      "page": 109
+    },
+    {
+      "addresses": [
+        "#80050"
+      ],
+      "name": "24V OK",
+      "page": 109
+    },
+    {
+      "addresses": [
+        "#80051"
+      ],
+      "name": "EXTERNAL 24V OK",
+      "page": 109
+    },
+    {
+      "addresses": [
+        "#80052"
+      ],
+      "name": "SERVO ON STATUS KEEP ENABLE",
+      "page": 110
+    },
+    {
+      "addresses": [
+        "#80054"
+      ],
+      "name": "SERVO ON STATUS",
+      "page": 110
+    },
+    {
+      "addresses": [
+        "#80060"
+      ],
+      "name": "*SHOCK SENSOR OPERATION HOLD",
+      "page": 110
+    },
+    {
+      "addresses": [
+        "#80061"
+      ],
+      "name": "*PROTECTED STOP",
+      "page": 110
+    },
+    {
+      "addresses": [
+        "#80062"
+      ],
+      "name": "*BRAKE FUSE BLOWN-OFF",
+      "page": 110
+    },
+    {
+      "addresses": [
+        "#80065"
+      ],
+      "name": "*SHOCK SENSOR OPERATION EMERGENCY STOP",
+      "page": 110
+    },
+    {
+      "addresses": [
+        "#80066"
+      ],
+      "name": "*OVERTRAVEL",
+      "page": 110
+    },
+    {
+      "addresses": [
+        "#80080",
+        "#80081",
+        "#80082",
+        "#80083",
+        "#80084",
+        "#80085",
+        "#80086",
+        "#80087",
+        "#80090",
+        "#80091",
+        "#80092",
+        "#80093",
+        "#80094",
+        "#80095",
+        "#80096",
+        "#80097",
+        "#80100",
+        "#80101",
+        "#80102",
+        "#80103",
+        "#80104",
+        "#80105",
+        "#80106",
+        "#80107",
+        "#80110",
+        "#80111",
+        "#80112",
+        "#80113",
+        "#80114",
+        "#80115",
+        "#80116",
+        "#80117",
+        "#80120",
+        "#80121",
+        "#80122",
+        "#80123",
+        "#80124",
+        "#80125",
+        "#80126",
+        "#80127",
+        "#80130",
+        "#80131",
+        "#80132",
+        "#80133",
+        "#80134",
+        "#80135",
+        "#80136",
+        "#80137",
+        "#80140",
+        "#80141",
+        "#80142",
+        "#80143",
+        "#80144",
+        "#80145",
+        "#80146",
+        "#80147",
+        "#80150",
+        "#80151",
+        "#80152",
+        "#80153"
+      ],
+      "name": "DIRECT IN (SERVO) 1 to 4",
+      "page": 111
+    },
+    {
+      "addresses": [
+        "#80340"
+      ],
+      "name": "SAFETY CIRCUIT BOARD COMMUNICATION ERROR",
+      "page": 111
+    },
+    {
+      "addresses": [
+        "#80342"
+      ],
+      "name": "FAN STATUS ERROR",
+      "page": 112
+    },
+    {
+      "addresses": [
+        "#80343"
+      ],
+      "name": "SERVO OFF BY SAFETY LOGIC CIRCUIT",
+      "page": 112
+    },
+    {
+      "addresses": [
+        "#87013"
+      ],
+      "name": "ROBOT GPIO SIGNAL SETTING",
+      "page": 113
+    },
+    {
+      "addresses": [
+        "#87014",
+        "#87015",
+        "#87016"
+      ],
+      "name": "REMOTE FUNCTION SELECTION",
+      "page": 113
+    },
+    {
+      "addresses": [
+        "#87017"
+      ],
+      "name": "EXTERNAL HOLD b CONTACT SETTING",
+      "page": 113
+    }
+  ]
+}

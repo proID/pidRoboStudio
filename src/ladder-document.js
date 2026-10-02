@@ -58,7 +58,7 @@ class LadderDocument {
       const item = part.kind === 'network' ? [{ ...part, line, editable: part.part === 2 && !part.error && !this.model.diagnostics.length }] : [];
       line += (part.raw.match(/\r\n|\n|\r/g) || []).length; return item;
     });
-    return { filename: path.basename(this.file), sidecar: path.basename(sidecarPath(this.file)), revision: this.revision, dirty: this.dirty, saving: this.saving, networks: items, signals: this.model.signals, diagnostics: ladder.diagnostics(this.model), orphans: this.model.orphans || [], structureValid: !this.model.diagnostics.length };
+    return { filename: path.basename(this.file), sidecar: path.basename(sidecarPath(this.file)), revision: this.revision, dirty: this.dirty, saving: this.saving, networks: items, signals: this.model.signals, diagnostics: ladder.diagnostics(this.model), statistics: ladder.programStatistics(this.model), orphans: this.model.orphans || [], structureValid: !this.model.diagnostics.length };
   }
   async assertUnchanged(dirty = () => false) {
     if (dirty(this.file) || dirty(sidecarPath(this.file))) throw new Error('LST oder Kommentare sind in einem Texteditor ungespeichert.');

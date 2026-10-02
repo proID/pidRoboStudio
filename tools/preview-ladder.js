@@ -7,21 +7,34 @@ const { LadderDocument } = require('../src/ladder-document');
 const { networks } = require('../src/ladder');
 const { ladderHtml } = require('../src/ladder-view');
 async function main() {
-  const root = path.join(__dirname, '..', 'tmp', 'ladder-preview'); await fs.mkdir(root, { recursive: true });
+  const port = Number(process.env.LADDER_PREVIEW_PORT || 4174);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid preview port');
+  const root = path.join(__dirname, '..', 'tmp', port === 4174 ? 'ladder-preview' : 'ladder-preview-' + port); await fs.mkdir(root, { recursive: true });
   const file = path.join(root, 'CIOPRG.LST');
   await fs.writeFile(file, ['/CIOPRG YBS', '//NAME STANDARD', '//ATTR SC', '//CIOAP GENERAL', 'PART 1', 'STR #80011', 'OUT #70025', 'PART 2',
-    'STR #20010', 'AND-NOT #20011', 'STR #70000', 'AND-NOT #20011', 'OR-STR', 'AND #20012', 'OUT #70000',
-    'STR #70000', 'TMR M010,25', 'OUT #70001',
-    'STR #20013', 'STR #20014', 'CNT M011,10', 'OUT #70002',
+    'STR #20010', 'AND-NOT #20011', 'STR #70010', 'AND-NOT #20011', 'OR-STR', 'AND #20012', 'OUT #70010',
+    'STR #70010', 'TMR M010,25', 'OUT #70011',
+    'STR #20013', 'STR #20014', 'CNT M011,10', 'OUT #70012',
     'GSTR #15030', 'GOUT #05030',
     'STR #20015', 'MOV 12,M100',
-    'STR #20016', 'AND-NOT #20017', 'OUT #70003', 'END', '//ALARM1', '', '//MESSAGE1', '', 'Synthetic offline preview', ''].join('\r\n'));
+    'STR #20016', 'AND-NOT #20017', 'OUT #70013',
+    'STR #20020', 'MLTMR M012,150', 'OUT #70110',
+    'STR #20021', 'ADD M100,1,M120',
+    'STR #20022', 'MUL M120,100,M130',
+    'STR #20023', 'WNOT 255,M140',
+    'STR #20024', 'CMP M120,10',
+    'STR #51401', 'OUT #70111',
+    'STR #20025', 'PLS #70112',
+    'STR #20026', 'PLF #70113',
+    'STR #20027', 'BMOV M100,5,M150',
+    'END', '//ALARM1', '', '//MESSAGE1', '', 'Synthetic offline preview', ''].join('\r\n'));
   await fs.unlink(file + '.comments.json').catch(error => { if (error.code !== 'ENOENT') throw error; });
   const doc = await LadderDocument.open({ fsPath: file });
   for (const [index, title, comment] of [[0, 'Freigabe Förderband', 'Start und Selbsthaltung bei freigegebener Automatik. Stop unterbricht beide Zweige.'], [1, 'Einschaltverzögerung', 'Freigabe nach 2,5 Sekunden.'], [2, 'Teile zählen', 'C zählt die Teile. R setzt den Zähler zurück.'], [3, 'Prozessdaten übernehmen', 'Ein Byte der Eingangsgruppe übernehmen.'], [4, 'Rezeptnummer vorbelegen', 'Startwert für den nachfolgenden Ablauf.']]) {
     doc.edit({ type: 'notes', networkId: networks(doc.model).filter(n => n.part === 2)[index].id, title, comment }, doc.revision);
   }
-  for (const [address, title] of [['#20010', 'Start'], ['#20011', 'Stop'], ['#20012', 'Automatik bereit'], ['#70000', 'Bandfreigabe'], ['#70001', 'Verzögert bereit']]) doc.edit({ type: 'signal', address, title, comment: '' }, doc.revision);
+  for (const [address, title] of [['#20010', 'Start'], ['#20011', 'Stop'], ['#20012', 'Automatik bereit'], ['#70010', 'Bandfreigabe'], ['#70011', 'Verzögert bereit']]) doc.edit({ type: 'signal', address, title, comment: '' }, doc.revision);
+  for (const [index, title] of [[6, 'Kurze Einschaltverzögerung · 150 ms'], [7, 'Teilezahl erhöhen'], [8, '32-Bit-Ergebnis in M130 / M131'], [9, 'Bits einer Konstante invertieren'], [10, 'Rezeptwert vergleichen'], [11, 'Vergleichsflag auswerten'], [12, 'Steigende Flanke · ein Scan'], [13, 'Fallende Flanke · ein Scan'], [14, 'Fünf Bytes nach M150–M152']]) doc.edit({ type: 'notes', networkId: networks(doc.model).filter(n => n.part === 2)[index].id, title, comment: '' }, doc.revision);
   await doc.save(); const undo = [], redo = [];
   const mock = `window.acquireVsCodeApi=()=>({postMessage:async(input)=>{const response=await fetch('/action',{method:'POST',body:JSON.stringify(input)});window.postMessage(await response.json(),'*')}});`;
   const server = http.createServer(async (req, res) => {
@@ -48,6 +61,6 @@ async function main() {
       res.setHeader('Content-Type', req.url.endsWith('.css') ? 'text/css' : 'text/javascript'); res.end(await fs.readFile(path.join(__dirname, '..', 'resources', req.url.slice(1))));
     } catch (error) { res.writeHead(500); res.end(error.message); }
   });
-  server.listen(4174, '127.0.0.1', () => console.log('Synthetic KOP preview: http://127.0.0.1:4174'));
+  server.listen(port, '127.0.0.1', () => console.log('Synthetic KOP preview: http://127.0.0.1:' + port));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

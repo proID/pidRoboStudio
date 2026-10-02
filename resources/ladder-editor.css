@@ -18,3 +18,12 @@ main{overflow:hidden}
 .network-card .canvas pre{max-height:340px;overflow:auto}
 .bottom details{max-height:210px;align-self:start}
 .bottom summary{white-space:nowrap}
+.operand-label{font:10px "Segoe UI",sans-serif;fill:var(--muted)}
+.block-value{font:12px Consolas,monospace}
+.operand-range{display:block;font-size:10px;line-height:1.5;margin-top:4px;color:var(--muted)}
+.manual-link,.reference-guide a{color:var(--accent);font-size:11px;line-height:1.6}
+.reference-guide{flex:none;margin:0 18px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);max-height:240px;overflow:auto}
+.reference-guide summary{padding:10px 14px;font-size:11px;cursor:pointer}
+.reference-guide summary span{color:var(--muted);font-weight:400}
+.reference-guide p{font-size:11px;color:var(--muted);line-height:1.6;margin:0 14px 10px}
+.reference-guide>a{display:block;margin:0 14px 12px}

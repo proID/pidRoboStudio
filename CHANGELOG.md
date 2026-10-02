@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Align CIO ladder blocks with Yaskawa 181275-1CD: MLTMR support, combined GRP, terminal pulse/arithmetic blocks, named operands, instruction help and scoped micro signal/register references. Include implicit block/flag references and program-step accounting while preserving robot-compatible LST bytes.
+
 - Open the selected robot's local CIOPRG.LST using Engineering → Ladder; choose a local file when no ladder program is present yet.
 - Edit CIOPRG.LST in a graphical contact-plan editor with stacked, scrollable networks, top-aligned branches, operand editing and signal cross-references.
 - Store ladder titles, comments and signal descriptions in a separate JSON sidecar; preserve unchanged controller bytes, local backups, undo and unsaved-edit transfer protection.

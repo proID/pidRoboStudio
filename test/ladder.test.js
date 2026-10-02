@@ -5,6 +5,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const l = require('../src/ladder');
+const reference = require('../src/ladder-reference');
+const { dimensions } = require('../frontend/ladder-drawing');
 const { LadderDocument, sidecarPath, isLadderDirty } = require('../src/ladder-document');
 const header = '/CIOPRG YBS\r\n//NAME STANDARD\r\n//ATTR SC\r\n//CIOAP GENERAL\r\n//$M\r\n0,0,0\r\n//KEY 0\r\nPART 1\r\nSTR #80011\r\nOUT #70025\r\nPART 2\r\n';
 const footer = 'END\r\n//ALARM1\r\nAlarm \x82\xa0\r\n\r\n//MESSAGE1\r\nVendor notes\r\n';
@@ -51,6 +53,92 @@ test('timer, counter, arithmetic and group transfer have distinct graph semantic
   assert.deepEqual(ns[0].graph.input.children[0].children.map(n => n.args[0]), ['#20010', '#20011']);
   assert.equal(ns[1].graph.input.op, 'TMR'); assert.equal(ns[2].graph.input.kind, 'group');
   assert.equal(ns[3].graph.output.op, 'MOV'); assert.equal(ns[4].graph.output.op, 'BMOV');
+});
+
+test('manual instruction families preserve source bytes and distinguish timed logic from terminal blocks', () => {
+  const examples = [
+    'STR #70010\nMLTMR M010,100\nOUT #70100',
+    'STR #70010\nTMR M011,M100\nOUT #70101',
+    'STR #70010\nSTR #70011\nCNT M012,3\nOUT #70102',
+    'GSTR #20010\nGOUT #00010',
+    ...['PLS', 'PLF'].map(op => `STR #70010\n${op} #70103`),
+    ...['ADD', 'SUB', 'MUL', 'DIV', 'MOD'].map(op => `STR #70010\n${op} M000,M001,M100`),
+    ...['BIN', 'BCD', 'MOV', 'WNOT'].map(op => `STR #70010\n${op} M000,M100`),
+    ...['WAND', 'WOR', 'WXOR'].map(op => `STR #70010\n${op} W#20010,255,M100`),
+    ...['SHL', 'SHR', 'ROL', 'ROR'].map(op => `STR #70010\n${op} M000,1,M100`),
+    'STR #70010\nBMOV M100,5,M150', 'STR #70010\nCMP M100,0', 'STR #70010\nWNOT 255,M100'
+  ];
+  for (const body of examples) {
+    const m = model(body), n = user(m)[0];
+    assert.equal(n.error, undefined, body); assert.deepEqual(l.serialize(m), sample(body));
+    assert.ok(n.instructions.every(item => reference.instructions[item.op]?.operands.length === item.args.length));
+    if (['PLS', 'PLF', 'CMP', 'MOV'].includes(n.graph.output.op)) assert.equal(n.graph.output.kind, 'output');
+  }
+});
+
+test('MLTMR uses milliseconds, editable timer registers remain exclusive, and undo snapshots retain it', async t => {
+  const f = await fixture(t), id = user(f.doc.model)[0].id;
+  const change = f.doc.edit({ type: 'function', networkId: id, op: 'MLTMR', value: 'M012,100' }, 0);
+  assert.equal(user(f.doc.model)[0].graph.input.op, 'MLTMR');
+  assert.equal(reference.instructions.MLTMR.timeBaseMs, 1); assert.equal(reference.instructions.TMR.timeBaseMs, 100);
+  f.doc.restore(change.before); assert.doesNotMatch(user(f.doc.model)[0].raw, /MLTMR/);
+  f.doc.restore(change.after); await f.doc.save(); await f.doc.revert();
+  assert.match(user(f.doc.model)[0].raw, /MLTMR M012,100/);
+  for (const body of ['STR #70010\nMLTMR M560,1\nOUT #70100', 'STR #70010\nMLTMR M001,65536\nOUT #70100']) assert.ok(user(model(body))[0].error);
+  const overlap = model('STR #70010\nMLTMR M010,100\nOUT #70100\nSTR #70011\nTMR M010,1\nOUT #70101');
+  assert.ok(l.diagnostics(overlap).some(d => d.severity === 'error' && /mehrfach/.test(d.message)));
+});
+
+test('block presentation assigns source, preset and destination roles from chapter 12', () => {
+  assert.deepEqual(reference.blockRows({ op: 'TMR', args: ['M010', '100'] }), { above: [{ label: 'S', value: '100' }], below: [{ label: 'D', value: 'M010' }] });
+  assert.deepEqual(reference.blockRows({ op: 'ADD', args: ['M000', '1', 'M100'] }), { above: [{ label: 'S1', value: 'M000' }, { label: 'S2', value: '1' }], below: [{ label: 'D', value: 'M100' }] });
+  assert.deepEqual(reference.blockRows({ op: 'CMP', args: ['M000', 'M100'] }).below, [{ label: 'S2', value: 'M100' }], 'CMP has no destination register');
+  assert.equal(reference.instructions.CNT.page, 134); assert.equal(reference.instructions.MLTMR.page, 157);
+  const n = user(model('STR #70010\nOR #70011\nSTR #70012\nCNT M010,3\nOUT #70100'))[0];
+  assert.equal(dimensions(n.graph.input).h, 3 * 132, 'counter reserves separate rows for the parallel count circuit and reset');
+});
+
+test('cross references include word bits, odd BMOV bytes, MUL high word and arithmetic flags', () => {
+  const uses = (op, args, access) => reference.accesses({ op, args }).filter(use => use.access === access).map(use => use.address);
+  assert.deepEqual(uses('BMOV', ['M10', '5', 'M100'], 'read'), ['M010', 'M011', 'M012']);
+  assert.deepEqual(uses('BMOV', ['#20010', '3', '#30010'], 'write'), Array.from({ length: 24 }, (_, i) => '#' + (30010 + Math.floor(i / 8) * 10 + i % 8)));
+  assert.ok(uses('MOV', ['W#20010', 'M100'], 'read').includes('#20027'));
+  assert.deepEqual(uses('MUL', ['M000', 'M001', 'M100'], 'write'), ['M100', 'M101', '#51400', '#51401', '#51402']);
+  assert.deepEqual(uses('CMP', ['M100', 'M101'], 'write'), ['#51400', '#51401', '#51402']);
+  assert.equal(reference.accesses({ op: 'CMP', args: ['M100', 'M101'] }).find(use => use.address === 'M101').access, 'read');
+  assert.ok(!uses('WNOT', ['255', 'M100'], 'read').length);
+});
+
+test('resource accounting uses instruction steps and excludes alarm text and file headers', () => {
+  const m = model('STR #70010\nMLTMR M010,100\nOUT #70100\nSTR #70011\nADD M000,1,M100');
+  assert.deepEqual(l.programStatistics(m), { steps: 12, twoStepInstructions: 2, unknownInstructions: 0, systemSteps: 2, userSteps: 7 });
+  const unknown = model('STR #70010\nFUTURE M000\nOUT #70100');
+  assert.equal(l.programStatistics(unknown).unknownInstructions, 1);
+  const large = model(Array.from({ length: 751 }, (_, i) => `STR #70010\nOUT #${30010 + Math.floor(i / 8) * 10 + i % 8}`).join('\n'));
+  assert.ok(l.diagnostics(large).some(d => d.severity === 'warning' && /1500/.test(d.message)));
+});
+
+test('manual address hints keep controller parameters separate from unknown live state', () => {
+  assert.match(reference.addressInfo('M10').detail, /S4C835 Bit 10/);
+  assert.match(reference.addressInfo('M559').detail, /S4C869 Bit 15/);
+  assert.equal(reference.addressInfo('M600').writable, false);
+  assert.match(reference.addressInfo('#70010').detail, /0 löschen, 1 halten/);
+  assert.match(reference.addressInfo('#10010').detail, /S2C235/);
+  assert.match(reference.addressInfo('#51400').category, /Carry/);
+  assert.equal(reference.addressInfo('#40044').name, 'EXTERNAL START');
+  assert.equal(reference.addressInfo('#40044').page, 43);
+  assert.match(reference.instructionHelp({ op: 'CNT' }), /S2C488/);
+  assert.match(reference.addressInfo('#99990').category, /Außerhalb/);
+});
+
+test('block writes respect destination boundaries and protect overlaps without banning repeated arithmetic destinations', () => {
+  assert.throws(() => l.checkInstruction({ op: 'MUL', args: ['1', '2', 'M599'] }), /Zielregister/);
+  assert.throws(() => l.checkInstruction({ op: 'BMOV', args: ['M999', '3', 'M100'] }), /Registerbereich/);
+  const overlap = model('STR #70010\nBMOV M100,5,M150\nSTR #70011\nMOV 2,M152');
+  assert.ok(l.diagnostics(overlap).some(d => /M152.*BMOV/.test(d.message)));
+  const repeated = model('STR #70010\nMOV 1,M150\nSTR #70011\nADD M150,1,M150');
+  assert.ok(!l.diagnostics(repeated).some(d => d.severity === 'error'));
+  assert.ok(l.diagnostics(model('STR #70010\nDIV M000,0,M150')).some(d => /Divisor 0/.test(d.message)));
 });
 test('operand editing changes only the chosen instruction bytes', () => {
   const m = model('  STR  #20010\n\tAND-NOT #20011\nOUT #70000');

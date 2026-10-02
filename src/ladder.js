@@ -3,11 +3,12 @@
 // Lossless CIOPRG model. Only edited networks are serialized; all other bytes,
 // including headers, system logic and alarm/message tables, remain untouched.
 const crypto = require('node:crypto');
+const reference = require('./ladder-reference');
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
 const CONTACTS = new Set(['STR', 'STR-NOT', 'AND', 'AND-NOT', 'OR', 'OR-NOT']);
 const OUTPUTS = new Set(['OUT', 'PLS', 'PLF', 'GOUT', 'MOV', 'BMOV', 'ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'BIN', 'BCD', 'WAND', 'WOR', 'WXOR', 'WNOT', 'SHL', 'SHR', 'ROL', 'ROR', 'CMP']);
-const ARITY = { STR: 1, 'STR-NOT': 1, AND: 1, 'AND-NOT': 1, OR: 1, 'OR-NOT': 1, 'AND-STR': 0, 'OR-STR': 0, OUT: 1, PLS: 1, PLF: 1, GSTR: 1, GOUT: 1, TMR: 2, CNT: 2, MOV: 2, BMOV: 3, ADD: 3, SUB: 3, MUL: 3, DIV: 3, MOD: 3, BIN: 2, BCD: 2, WAND: 3, WOR: 3, WXOR: 3, WNOT: 2, SHL: 3, SHR: 3, ROL: 3, ROR: 3, CMP: 2 };
+const ARITY = Object.fromEntries(Object.entries(reference.instructions).filter(([op]) => !['PART', 'END'].includes(op)).map(([op, spec]) => [op, spec.operands.length]));
 const relay = value => /^#\d{4}[0-7]$/.test(value);
 const group = value => /^(?:W)?#\d{4}0$/.test(value);
 const register = (value, max = 999) => /^M\d{1,3}$/.test(value) && Number(value.slice(1)) <= max;
@@ -26,7 +27,7 @@ function checkInstruction({ op, args }) {
   } else if (['GSTR', 'GOUT'].includes(op)) {
     assert(/^#\d{4}0$/.test(args[0]), `${op}: Byte-Adresse mit Endziffer 0 erforderlich.`);
     if (op === 'GOUT') assert(destination(args[0]), 'Ungültiger Gruppenausgang.');
-  } else if (['TMR', 'CNT'].includes(op)) {
+  } else if (reference.STATEFUL.has(op)) {
     assert(register(args[0], 559) && (register(args[1]) || constant(args[1])), `${op}: M000–M559 und Sollwert 0–65535 oder M000–M999 erforderlich.`);
   } else if (['ADD', 'SUB', 'MUL', 'DIV', 'MOD'].includes(op)) {
     assert(args.slice(0, 2).every(a => register(a) || constant(a)) && register(args[2], op === 'MUL' ? 598 : 599), `${op}: Zwei Zahlen/Register und Zielregister erforderlich.`);
@@ -39,7 +40,7 @@ function checkInstruction({ op, args }) {
     assert(args.every(source), 'CMP: Zwei gültige Quellen erforderlich.');
   } else if (args.length) {
     assert(args.slice(0, -1).every(source) && destination(args.at(-1)), `${op}: Ungültige Quelle oder ungültiges Ziel.`);
-    if (['BIN', 'BCD', 'WNOT'].includes(op)) assert(!constant(args[0]), `${op}: Quelle muss ein Register oder eine Byte-/Word-Adresse sein.`);
+    if (['BIN', 'BCD'].includes(op)) assert(!constant(args[0]), `${op}: Quelle muss ein Register oder eine Byte-/Word-Adresse sein.`);
     if (op === 'BCD' && register(args[0])) assert(register(args[0], 599), 'BCD: Quellregister maximal M599.');
   }
 }
@@ -72,14 +73,14 @@ function topology(items) {
     } else if (op === 'AND-STR' || op === 'OR-STR') {
       need(); assert(stack.length, `${op}: Kein gespeicherter Logikzweig.`);
       current = join(op === 'AND-STR' ? 'series' : 'parallel', stack.pop(), current);
-    } else if (op === 'TMR' || op === 'CNT') {
+    } else if (reference.STATEFUL.has(op)) {
       need(); const inputs = op === 'CNT' ? [stack.pop(), current] : [current];
       assert(inputs.every(Boolean), 'CNT benötigt Zähl- und Rücksetzeingang.');
       current = { kind: 'function', op, args, index, children: inputs };
     } else if (OUTPUTS.has(op)) {
       need(); assert(!stack.length, 'Nicht verbundene Logikzweige vor dem Ausgang.');
       assert((current.kind === 'group') === (op === 'GOUT'), 'GSTR und GOUT müssen ein Paar bilden.');
-      output = { kind: ['OUT', 'PLS', 'PLF'].includes(op) ? 'coil' : 'output', op, args, index };
+      output = { kind: op === 'OUT' ? 'coil' : 'output', op, args, index };
     }
   }
   assert(output, 'Netzwerk hat keinen vollständigen Ausgang.');
@@ -97,8 +98,9 @@ function topology(items) {
 function analyzeNetwork(network) {
   const fingerprint = hash(Buffer.from(network.raw.trim().replace(/[ \t]+/g, ' ').replace(/\r\n|\r/g, '\n'), 'latin1'));
   const result = { ...network, fingerprint };
+  result.instructions = [];
   try { result.instructions = instructions(network.raw); result.graph = topology(result.instructions); }
-  catch (error) { result.error = error.message; result.instructions = []; }
+  catch (error) { result.error = error.message; }
   return result;
 }
 
@@ -222,7 +224,7 @@ function applyOperation(original, operation) {
     const a = model.parts.indexOf(n), b = model.parts.indexOf(target); [model.parts[a], model.parts[b]] = [model.parts[b], model.parts[a]]; return model;
   }
   if (operation.type === 'function') {
-    assert(n.graph.input.kind !== 'group' && ['TMR', 'CNT'].includes(operation.op), 'Zeit-/Zählbaustein benötigt ein Kontaktnetzwerk.');
+    assert(n.graph.input.kind !== 'group' && reference.STATEFUL.has(operation.op), 'Zeit-/Zählbaustein benötigt ein Kontaktnetzwerk.');
     const args = String(operation.value).trim().toUpperCase().split(',').map(s => s.trim());
     checkInstruction({ op: operation.op, args });
     const children = [n.graph.input];
@@ -264,19 +266,23 @@ function applyOperation(original, operation) {
 function diagnostics(model) {
   const result = model.diagnostics.map(message => ({ severity: 'error', message }));
   const outputs = new Map(), timers = new Map(), registerWrites = [];
+  const stats = programStatistics(model);
+  if (stats.steps > reference.MANUAL.steps) result.push({ severity: 'warning', message: `${stats.steps} bekannte Programmschritte: über der Referenzkapazität von 1500 Schritten für YRC1000micro (181275-1CD, 1.2). Kapazität des konkreten Controllers prüfen.` });
+  if (stats.twoStepInstructions > 560) result.push({ severity: 'warning', message: `${stats.twoStepInstructions} Zeit-/Zähl- und Rechenbausteine: Referenzgrenze 560 (181275-1CD, 12.2). Controllerprüfung erforderlich.` });
   for (const n of networks(model)) {
-    if (n.error) { result.push({ severity: 'warning', networkId: n.id, message: n.error + ' Original bleibt erhalten; grafische Bearbeitung gesperrt.' }); continue; }
+    if (n.error) result.push({ severity: 'warning', networkId: n.id, message: n.error + ' Original bleibt erhalten; grafische Bearbeitung gesperrt.' });
     for (const item of n.instructions) {
-      if (['TMR', 'CNT'].includes(item.op)) {
+      if (reference.STATEFUL.has(item.op)) {
         const key = 'M' + Number(item.args[0].slice(1));
         if (timers.has(key)) result.push({ severity: 'error', networkId: n.id, message: `${key}: Zeit-/Zählregister mehrfach verwendet.` });
         timers.set(key, n.id);
       }
+      if (['DIV', 'MOD'].includes(item.op) && /^0+$/.test(item.args[1])) result.push({ severity: 'warning', networkId: n.id, message: `${item.op}: Konstanter Divisor 0 setzt Error (#51402); das Ziel bleibt unverändert.` });
       if (!OUTPUTS.has(item.op) || item.op === 'CMP') continue;
       const target = item.args.at(-1);
       if (register(target)) {
         const count = item.op === 'BMOV' ? Math.ceil(Number(item.args[1]) / 2) : item.op === 'MUL' ? 2 : 1;
-        for (let i = 0; i < count; i++) registerWrites.push({ key: 'M' + (Number(target.slice(1)) + i), id: n.id });
+        for (let i = 0; i < count; i++) registerWrites.push({ key: 'M' + (Number(target.slice(1)) + i), id: n.id, op: item.op });
         continue;
       }
       const bitOutput = ['OUT', 'PLS', 'PLF'].includes(item.op);
@@ -290,7 +296,30 @@ function diagnostics(model) {
     }
   }
   for (const write of registerWrites) if (timers.has(write.key)) result.push({ severity: 'error', networkId: write.id, message: `${write.key}: Schreibziel überschneidet sich mit einem Zeit-/Zählregister.` });
+  const seenRegisters = new Map();
+  for (const write of registerWrites) {
+    const previous = seenRegisters.get(write.key);
+    if (previous && (previous.op === 'BMOV' || write.op === 'BMOV')) result.push({ severity: 'error', networkId: write.id, message: `${write.key}: BMOV-Ziel wird mehrfach beschrieben (12.2.33).` });
+    if (!previous || write.op === 'BMOV') seenRegisters.set(write.key, write);
+  }
   return result;
 }
 
-module.exports = { ARITY, CONTACTS, OUTPUTS, hash, parse, serialize, networks, topology, instructions, compileExpression, checkInstruction, attachMetadata, metadataFor, validateMetadata, applyOperation, diagnostics };
+function programStatistics(model) {
+  const result = { steps: 0, twoStepInstructions: 0, unknownInstructions: 0, systemSteps: 0, userSteps: 0 };
+  let part = 0, ended = false;
+  for (const line of serialize(model).toString('latin1').split(/\r\n|\n|\r/)) {
+    const text = line.trim(), marker = /^PART\s+([12])$/.exec(text);
+    if (ended) break;
+    if (marker) { part = Number(marker[1]); result.steps++; continue; }
+    if (!part || !text) continue;
+    if (text === 'END') { result.steps++; ended = true; continue; }
+    const spec = reference.instructions[text.split(/\s/)[0]];
+    if (!spec) { result.unknownInstructions++; continue; }
+    result.steps += spec.steps; result[part === 1 ? 'systemSteps' : 'userSteps'] += spec.steps;
+    if (spec.steps === 2) result.twoStepInstructions++;
+  }
+  return result;
+}
+
+module.exports = { ARITY, CONTACTS, OUTPUTS, hash, parse, serialize, networks, topology, instructions, compileExpression, checkInstruction, attachMetadata, metadataFor, validateMetadata, applyOperation, diagnostics, programStatistics };
