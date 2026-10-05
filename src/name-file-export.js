@@ -2,9 +2,10 @@
 
 const path = require('node:path');
 const { canonicalSignal, canonicalVariable } = require('./symbol-map');
-const { splitColumns } = require('./name-file-import');
+const { splitColumns, parseNameFile } = require('./name-file-import');
 
-const SUPPORTED_FILES = ['VARNAME.DAT', 'IONAME.DAT', 'EXIONAME.DAT', 'TMNAME.DAT', 'IOMNAME.DAT', 'FLNAME.DAT'];
+const REQUIRED_FILES = ['VARNAME.DAT', 'IONAME.DAT', 'EXIONAME.DAT', 'TMNAME.DAT', 'IOMNAME.DAT', 'FLNAME.DAT'];
+const SUPPORTED_FILES = [...REQUIRED_FILES, 'USRGRPIN.DAT', 'USRGRPOUT.DAT'];
 
 function mappingName(value) {
   if (typeof value === 'string') return value;
@@ -129,6 +130,24 @@ function exportNameFile(fileName, text, data, options = {}) {
   const lookups = mappingLookups(data, options);
   let result;
   switch (path.basename(fileName).toUpperCase()) {
+    case 'USRGRPIN.DAT':
+    case 'USRGRPOUT.DAT': {
+      const parsed = parseNameFile(fileName, text, {includeEmpty:true});
+      result = {changed:0,warnings:[...parsed.warnings]};
+      if (result.warnings.length) break;
+      const valid = new Set(parsed.entries.map(entry => entry.canonical));
+      let key;
+      for (let index = 0; index < document.lines.length; index++) {
+        const line = document.lines[index], header = /^\s*\/\/USRGRP(IN|OUT)\s+(\d+)\s*$/i.exec(line);
+        if (header) { key = (header[1].toUpperCase() === 'IN' ? 'IGU' : 'OGU')+'#('+Number(header[2])+')'; continue; }
+        const name = valid.has(key) ? lookups.signals.get(key) : undefined;
+        if (name === undefined || !/^\s*\/\/\/NAME(?:\s+.*)?$/i.test(line)) continue;
+        if (/[\r\n\0]/.test(name)) { result.warnings.push(key+': Name muss einzeilig sein.'); continue; }
+        const updated = line.replace(/^(\s*\/\/\/NAME)(?:\s+.*)?$/i, (_,prefix) => prefix+(name ? ' '+name : ''));
+        if (updated !== line) { document.lines[index] = updated; result.changed++; }
+      }
+      break;
+    }
     case 'VARNAME.DAT': result = exportVarname(document, lookups.globals); break;
     case 'IONAME.DAT': result = exportGrid(document, lookups.signals, { IN: 'IN', OUT: 'OT' }); break;
     case 'EXIONAME.DAT': result = exportGrid(document, lookups.signals, { EXIN: 'EXIN', EXOUT: 'EXOUT' }); break;
@@ -170,4 +189,4 @@ function encodeNameFile(text, encoding) {
   throw new Error(`Export-Encoding ${encoding} kann mit den verwendeten Zeichen nicht verlustfrei geschrieben werden.`);
 }
 
-module.exports = { SUPPORTED_FILES, encodeNameFile, exportNameFile, mappingLookups };
+module.exports = { REQUIRED_FILES, SUPPORTED_FILES, encodeNameFile, exportNameFile, mappingLookups };

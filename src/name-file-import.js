@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { canonicalSignal, canonicalVariable } = require('./symbol-map');
 const { decodeVarname, importVarname, parseVarname } = require('./varname-import');
+const { parseUserInputGroups, parseUserOutputGroups } = require('./user-input-groups');
 
 function splitColumns(line) {
   const columns = [];
@@ -126,6 +127,13 @@ function parseNameFile(fileName, text, options = {}) {
     case 'TMNAME.DAT': return { ...parseTimerNames(text), type: 'TMNAME' };
     case 'IOMNAME.DAT': return { ...parseIomNames(text, options), type: 'IOMNAME' };
     case 'FLNAME.DAT': return { ...parseFlagNames(text), type: 'FLNAME' };
+    case 'USRGRPIN.DAT':
+    case 'USRGRPOUT.DAT': {
+      const output = path.basename(fileName).toUpperCase() === 'USRGRPOUT.DAT';
+      const parsed = (output ? parseUserOutputGroups : parseUserInputGroups)(text);
+      return { type: output ? 'USRGRPOUT' : 'USRGRPIN', warnings: parsed.warnings,
+        entries: parsed.groups.filter(group => !group.error && (group.name || options.includeEmpty)).map(group => ({kind:'signal',sourceVariable:group.key,canonical:group.key,name:group.name,line:group.line})) };
+    }
     default: throw new Error(`Nicht unterstützte Yaskawa-Namensdatei: ${path.basename(fileName)}`);
   }
 }

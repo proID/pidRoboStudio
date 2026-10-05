@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { decodeNameFile, parseNameFile } = require('./name-file-import');
-const { SUPPORTED_FILES, encodeNameFile, exportNameFile, mappingLookups } = require('./name-file-export');
+const { REQUIRED_FILES, SUPPORTED_FILES, encodeNameFile, exportNameFile, mappingLookups } = require('./name-file-export');
 
 const SUPPORTED_SET = new Set(SUPPORTED_FILES);
 
@@ -42,7 +42,7 @@ function analyzeStorageCard(files) {
     }
   }
 
-  const missingNameFiles = SUPPORTED_FILES.filter(fileName => nameFileGroups.get(fileName).length === 0);
+  const missingNameFiles = REQUIRED_FILES.filter(fileName => nameFileGroups.get(fileName).length === 0);
   const duplicateNameFiles = [...nameFileGroups]
     .filter(([, matches]) => matches.length > 1)
     .map(([fileName, matches]) => ({ fileName, paths: matches.map(match => match.relativePath) }));
@@ -84,7 +84,7 @@ function analyzeStorageCard(files) {
     duplicateNameFiles,
     duplicateJobs,
     warnings,
-    complete: missingNameFiles.length === 0 && duplicateNameFiles.length === 0 && nameFiles.length === SUPPORTED_FILES.length
+    complete: missingNameFiles.length === 0 && duplicateNameFiles.length === 0 && nameFiles.length === [...nameFileGroups.values()].filter(matches => matches.length === 1).length
   };
 }
 

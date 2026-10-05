@@ -11,6 +11,36 @@ const {encodeNameFile}=require('../src/name-file-export');
 async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-names-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const a=path.join(root,'r1'),b=path.join(root,'r2');await fs.mkdir(a);await fs.mkdir(b);return {root,a,b};}
 const varfile=name=>Buffer.from('//VARNAME\r\n///B\r\n0001 1,0,'+name+'\r\n0002 1,0,Other\r\n\r\n///I\r\n0000 1,0,Counter\r\n');
 const readMap=async root=>JSON.parse(await fs.readFile(path.join(root,'.inform-symbols.json'),'utf8'));
+
+test('user group names import on download and rename without altering definitions or the other robot',async t=>{
+ const {root,a,b}=await fixture(t);
+ const {isNameFile,nameFileFor}=require('../src/name-sync');
+ const {exportNameFile}=require('../src/name-file-export');
+ const {analyzeStorageCard}=require('../src/storage-card');
+ for(const [file,section,type] of [['USRGRPIN.DAT','USRGRPIN','IGU'],['USRGRPOUT.DAT','USRGRPOUT','OGU']]){
+  const source=name=>Buffer.from(`//${section} 1\r\n///NAME ${name}\r\n369,32,7\r\n//${section} 2\r\n///NAME\r\n0,0,0\r\n`);
+  assert.equal(isNameFile(file),true);assert.equal(nameFileFor(type+'#(1)'),file);
+  await installNameFile(a,file,source('Old'));await installNameFile(b,file,source('Robot2'));
+  const key=type+'#(1)',map=await readMap(a);map.signals[key].description='keep';map.signals[type+'#(2)']={name:'Stale'};await fs.writeFile(path.join(a,'.inform-symbols.json'),JSON.stringify(map));
+  const service=new StudioService({device:{id:'r1'},root:a,storage:path.join(root,'reports')});
+  const report=await service.download({download:async()=>source('Controller')},[file],undefined,new Map([[file,hash(source('Old'))]]));
+  assert.equal(report.files[0].state,'saved');assert.equal(report.files[0].nameSync.count,1);
+  assert.equal((await readMap(a)).signals[key].name,'Controller');assert.equal((await readMap(a)).signals[key].description,'keep');assert.equal((await readMap(a)).signals[type+'#(2)'],undefined);
+  assert.equal((await readMap(b)).signals[key].name,'Robot2');
+  const renamed=await setAlias(a,key,'Renamed');assert.equal(renamed.filename,file);
+  assert.deepEqual(await fs.readFile(path.join(a,file)),source('Renamed'));
+  assert.equal((await readMap(a)).signals[key].name,'Renamed');
+  const before=await fs.readFile(path.join(a,file));
+  await assert.rejects(setAlias(a,key,'Dirty',{dirty:f=>f.endsWith(file)}),/ungespeicherte/);
+  await assert.rejects(installNameFile(a,file,Buffer.from(`//${section} 1\n///NAME Bad\n4090,32,0`)),/4096/);
+  await assert.rejects(setAlias(a,type+'#(3)','NoSlot'),/Namensplatz/);
+  assert.deepEqual(await fs.readFile(path.join(a,file)),before);
+  const exported=exportNameFile(file,before.toString(),{signals:{[type+'#(2)']:{name:'Reserve'}}});
+  assert.equal(exported.text,before.toString().replace('///NAME\r\n','///NAME Reserve\r\n'));
+  const card=analyzeStorageCard([{relativePath:'DAT/'+file,bytes:before}]);assert.equal(card.nameFiles.length,1);assert.equal(card.nameFiles[0].parsed.entries[0].canonical,key);
+ }
+ assert.equal((await readMap(a)).signals['IGU#(1)'].name,'Renamed');assert.equal((await readMap(a)).signals['OGU#(1)'].name,'Renamed');
+});
 test('Studio downloads update only the receiving robot, preserve unrelated aliases and metadata, remove stale names and save originals',async t=>{
  const {root,a,b}=await fixture(t);await installNameFile(a,'VARNAME.DAT',varfile('Old'));await installNameFile(b,'VARNAME.DAT',varfile('Robot2'));
  const m=await readMap(a);m.globals.B001.description='keep';m.globals.TM000={name:'Timer'};m.signals['IN#(1)']={name:'Input'};m.jobs.MAIN={B001:{name:'Local'}};await fs.writeFile(path.join(a,'.inform-symbols.json'),JSON.stringify(m));
