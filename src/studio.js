@@ -21,13 +21,18 @@ const studioScope = require('./studio-scope');
 function registerStudio(context, vscode) {
   let visibleTab = 'files', visibleScope, viewEpoch = 0, geometrySaves = Promise.resolve();
   function syncDiagnosis() {
-    const active = ['diagnostics','robot'].includes(visibleTab) && panel?.visible !== false;
-    engineering.setVisible?.(project.device(), active);
+    const visible = !!panel && panel.visible !== false && vscode.workspace.isTrusted && !vscode.env.remoteName;
+    const active = ['diagnostics','robot'].includes(visibleTab) && visible;
+    const devices = visibleTab === 'robot' ? project.data?.devices || [] : project.device();
+    engineering.setVisible?.(devices, active);
     engineering.setCatalogVisible?.(project.device(), ['variables', 'ios'].includes(visibleTab) && panel?.visible !== false, visibleTab);
-    const current = sessions.get(project.activeId);
-    if (!active && current?.operation === 'Live-Diagnose lesen') current.cancel();
+    const viewer = ['robot','positions'].includes(visibleTab) && visible;
+    robotTools.setVisible?.(project.data?.devices || [], viewer);
+    for (const current of sessions.values()) {
+      if ((!active && current.operation === 'Live-Diagnose lesen') || (!viewer && current.operation === 'Roboterpose lesen')) current.cancel();
+    }
   }
-  let panel, working = false, message = 'Bereit · Offline', actionEpoch = 0, treeKey;
+  let panel, working = false, connectingAll, message = 'Bereit · Offline', actionEpoch = 0, treeKey;
   const sessions = new Map();
   const comparisons = new Map();
   const plans = new Map();
@@ -66,7 +71,12 @@ function registerStudio(context, vscode) {
     status.text = `$(circuit-board) ${project.device()?.name || 'pidRoboStudio'}${connection?.state === 'online' ? ' · HSES' : ''}`;
     const nextTreeKey = JSON.stringify([project.data?.devices, project.activeId]);
     if (treeKey !== nextTreeKey) { treeKey = nextTreeKey; treeChanged.fire(); }
-    panel?.webview.postMessage({ type: 'state', state: { projectName: project.data?.name, root: project.root, devices: project.data?.devices || [], activeId: project.activeId, connection, busy, message, files, history, comparingFile, comparison: comparisons.get(project.activeId), plan: plans.get(project.activeId), engineering: engineering.view(project.device()), robot: robotTools.view(project.device()), mcp: mcp.view(), ...extra } });
+    const liveDevices = (project.data?.devices || []).map(device => {
+      const connection = sessions.get(device.id)?.snapshot() || { state: 'offline', connected: false };
+      const diagnostics = engineering.view(device), robot = robotTools.view(device);
+      return { id: device.id, connection, engineering: { enabled: diagnostics?.enabled, sample: diagnostics?.sample }, robot: { enabled: robot?.enabled, live: robot?.live } };
+    });
+    panel?.webview.postMessage({ type: 'state', state: { projectName: project.data?.name, root: project.root, devices: project.data?.devices || [], activeId: project.activeId, connection, liveDevices, busy, message, files, history, comparingFile, comparison: comparisons.get(project.activeId), plan: plans.get(project.activeId), engineering: engineering.view(project.device()), robot: robotTools.view(project.device()), mcp: mcp.view(), ...extra } });
   }
   async function refresh() {
     if (project.device()) {
@@ -75,7 +85,7 @@ function registerStudio(context, vscode) {
     } else { files = []; history = []; }
     publish();
   }
-  function resetSessions() { visibleScope = undefined; viewEpoch++; actionEpoch++; mcp.stop().catch(error => log.appendLine(error.message)); engineering.reset(); robotTools.reset(); for (const item of sessions.values()) item.dispose(); sessions.clear(); comparisons.clear(); plans.clear(); }
+  function resetSessions() { visibleScope = undefined; viewEpoch++; actionEpoch++; mcp.stop().catch(error => log.appendLine(error.message)); for (const item of sessions.values()) item.dispose(); sessions.clear(); engineering.reset(); robotTools.reset(); comparisons.clear(); plans.clear(); }
   const pendingKey = root => 'studio.openFolder.' + crypto.createHash('sha256').update(path.sep === '\\' ? root.toLowerCase() : root).digest('hex');
   async function workspaceRoots() {
     return Promise.all((vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => fs.realpath(folder.uri.fsPath).catch(() => path.resolve(folder.uri.fsPath))));
@@ -175,9 +185,10 @@ function registerStudio(context, vscode) {
     if (input.action === 'traceStop') { await engineering.handle(input, project.device()); publish(); return; }
     if (input.action === 'cancel' || input.action === 'disconnect') {
       actionEpoch++;
+      connectingAll?.disconnect();
       mcp.cancel();
-      engineering.pause();
-      robotTools.pause();
+      engineering.pause(input.action === 'disconnect' ? project.device() : undefined);
+      robotTools.pause(input.action === 'disconnect' ? project.device() : undefined);
       const item = sessions.get(project.activeId); if (input.action === 'cancel') item?.cancel(); else item?.disconnect(); return;
     }
     if (working || [...sessions.values()].some(item => item.busy && !item.background)) return;
@@ -226,11 +237,31 @@ function registerStudio(context, vscode) {
           await require('./studio-project').ensureDirectory(project.root, folder);
           await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(folder)); break;
         }
-        case 'select': engineering.pause(); robotTools.pause(); project.select(input.id); break;
+        case 'select': engineering.pause(); robotTools.pause(); project.select(input.id); syncDiagnosis(); break;
         case 'refresh': if (project.root) await open(project.root); break;
         case 'connect':
           if (vscode.env.remoteName) throw new Error('Roboterverbindungen im Studio benötigen ein lokales VS-Code-Fenster. SSH/WSL ist für diesen Pilot nicht freigegeben.');
-          await session(device).connect(); syncDiagnosis(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
+          await session(device).connect(); message = `HSES antwortet: ${device.name} · ${device.host}`; break;
+        case 'connectAll': {
+          if (vscode.env.remoteName) throw new Error('Roboterverbindungen im Studio benötigen ein lokales VS-Code-Fenster. SSH/WSL ist für diesen Pilot nicht freigegeben.');
+          const devices = [...project.data.devices], errors = [];
+          let aborted = false;
+          const current = () => generation === actionEpoch && project.root === previousRoot && !!panel && vscode.workspace.isTrusted && !vscode.env.remoteName;
+          for (const [index, target] of devices.entries()) {
+            if (!current()) { aborted = true; break; }
+            const item = session(target);
+            if (item.connected && item.snapshot().state === 'online') continue;
+            message = `Verbinde ${index + 1}/${devices.length}: ${target.name}`; publish();
+            connectingAll = item;
+            try { await item.connect(); }
+            catch (error) { errors.push(`${target.name}: ${error.message}`); }
+            finally { connectingAll = undefined; }
+            if (!current()) { aborted = true; break; }
+          }
+          const connected = devices.filter(target => { const item = sessions.get(target.id); return item?.connected && item.snapshot().state === 'online'; }).length;
+          message = `${aborted ? 'Alle verbinden abgebrochen' : 'Alle verbinden abgeschlossen'} · ${connected}/${devices.length} Roboter verbunden${errors.length ? ' · ' + errors.join(' · ') : ''}`;
+          break;
+        }
         case 'compare': {
           const current = session(device); requireOnline(current);
           comparisons.set(device.id, await current.run('Vergleichen', (client, signal) => service(device).compare(client, input.types, signal, input.names?.length ? input.names : undefined))); nextTab = 'compare'; break;
@@ -400,7 +431,7 @@ function registerStudio(context, vscode) {
       // Archive baseline restoration must finish before the folder switch can
       // terminate this host. Demo/import callbacks load metadata first.
       if (['archiveImport', 'demoProject'].includes(input.action) && project.root && project.root !== previousRoot) await openWorkspace(project.root);
-      if (!['connect', 'select', 'openProject', 'compareFile', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames', 'rewire'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
+      if (!['connect', 'connectAll', 'select', 'openProject', 'compareFile', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames', 'rewire'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
     } catch (error) {
       if (error.transferReport) {
         try { await updateTransferComparison(project.device(), error.transferReport); }
@@ -410,7 +441,7 @@ function registerStudio(context, vscode) {
       // Non-modal notifications resolve only when closed; never hold the action lock for that.
       void vscode.window.showErrorMessage(error.message);
     }
-    finally { working = false; comparingFile = undefined; try { await refresh(); } catch (error) { message = error.message; } if (['monitorStart','monitorRead','traceStart'].includes(input.action) && (!['diagnostics','robot'].includes(visibleTab) || panel?.visible === false)) engineering.pause(); publish({ showTab: viewGeneration === viewEpoch ? nextTab : undefined }); }
+    finally { working = false; comparingFile = undefined; if (['connect','connectAll','saveDevice','robotImport','robotPreset','robotDemo','robotMapping'].includes(input.action)) syncDiagnosis(); try { await refresh(); } catch (error) { message = error.message; } if (['monitorStart','monitorRead','traceStart'].includes(input.action) && (!['diagnostics','robot'].includes(visibleTab) || panel?.visible === false)) engineering.pause(); publish({ showTab: viewGeneration === viewEpoch ? nextTab : undefined }); }
   }
   function requireOnline(current) {
     if (vscode.env.remoteName) throw new Error('HSES-Studio nur im lokalen VS-Code-Fenster verwenden.');

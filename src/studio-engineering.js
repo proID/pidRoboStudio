@@ -22,16 +22,18 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
   const ownPoller = !poller; poller ||= new LivePoller({ busy });
   let lastEditor = vscode.window.activeTextEditor;
   const editorSubscription = vscode.window.onDidChangeActiveTextEditor?.(editor => { if (editor?.document.languageId === 'yaskawa-inform') lastEditor = editor; });
-  const get = device => { if (!states.has(device.id)) states.set(device.id, { enabled: false, watches: device.watches || [], monitor: monitorFactory(device), sample: { quality: 'unknown', values: [] } }); return states.get(device.id); };
+  const get = device => { if (!states.has(device.id)) states.set(device.id, { device, generation: 0, enabled: false, watches: device.watches || [], monitor: monitorFactory(device), sample: { quality: 'unknown', values: [] } }); return states.get(device.id); };
   const unknown = reason => ({ at: new Date().toISOString(), quality: 'unknown', values: [], errors: { connection: reason } });
-  function pauseDiagnostics() { epoch++; for (const state of states.values()) { state.enabled = false; state.sample = unknown('Diagnose angehalten'); state.waits = []; state.trace?.stop(); } }
+  function pauseDiagnostics(device) { if (!device) epoch++; for (const [id, state] of states) { if (device && id !== device.id) continue; state.generation++; state.enabled = false; state.sample = unknown('Diagnose angehalten'); state.waits = []; state.trace?.stop(); } }
   function stopCatalog(state) { state.catalogGeneration = (state.catalogGeneration || 0) + 1; state.catalogVisible = false; state.catalogKeys = []; state.symbolValues = {}; }
-  function pause() { pauseDiagnostics(); for (const state of states.values()) stopCatalog(state); }
+  function pause(device) { pauseDiagnostics(device); for (const [id, state] of states) if (!device || id === device.id) stopCatalog(state); }
   function reset() { pause(); states.clear(); }
   function setVisible(device, visible) {
     if (!visible) { pauseDiagnostics(); return; }
-    if (!device || !session(device).connected) return;
-    const state = get(device); if (!state.enabled) { state.enabled = true; state.next = 0; }
+    const devices = (Array.isArray(device) ? device : [device]).filter(d => d && session(d).connected);
+    const ids = new Set(devices.map(d => d.id));
+    for (const [id, state] of states) if (state.enabled && !ids.has(id)) pauseDiagnostics(state.device);
+    for (const d of devices) { const state = get(d); if (!state.enabled) { state.enabled = true; state.next = 0; } }
   }
   function setCatalogVisible(device, visible, tab) {
     for (const [id, state] of states) if ((!visible || id !== device?.id) && state.catalogVisible) stopCatalog(state);
@@ -58,11 +60,12 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
     return { enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbolValues, symbolPolling: { enabled: !!state.catalogVisible && !!session(device).connected, count: state.catalogKeys?.length || 0, intervalMs }, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
   }
   async function sample(device, background = false) {
-    const state = get(device), generation = epoch, start = Date.now(), intervalMs = pollInterval(monitorInterval(),1000);
+    const state = get(device), generation = epoch, deviceGeneration = state.generation, root = project.root, start = Date.now(), intervalMs = pollInterval(monitorInterval(),1000);
+    const current = () => generation === epoch && deviceGeneration === state.generation && project.root === root && session(device).connected;
     state.next = start + intervalMs;
     try {
       const result = await session(device).run('Live-Diagnose lesen', (_, signal) => state.monitor.sample(state.watches, signal), { background });
-      if (generation !== epoch || project.activeId !== device.id) return;
+      if (!current()) return;
       let aliases = {};
       try { aliases = JSON.parse(await fs.readFile(path.join(project.folder(device), '.inform-symbols.json'), 'utf8')); } catch { /* Optional names. */ }
       for (const value of result.values) {
@@ -70,7 +73,7 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
         const match = Object.entries(entries).find(([key]) => (key.includes('#') ? key : canonicalVariable(key)) === value.key);
         value.name = typeof match?.[1] === 'string' ? match[1] : match?.[1]?.name;
       }
-      if (generation !== epoch || project.activeId !== device.id) return;
+      if (!current()) return;
       state.sample = { ...result, intervalMs, durationMs: Date.now()-start, actualIntervalMs: state.lastStart === undefined ? undefined : start-state.lastStart };
       state.lastStart = start;
       if(result.quality==='unknown')state.next=Date.now()+5000;
@@ -78,14 +81,15 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
       state.waits = job ? waitHelp(job, result.values) : [];
       await state.trace?.add(result);
     } catch (error) {
-      if (generation !== epoch) return;
+      if (!current()) return;
       state.sample = unknown(error.message); state.waits = []; state.next = Date.now() + 5000;
       try { await state.trace?.add(state.sample); } catch (saveError) { state.trace?.stop(); state.sample.errors.recording = saveError.message; }
     }
     publish();
   }
-  const removePoll = poller.add({ ready: () => { const d=project.device(); return !!d && get(d).enabled; }, due: () => get(project.device()).next || 0,
-    run: async () => { const d=project.device(); if(session(d).connected) await sample(d,true); else { pause(); publish(); } } });
+  const nextState = () => [...states.values()].filter(state => state.enabled).sort((a,b) => (a.next || 0) - (b.next || 0))[0];
+  const removePoll = poller.add({ ready: () => !!nextState(), due: () => nextState()?.next || 0,
+    run: async () => { const d = nextState()?.device; if (!d) return; if(session(d).connected) await sample(d,true); else { pause(d); publish(); } } });
   async function sampleSymbols(device) {
     const state = get(device), generation = state.catalogGeneration, root = project.root, keys = state.catalogKeys.slice(), start = now();
     state.catalogNext = start + pollInterval(monitorInterval(), 1000);

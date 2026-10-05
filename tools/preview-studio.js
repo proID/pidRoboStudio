@@ -90,8 +90,11 @@ window.previewMessages = []; function acquireVsCodeApi() { return { postMessage:
   if (message.action === 'mcpStart') demo.mcp.running=true;
   if (message.action === 'mcpStop') demo.mcp.running=false;
   if (message.action === 'hsesExecute') { demo.robot.result={operation:message.operation,args:message.args,state:'synthetic-read'}; }
-  if (message.action === 'connect') demo.connection = { state: 'online', lastSeen: new Date().toISOString() };
-  if (message.action === 'disconnect') demo.connection.state = 'offline';
+  if (['connect','connectAll','disconnect'].includes(message.action)) {
+    demo.liveDevices ||= demo.devices.map(d=>({id:d.id,connection:d.id===demo.activeId?demo.connection:{state:'offline',connected:false},engineering:{...demo.engineering},robot:{...demo.robot}}));
+    for(const item of demo.liveDevices)if(message.action==='connectAll'||item.id===demo.activeId)item.connection={state:message.action==='disconnect'?'offline':'online',connected:message.action!=='disconnect',lastSeen:new Date().toISOString()};
+    demo.connection=demo.liveDevices.find(d=>d.id===demo.activeId).connection;
+  }
   if (message.action === 'monitorStart' || message.action === 'monitorRead') { demo.engineering.enabled = message.action === 'monitorStart'; demo.engineering.sample = { at: new Date().toISOString(), finished: new Date().toISOString(), quality: 'good', status: { teach: true, running: false, servo: false, alarm: false }, job: { name: 'MAIN', line: 2 }, system: { model: 'Demo', software: 'Synthetic', parameters: '1.0' }, values: [{ key: 'B9', name: 'Zähler', value: 7, quality: 'good', at: new Date().toISOString() }] }; }
   if (message.action === 'monitorStop') { demo.engineering.enabled = false; demo.engineering.sample = { quality: 'unknown', values: [] }; }
   if (message.action === 'saveWatches') demo.engineering.watches = message.watches.split(/[,;\\n]+/);
@@ -104,7 +107,7 @@ window.previewMessages = []; function acquireVsCodeApi() { return { postMessage:
   }
   if (message.action === 'traceOpen') { demo.engineering.playback = { header: { at: new Date().toISOString(), intervalMs: 500, device: { name: 'Demo-Trace' } }, samples: Array.from({ length: 4 }, (_, i) => ({ at: new Date(Date.now() + i * 1000).toISOString(), gap: i === 3, values: [{ key: 'IN#(1)', value: !!(i % 2), quality: 'good' }] })) }; }
   if (message.action === 'semantic') demo.engineering.semantic = { name: 'HANDLING.JBI', ...${JSON.stringify(semanticDiff('PATH.JBI', demoFiles().get('PATH.JBI'), Buffer.from(demoFiles().get('PATH.JBI').toString().replace('V=100.0', 'V=200.0'))))} };
-  if (message.action === 'select') {demo.activeId = message.id;demoSymbolKeys=[];demo.engineering.symbolValues={};demo.connection.state='offline';}
+  if (message.action === 'select') {demo.activeId = message.id;demoSymbolKeys=[];demo.engineering.symbolValues={};demo.connection=demo.liveDevices?.find(d=>d.id===message.id)?.connection||{state:'offline',connected:false};}
   if (message.action === 'setFileRule') { const device = demo.devices.find(d => d.id === demo.activeId); const names = new Set(device[message.rule] || []); if (message.enabled) names.add(message.name); else names.delete(message.name); device[message.rule] = [...names]; }
   if (message.action === 'saveDevice') { const id = message.mode === 'create' ? crypto.randomUUID().replaceAll('-','').slice(0,12) : message.device.id; const device = { ...demo.devices.find(item => item.id === id), ...message.device, folder: message.device.folder || defaultDeviceFolder(message.device.name), id }; demo.devices = demo.devices.filter(item => item.id !== id).concat(device); demo.activeId = id; demo.closeEditor = true; }
   if (message.action === 'compare') { demo.showTab = 'compare'; demo.comparison = { id: 'preview-comparison', kind: 'compare', state: 'complete', finished: new Date().toISOString(), types: message.types, files: [{ name: 'MAIN.JBI', status: 'equal', online: true, offline: true }, { name: 'HANDLING.JBI', status: 'changed', online: true, offline: true }, { name: 'VARNAME.DAT', status: 'online-only', online: true, offline: false }, { name: 'LOCAL.JBI', status: 'offline-only', online: false, offline: true }] }; }
@@ -132,6 +135,7 @@ const server = http.createServer((req, res) => {
   if (['/studio-theme.css', '/file-groups.js', '/studio.js', '/studio-engineering.js', '/position-values.js', '/robot-viewer.js', '/studio.css', '/pidvision-logo.png'].includes(req.url)) { res.setHeader('Content-Type', req.url.endsWith('.png') ? 'image/png' : req.url.endsWith('.js') ? 'text/javascript' : 'text/css'); res.end(fs.readFileSync(path.join(__dirname, '..', 'resources', req.url.slice(1)))); return; }
   res.writeHead(404); res.end();
 });
-server.listen(4179, '127.0.0.1', () => console.log('Studio UI preview: http://127.0.0.1:4179 (synthetic data only)'));
+const port=Number(process.argv.find(arg=>arg.startsWith('--port='))?.slice(7)||4179);
+server.listen(port, '127.0.0.1', () => console.log(`Studio UI preview: http://127.0.0.1:${port} (synthetic data only)`));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

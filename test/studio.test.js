@@ -12,7 +12,7 @@ const { buildProjectIndex } = require('../src/project-index');
 const device = { id: 'r1', name: 'Robot 1', host: '127.0.0.1', port: 10041, profile: 'yrc1000micro', folder: 'robots/r1', readOnly: false };
 const job = value => Buffer.from(`/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\nSET I000 ${value}\r\nEND\r\n`);
 
-async function workspaceHarness(t, { folders = [], remembered, global = new Map(), startup = false, client, engineeringFactory, storage = os.tmpdir(), confirmation = async () => undefined, picker = async () => undefined, rewireFactory } = {}) {
+async function workspaceHarness(t, { folders = [], remembered, global = new Map(), startup = false, client, engineeringFactory, robotFactory, storage = os.tmpdir(), confirmation = async () => undefined, picker = async () => undefined, rewireFactory } = {}) {
   const vm = require('node:vm'), { createRequire } = require('node:module');
   const source = path.resolve(__dirname, '../src/studio.js'), realRequire = createRequire(source);
   const project = new StudioProject(), commands = new Map(), calls = [], notices = [], subscriptions = [], state = new Map(), states = [], contents = new Map();
@@ -33,10 +33,10 @@ async function workspaceHarness(t, { folders = [], remembered, global = new Map(
   const loaded = { exports: {} }; vm.runInNewContext(await fs.readFile(source, 'utf8'), { module: loaded, require: name => {
     if (name === './studio-project') return { ...realRequire(name), currentProject: project };
     if (name === './studio-scope') return scopeModule.exports;
-    if (name === './studio-session' && client) return { ...realRequire(name), RobotSession: class extends RobotSession { constructor(device) { super(device, () => client, async () => async () => {}); } } };
+    if (name === './studio-session' && client) return { ...realRequire(name), RobotSession: class extends RobotSession { constructor(device) { super(device, options => typeof client === 'function' ? client(options) : client, async () => async () => {}); } } };
     if (name === './studio-engineering') return { createEngineering: engineeringFactory || feature };
     if (name === './rewire-ui' && rewireFactory) return { createRewireUi: rewireFactory };
-    if (name === './studio-robot') return { createRobotTools: feature };
+    if (name === './studio-robot') return { createRobotTools: robotFactory || feature };
     if (name === './studio-mcp') return { createStudioMcp: () => ({ ...feature(), stop: async () => {}, cancel() {} }) };
     return realRequire(name);
   } }, { filename: source });
@@ -806,6 +806,56 @@ test('unchanged files are rechecked before reporting the transfer verified', asy
 
 test('name import button passes the selected robot folder explicitly to the editor command',async t=>{
  const f=await fixture(t),h=await workspaceHarness(t,{folders:[f.root]});await h.show();await h.handle({action:'importNamesLocal',deviceId:'r1',tab:'files'});const call=h.calls.find(c=>c[0]==='inform.importNameFiles');assert.equal(call[1].fsPath,f.project.folder());
+});
+
+test('connect all skips online robots, continues after a failure, preserves selection and retries only failed targets',async t=>{
+ const f=await fixture(t),reads=[];let fail=true;
+ for(const id of ['r2','r3'])await f.project.saveDevice({...device,id,name:'Robot '+id,folder:'robots/'+id});
+ const h=await workspaceHarness(t,{folders:[f.root],client:d=>({list:async()=>{reads.push(d.id);if(d.id==='r2'&&fail)throw new Error('Test timeout');return [];}})});
+ await h.show();await h.handle({action:'select',id:'r1'});await h.handle({action:'viewTab',deviceId:'r1',tab:'robot'});await h.handle({action:'connect',deviceId:'r1'});
+ reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});
+ assert.deepEqual(reads,['r2','r3']);assert.equal(h.project.activeId,'r1');assert.equal(h.states.at(-1).busy,false);
+ assert.match(h.states.at(-1).message,/2\/3 Roboter verbunden.*Robot r2: Test timeout/);
+ const connections=new Map(h.states.at(-1).liveDevices.map(d=>[d.id,d.connection.state]));assert.equal(connections.get('r1'),'online');assert.equal(connections.get('r2'),'unknown');assert.equal(connections.get('r3'),'online');
+ fail=false;reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});assert.deepEqual(reads,['r2']);assert.match(h.states.at(-1).message,/3\/3 Roboter verbunden/);
+ reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});assert.deepEqual(reads,[]);
+});
+
+test('cancel and disconnect abort an in-flight connection to an unselected robot and do not connect later targets',async t=>{
+ for(const action of ['cancel','disconnect']){
+   const f=await fixture(t),reads=[];let entered=false,aborted=false;
+   for(const id of ['r2','r3'])await f.project.saveDevice({...device,id,name:id,folder:'robots/'+id});
+   const h=await workspaceHarness(t,{folders:[f.root],client:d=>({list:async(_,signal)=>{reads.push(d.id);if(d.id!=='r2')return [];entered=true;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{aborted=true;reject(new Error('Abgebrochen'));},{once:true}));}})});
+   await h.show();await h.handle({action:'select',id:'r1'});const pending=h.handle({action:'connectAll',deviceId:'r1'});
+   while(!entered)await new Promise(resolve=>setImmediate(resolve));await h.handle({action,deviceId:'r1'});await pending;
+   assert.equal(aborted,true);assert.deepEqual(reads,['r1','r2']);assert.match(h.states.at(-1).message,/abgebrochen/);assert.equal(h.states.at(-1).busy,false);
+   const live=new Map(h.states.at(-1).liveDevices.map(d=>[d.id,d.connection]));assert.equal(live.get('r2').connected,false);assert.equal(live.get('r3').connected,false);assert.equal(live.get('r1').connected,action==='cancel');
+ }
+});
+
+test('connect all retains trusted-local and current-device checks',async t=>{
+ const f=await fixture(t),reads=[],h=await workspaceHarness(t,{folders:[f.root],client:{list:async()=>{reads.push(true);return [];}}});await h.show();
+ h.vscode.env.remoteName='ssh';await h.handle({action:'connectAll',deviceId:h.project.activeId});assert.deepEqual(reads,[]);assert.match(h.notices.at(-1),/lokales VS-Code/);
+ h.vscode.env.remoteName=undefined;h.vscode.workspace.isTrusted=false;await h.handle({action:'connectAll',deviceId:h.project.activeId});assert.deepEqual(reads,[]);assert.match(h.notices.at(-1),/vertrauenswürdigen/);
+ h.vscode.workspace.isTrusted=true;await h.handle({action:'connectAll',deviceId:'stale'});assert.deepEqual(reads,[]);assert.match(h.notices.at(-1),/Geräteauswahl/);
+});
+
+test('viewer visibility automatically enables connected robots, including a robot outside the active selection',async t=>{
+ const f=await fixture(t);await f.project.saveDevice({...device,id:'r2',name:'Robot 2',folder:'robots/r2'});
+ const enabled=new Map();let visible=false;
+ const h=await workspaceHarness(t,{folders:[f.root],client:f.client,robotFactory:({session})=>({
+   view:d=>({enabled:enabled.get(d?.id)||false}),reset(){enabled.clear();},pause(d){if(d)enabled.set(d.id,false);else enabled.clear();},dispose(){},
+   setVisible(devices,value){visible=value;for(const d of devices)enabled.set(d.id,value&&session(d).connected);}
+ })});
+ await h.show();await h.handle({action:'viewTab',deviceId:h.project.activeId,tab:'robot'});assert.equal(visible,true);assert.ok([...enabled.values()].every(value=>!value));
+ await h.handle({action:'connect',deviceId:h.project.activeId});const connectedId=h.project.activeId;assert.equal(enabled.get(connectedId),true);
+ const otherId=connectedId==='r1'?'r2':'r1';await h.handle({action:'select',id:otherId});assert.equal(enabled.get(connectedId),true);assert.equal(enabled.get(otherId),false);
+ assert.equal(h.states.at(-1).liveDevices.find(d=>d.id===connectedId).connection.connected,true);
+ h.visibility(false);assert.ok([...enabled.values()].every(value=>!value));h.visibility(true);assert.equal(enabled.get(connectedId),true);
+ await h.handle({action:'viewTab',deviceId:otherId,tab:'files'});assert.equal(visible,false);
+ await h.handle({action:'viewTab',deviceId:otherId,tab:'positions'});assert.equal(enabled.get(connectedId),true);
+ await h.handle({action:'connect',deviceId:otherId});assert.equal(enabled.get(otherId),true);
+ await h.handle({action:'disconnect',deviceId:otherId});assert.equal(enabled.get(otherId),false);assert.equal(enabled.get(connectedId),true);
 });
 
 test('diagnosis follows tab/panel visibility, connects on demand and cannot restore an abandoned tab',async t=>{

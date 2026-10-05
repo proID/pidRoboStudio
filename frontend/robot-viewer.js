@@ -46,7 +46,7 @@ function makeViewer(data){
   window.addEventListener('keydown',escape);
   function escape(event){if(event.key==='Escape')manipulator.detach();}
 
-  return {root,actions,offlineActions,projectTools,project(next){projectRobots.update(next);if(next)projectModels.update(next);},jointList,result,ik,update,overlayTools:overlays.root,geometry:(next,sample)=>overlays.update(next,sample),sceneTools:scenery.root,scene:(next,projection)=>scenery.update(next,projection),live(sample){if(sample.quality==='good'&&sample.joints&&Date.now()-Date.parse(sample.at)<Math.max(5000,(sample.intervalMs||500)*3)){if(sample.at!==liveAt){values={...sample.joints};liveAt=sample.at;update();}status.textContent=`Live gelesen · ${new Date(sample.at).toLocaleTimeString()} · keine Steuerung`;jointList.querySelectorAll('input').forEach(n=>n.disabled=true);}else{status.textContent=sample.reason||(liveAt?'Letzte Pose eingefroren · Livewerte unbekannt / veraltet':'Offline-Pose · keine Robotersteuerung');jointList.querySelectorAll('input').forEach(n=>n.disabled=false);}},dispose(){disposed=true;window.removeEventListener('keydown',escape);projectRobots.dispose();projectModels.dispose();transform.dispose();transformHelper.removeFromParent();scenery.dispose();overlays.dispose();renderer.setAnimationLoop(null);observer.disconnect();orbit.dispose();loaded.dispose();scene.traverse(n=>{n.geometry?.dispose();for(const m of Array.isArray(n.material)?n.material:n.material?[n.material]:[]){for(const v of Object.values(m))if(v?.isTexture)v.dispose();m.dispose();}});renderer.dispose();renderer.forceContextLoss();}};
+  return {root,actions,offlineActions,projectTools,project(next){projectRobots.update(next);if(next)projectModels.update(next);projectRobots.live(context.state.liveDevices);},jointList,result,ik,update,overlayTools:overlays.root,geometry:(next,sample)=>overlays.update(next,sample),sceneTools:scenery.root,scene:(next,projection)=>scenery.update(next,projection),live(sample){if(sample.quality==='good'&&sample.joints&&Date.now()-Date.parse(sample.at)<Math.max(5000,(sample.intervalMs||500)*3)){if(sample.at!==liveAt){values={...sample.joints};liveAt=sample.at;update();}status.textContent=`Live gelesen · ${new Date(sample.at).toLocaleTimeString()} · keine Steuerung`;jointList.querySelectorAll('input').forEach(n=>n.disabled=true);}else{status.textContent=sample.reason||(liveAt?'Letzte Pose eingefroren · Livewerte unbekannt / veraltet':'Offline-Pose · keine Robotersteuerung');jointList.querySelectorAll('input').forEach(n=>n.disabled=false);}},dispose(){disposed=true;window.removeEventListener('keydown',escape);projectRobots.dispose();projectModels.dispose();transform.dispose();transformHelper.removeFromParent();scenery.dispose();overlays.dispose();renderer.setAnimationLoop(null);observer.disconnect();orbit.dispose();loaded.dispose();scene.traverse(n=>{n.geometry?.dispose();for(const m of Array.isArray(n.material)?n.material:n.material?[n.material]:[]){for(const v of Object.values(m))if(v?.isTexture)v.dispose();m.dispose();}});renderer.dispose();renderer.forceContextLoss();}};
 }
 function livePulses(){
   const root=el('section',undefined,'engineering-card'),info=hint('Noch keine Live-Pulse gelesen.'),reason=hint(''),table=el('table'),head=el('tr'),body=el('tbody');
@@ -66,7 +66,10 @@ function fold(title,...content){const details=el('details',undefined,'scene-sect
 function scenePanel(){
   const panel=el('section',undefined,'engineering-card project-scene');panel.append(el('h3','Anlagenansicht'));
   const data=model||{root:'base',links:['base'],joints:[],assets:{},urdf:'<robot name="scene"><link name="base"/></robot>'};
-  viewer=makeViewer(data);const body=el('div',undefined,'project-scene-body');body.append(viewer.root,viewer.projectTools);panel.append(viewer.actions,body,
+  viewer=makeViewer(data);
+  const setup=fold('Robotermodell einrichten',robotAction('HC20-Modell wählen','robotPreset'),robotAction('URDF importieren','robotImport'),fold('Weitere Modelloptionen',robotAction('Demo-Modell','robotDemo')));
+  const projectSettings=fold('Roboter im Projekt & Anlagenmodell',robotAction('STEP-Anlagenmodell hinzufügen','robotProjectSceneImport'),viewer.projectTools,setup);
+  panel.append(viewer.actions,viewer.root,projectSettings,
     fold('Controllergeometrie · '+(context.state.devices.find(d=>d.id===context.state.activeId)?.name||'Roboter'),viewer.overlayTools),
     fold('Geometrie und Zielpunkte des ausgewählten Roboters',viewer.sceneTools,button('STEP am Roboter hinzufügen',()=>send('robotSceneImport'))));
   if(model){
@@ -94,19 +97,12 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
   if(modelKey!==key){dispose();model=undefined;sceneData={models:[]};projectSceneData=undefined;geometryData=undefined;modelKey=key;requestKey=undefined;controlForm=undefined;formKey=undefined;values={};}
   if(c.tab==='control'){if(!controlForm||formKey!==key){controlForm=controlPanel();formKey=key;}controlForm.update();if(controlForm.parentNode!==c.root)c.root.replaceChildren(controlForm);let result=controlForm.querySelector('.hses-result');if(!result){result=el('pre',undefined,'hses-result');controlForm.append(result);}result.textContent=c.state.robot?.result?JSON.stringify(c.state.robot.result,null,2):'';return;}
   if(!robotRoot){
-    robotRoot=el('div');const actions=el('div',undefined,'actions scene-toolbar'),setup=fold('Robotermodell einrichten');
-    function action(label,name,parent=actions){const b=button(label,()=>send(name));b.dataset.robotAction=name;parent.append(b);return b;}
-    action('STEP-Anlagenmodell hinzufügen','robotProjectSceneImport');
-    action(c.state.robot?.enabled?'Live anhalten':'Live-Achsen lesen',c.state.robot?.enabled?'robotStop':'robotLive').dataset.liveToggle='true';
-    action('HC20-Modell wählen','robotPreset',setup);action('URDF importieren','robotImport',setup);
-    setup.append(fold('Weitere Modelloptionen',robotAction('Demo-Modell','robotDemo')));actions.append(setup);
-    pulseView=livePulses();robotRoot.append(actions);
-    const stage=el('div',undefined,'live-robot-layout'),liveHost=fold('Live-Diagnose'),liveContent=el('div');liveContent.dataset.robotLive='true';liveHost.append(liveContent);robotRoot.append(stage);
+    robotRoot=el('div');pulseView=livePulses();
+    const stage=el('div',undefined,'live-robot-layout'),liveHost=el('section',undefined,'live-diagnostics'),liveContent=el('div');liveContent.dataset.robotLive='true';liveHost.append(el('h3','Live-Diagnose'),liveContent);stage.append(liveHost);robotRoot.append(stage);
     try{modelPanel=scenePanel();stage.append(modelPanel);}catch(e){viewer?.dispose();viewer=undefined;robotRoot.append(hint('3D-Ansicht nicht verfügbar: '+e.message));}
-    stage.append(liveHost);
   }
   robotRoot.className=c.tab==='robot'?'live-robot-view':'robot-scene-view';const host=robotRoot.querySelector('[data-robot-live]');if(host)host.parentNode.hidden=c.tab!=='robot';
-  if(!pulseView.root.parentNode)robotRoot.append(fold('Live-Achsen · Messwerte',pulseView.root,robotAction('Pose einmal lesen','robotRead')));
+  if(!pulseView.root.parentNode){const toggle=robotAction('Live-Achsen lesen','robotLive');toggle.dataset.liveToggle='true';robotRoot.append(fold('Live-Achsen · Messwerte',hint('Verbundene Roboter werden automatisch gelesen, solange der 3D-Viewer aktiv ist.'),pulseView.root,toggle,robotAction('Pose einmal lesen','robotRead')));}
   if(robotRoot.parentNode!==target)target.replaceChildren(robotRoot);
   viewer?.project?.(projectSceneData);
   viewer?.scene(sceneData,c.state.engineering?.projection);

@@ -111,7 +111,7 @@ test('project import, templates, local help and simulator export remain offline 
 });
 test('late monitor samples cannot restore values after pause/device changes; failures erase stale values', async t => {
   const { project, service } = await fixture(t); let resolve, fail = false;
-  const engine = createEngineering({ project, vscode: { window: {} }, service: () => service, session: () => ({ run: async (_, task) => task({}, undefined) }), dirty: () => false, publish: () => {}, busy: () => true, requireOnline: () => {}, monitorFactory: () => ({ sample: () => fail ? Promise.reject(new Error('network down')) : new Promise(r => { resolve = r; }) }) }); t.after(() => engine.dispose());
+  const engine = createEngineering({ project, vscode: { window: {} }, service: () => service, session: () => ({ connected: true, run: async (_, task) => task({}, undefined) }), dirty: () => false, publish: () => {}, busy: () => true, requireOnline: () => {}, monitorFactory: () => ({ sample: () => fail ? Promise.reject(new Error('network down')) : new Promise(r => { resolve = r; }) }) }); t.after(() => engine.dispose());
   const sample = { at: new Date().toISOString(), finished: new Date().toISOString(), quality: 'good', values: [{ key: 'B9', value: 1, quality: 'good' }] };
   const late = engine.handle({ action: 'monitorRead' }, project.device()); engine.pause(); resolve(sample); await late;
   assert.equal(engine.view(project.device()).sample.quality, 'unknown'); assert.deepEqual(engine.view(project.device()).sample.values, []);

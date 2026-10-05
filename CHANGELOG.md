@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add **Alle verbinden** to connect all project robots, skip existing connections and report individual failures while retaining the selected robot; switch **Verbinden** to **Trennen** for connected devices.
+- Show per-robot live diagnosis tiles above the full-width 3D viewer and automatically read axes for connected robots while the viewer is visible.
+- Move project robot placement, STEP plant import and model setup into a shared collapsible section below the viewer; keep detailed diagnosis and recording accessible through **Mehr**.
+
 - Suggest the parent directory and `<project-folder>_YYYYMMDD.pidarchive` with today's local date when exporting a project archive.
 
 - Export and reopen project archives containing large documents or model files without a call-stack overflow; retain archive encoding, checksum and size validation.
@@ -21,7 +25,7 @@
 - Keep single-file comparisons in Project files, show progress and results in the clicked row, and preserve other files, previous results, selection and scroll position.
 - Show project robots together in a shared plant scene, with per-robot XYZ/rotation fields and mouse placement handles.
 - Import a shared STEP plant model and preserve robot placements, device attachments and STEP originals/meshes in project archives.
-- Keep placement controls beside the viewport and group model setup, controller geometry, offline kinematics and live diagnostics into collapsible sections.
+- Group placement controls, model setup, controller geometry and offline kinematics into collapsible sections.
 - Combine the live diagnostic status and robot scene in the Live & 3D view.
 - Read Cube, TCP, tool interference and user-frame geometry from local controller exports or a read-only HSES snapshot.
 - Persist independent overlay switches, individual Cube visibility, tool selection and model references per robot; include settings and snapshots in project archives.

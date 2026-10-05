@@ -76,6 +76,14 @@ test('secondary geometry and asynchronous mesh errors are visible in their robot
  u.report('STL parsing failed');assert.match(u.status(),/STL parsing failed/);assert.match(u.status(),/Invalid triangles/);
  u.ui.update({robots:[u.item],models:[]});assert.match(u.status(),/STL parsing failed/);
 });
+test('secondary robot models follow only their own fresh, mapped live joints and freeze on stale samples',async t=>{
+ const u=await editor(t),poses=[];u.robot.setJointValues=joints=>poses.push(joints);
+ const sample={quality:'good',at:new Date().toISOString(),joints:{joint_s:0.5}};
+ u.ui.live([{id:'r1',robot:{live:{...sample,joints:{joint_s:1}}}},{id:'r2',robot:{live:sample}}]);
+ assert.equal(poses.length,1);assert.equal(poses[0].joint_s,0.5);
+ for(const invalid of [{...sample,at:'2000-01-01'},{...sample,quality:'unknown'},{...sample,joints:undefined}])u.ui.live([{id:'r2',robot:{live:invalid}}]);
+ assert.equal(poses.length,1);
+});
 test('robot loader exposes a real STL parser failure through its error list and callback',async()=>{
  const THREE=await import('three'),{STLLoader}=await import('three/examples/jsm/loaders/STLLoader.js');let callbackError,meshError;
  class Urdf{constructor(manager){this.manager=manager;}parse(){const robot=new THREE.Group();this.loadMeshCb('bad.stl',this.manager,new THREE.MeshBasicMaterial(),(_mesh,error)=>{meshError=error;});return robot;}}

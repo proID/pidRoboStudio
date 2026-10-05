@@ -1,6 +1,6 @@
 # Live & 3D: Roboter und Controllergeometrie
 
-**Live & 3D** vereint die bisherige Live-Diagnose und 3D-Roboteransicht. Controllerstatus und aktiver Job stehen bei der Szene; Variablen, I/O, Watch-Schreibwerte und Aufzeichnungen sind aufklappbar. **Live-Achsen lesen** führt das Modell anhand gültiger Controllerwinkel oder bestätigter Pulszuordnung nach. **Positionen & Bahn** nutzt weiterhin dieselbe Szene.
+**Live & 3D** zeigt oberhalb des Viewers eine Diagnosekachel je verbundenem Roboter sowie für das ausgewählte Gerät. Die Kacheln enthalten Betriebsart, Programmstatus, Servo, aktiven Job, Controllerzeile und Alarm. Detaillierte Diagnose, Watchwerte und Aufzeichnungen bleiben unter **Mehr → Diagnose & Aufzeichnung** erreichbar. Bei sichtbarem Viewer werden die Achsen aller verbundenen Roboter automatisch gelesen; gültige Controllerwinkel oder bestätigte Pulszuordnungen führen die jeweiligen Modelle nach. **Positionen & Bahn** nutzt dieselbe Szene und automatische Achsabfrage.
 
 ## Cube-Zonen, TCP und Tool-Interferenz
 
@@ -19,13 +19,13 @@ Sichtbarkeit, Werkzeugauswahl, ausgeblendete Zonen und Bezüge werden pro Gerät
 
 ## Gemeinsame Anlagenansicht
 
-**Live & 3D** und **Positionen & Bahn** zeigen die gemeinsame Projektszene. Unter **Roboter im Projekt** lassen sich Geräte einzeln mit **In Szene** oder gemeinsam mit **Alle Roboter hinzufügen** aufnehmen. Jeder Roboter verwendet das Modell aus seinem Geräteprojekt. Fehlende oder beschädigte Modelle werden beim jeweiligen Roboter gemeldet; über die Geräteauswahl und **Robotermodell einrichten** ein HC20-Modell wählen oder URDF importieren.
+**Live & 3D** und **Positionen & Bahn** zeigen die gemeinsame Projektszene. Unterhalb des Viewers liegt der aufklappbare Bereich **Roboter im Projekt & Anlagenmodell**. Dort lassen sich Geräte einzeln mit **In Szene** oder gemeinsam mit **Alle Roboter hinzufügen** aufnehmen. Jeder Roboter verwendet das Modell aus seinem Geräteprojekt. Fehlende oder beschädigte Modelle werden beim jeweiligen Roboter gemeldet; über die Geräteauswahl und **Robotermodell einrichten** ein HC20-Modell wählen oder URDF importieren.
 
-Den Roboter aufklappen und XYZ in mm sowie Roll/Pitch/Yaw in Grad (ZYX) eingeben. **Verschieben** und **Drehen** aktivieren Achsgriffe im Viewport. Während des Ziehens pausiert die Kamerabedienung, Escape blendet die Griffe aus. **Platzierung speichern** sichert den Basisversatz; Gelenke, angehängte STEP-Modelle, Controllergeometrie und bestätigte Job-Zielpunkte folgen diesem Versatz. STEP-Anbauten wie Greifer erscheinen an allen eingeblendeten Robotern und folgen deren Basis oder gewähltem Link. Live-Achsen, Controllergeometrie und Job-Zielpunkte gelten für das ausgewählte Gerät; die anderen Roboter zeigen ihre Offline-Nullpose. Neue Roboter beginnen entlang X mit 2 m Abstand und lassen sich anschließend passend ausrichten.
+Den Roboter aufklappen und XYZ in mm sowie Roll/Pitch/Yaw in Grad (ZYX) eingeben. **Verschieben** und **Drehen** aktivieren Achsgriffe im Viewport. Während des Ziehens pausiert die Kamerabedienung, Escape blendet die Griffe aus. **Platzierung speichern** sichert den Basisversatz; Gelenke, angehängte STEP-Modelle, Controllergeometrie und bestätigte Job-Zielpunkte folgen diesem Versatz. STEP-Anbauten wie Greifer erscheinen an allen eingeblendeten Robotern und folgen deren Basis oder gewähltem Link. Verbundene Roboter verwenden jeweils ihre eigenen gültigen Live-Achsen und Modellzuordnungen. Controllergeometrie und Job-Zielpunkte gelten weiterhin für das ausgewählte Gerät. Neue Roboter beginnen entlang X mit 2 m Abstand und lassen sich anschließend passend ausrichten.
 
 **STEP-Anlagenmodell hinzufügen** importiert ein gemeinsames Anlagenmodell am Anlagenursprung. Anlagenmodelle und Roboterplatzierungen liegen in der Projektwurzel unter **.robot-scene/scene.json**. Sie bleiben bei Gerätewechseln und erneutem Öffnen erhalten und werden einschließlich STEP-Originalen und Meshes im Projektarchiv gesichert. Gerätespezifische STEP-Modelle bleiben unter **Geometrie und Zielpunkte des ausgewählten Roboters** erhalten und werden über **STEP am Roboter hinzufügen** ergänzt.
 
-Die Hauptansicht enthält Anlagenimport, **Einpassen** und einen gemeinsamen Live-Start/Stopp-Schalter. Modellsetup, Controllergeometrie, Offline-Achsen/IK und Messwerte sind aufklappbar. Das automatische Laden ersetzt den bisherigen Neu-laden-Button. **Einpassen** richtet die Kamera auf die sichtbaren Roboter und Modelle aus; Speichern und Liveupdates erhalten die Kamera. Platzierungsänderungen betreffen ausschließlich die Darstellung.
+**STEP-Anlagenmodell hinzufügen** und das Modellsetup liegen ebenfalls unter **Roboter im Projekt & Anlagenmodell**. Manuelles Lesen und Anhalten für das ausgewählte Gerät stehen unter **Live-Achsen · Messwerte**. Controllergeometrie und Offline-Achsen/IK sind separat aufklappbar. Beim Verlassen der Viewer-Reiter oder Ausblenden des Studio-Fensters pausiert die automatische Achsabfrage; beim Zurückkehren startet sie für verbundene Geräte erneut. **Einpassen** richtet die Kamera auf die sichtbaren Roboter und Modelle aus; Speichern und Liveupdates erhalten die Kamera. Platzierungsänderungen betreffen ausschließlich die Darstellung.
 
 ## STEP-Modelle hinzufügen
 
@@ -50,7 +50,7 @@ Original-Xacro, DAE/STL, Materialdefinitionen, Paketmetadaten, Lizenzhinweise un
 
 Voreingestellter Ausgabelink ist `tool0`, sofern vorhanden. In der HC20-Nullpose liegt dieser relativ zu `base_link` bei **1080 / 0 / 1200 mm**. Der zusätzliche Herstellerframe `base` liegt **380 mm oberhalb von `base_link`**. Diese Frames und das wirkliche Controller-Werkzeug müssen bei Vergleichen berücksichtigt werden; der Viewer setzt sie nicht gleich. Das Modell allein bestätigt keine Pulsübersetzung oder Kalibrierung des angeschlossenen Roboters.
 
-1. Geräteprojekt öffnen und **Live & 3D → Robotermodell einrichten → URDF importieren** wählen.
+1. Geräteprojekt öffnen und **Live & 3D → Roboter im Projekt & Anlagenmodell → Robotermodell einrichten → URDF importieren** wählen.
 2. Eine `.urdf` und anschließend den Paketordner auswählen. Dieser muss URDF, Meshes und Texturen enthalten. Für `package://mein_paket/...` entweder `mein_paket` selbst oder dessen übergeordneten Paketordner wählen.
 3. Gelenke über Regler bewegen, Ansicht mit der Maus drehen/verschieben/zoomen und mit **Einpassen** ausrichten. **Demo-Modell** importiert eine künstliche Sechsachs-Kette; es ist kein Modell eines bestimmten Yaskawa-Roboters.
 

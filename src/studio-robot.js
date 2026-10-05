@@ -17,8 +17,14 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   const states=new Map(),imports=new Set();let epoch=0;
   const extensionRoot=context?.extensionUri?.fsPath||path.resolve(__dirname,'..');
   const ownPoller=!poller;poller ||= new LivePoller({busy});
-  const get=d=>{if(!states.has(d.id))states.set(d.id,{enabled:false,live:{quality:'unknown'},reader:angleReaderFactory(extensionRoot)});return states.get(d.id);};
-  function pause(){epoch++;for(const controller of imports)controller.abort();for(const s of states.values()){s.enabled=false;s.live={quality:'unknown',reason:'Live-Modell angehalten'};s.ymNext=0;s.axisGroup=undefined;void s.reader.dispose();}}
+  const get=d=>{if(!states.has(d.id))states.set(d.id,{device:d,generation:0,enabled:false,live:{quality:'unknown'},reader:angleReaderFactory(extensionRoot)});return states.get(d.id);};
+  function pause(device){if(!device){epoch++;for(const controller of imports)controller.abort();}for(const [id,s] of states){if(device&&id!==device.id)continue;s.generation++;s.enabled=false;s.live={quality:'unknown',reason:'Live-Modell angehalten'};s.ymNext=0;s.axisGroup=undefined;void s.reader.dispose();}}
+  function setVisible(devices,visible){
+    if(!visible){pause();return;}
+    const ids=new Set(devices.filter(d=>session(d).connected).map(d=>d.id));
+    for(const [id,s] of states)if(s.enabled&&!ids.has(id))pause(s.device);
+    for(const d of devices)if(ids.has(d.id)){const s=get(d);if(!s.enabled){s.enabled=true;s.next=0;}}
+  }
   function reset(){pause();states.clear();}
   function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,enabled:s.enabled,live:s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
   async function loadProjectScene(d){const root=project.root,generation=epoch,scene=await readProjectScene(project);if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotProjectScene',deviceId:d.id,root,scene});}
@@ -28,13 +34,16 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
     const s=get(d),root=project.root,generation=epoch;let model,error;
     try{model=await readModel(project.folder(d));}catch(e){error=e.message;}
     if(project.root!==root||epoch!==generation||project.activeId!==d.id)return;
-    s.model=model;s.live={quality:'unknown'};
+    s.model=model;s.modelLoaded=true;s.live={quality:'unknown'};
     post({type:'robotModel',deviceId:d.id,root,model,error});await loadProjectScene(d);
   }
   async function live(d,background=false){
-    const s=get(d),generation=epoch,start=Date.now(),intervalMs=pollInterval(poseInterval(),500);
+    const s=get(d),generation=epoch,deviceGeneration=s.generation,root=project.root,start=Date.now(),intervalMs=pollInterval(poseInterval(),500);
+    const current=()=>epoch===generation&&s.generation===deviceGeneration&&project.root===root&&session(d).connected;
     s.next=start+intervalMs;
     try{
+      if(!s.modelLoaded&&project.folder){try{s.model=await readModel(project.folder(d));}catch{/* Live pulses also work without a model. */}s.modelLoaded=true;}
+      if(!current()||(background&&busy?.()))return;
       const group=s.model?.mapping.group||1;
       const result=await session(d).run('Roboterpose lesen',async(_,signal)=>{
         const robot=new HsesRobot({...d,readOnly:true});
@@ -52,7 +61,7 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
         if(signal.aborted)throw new Error('Live-Abfrage abgebrochen.');
         return {pulses,pulsesAt,angles};
       },{background});
-      if(epoch!==generation||project.activeId!==d.id)return;
+      if(!current())return;
       const sample={quality:'good',at:result.angles?.at||result.pulsesAt,pulsesAt:result.pulsesAt,pulses:result.pulses.axes,axisCount:result.pulses.axisCount,axisNames:s.axisNames,tool:result.pulses.tool,group,intervalMs,durationMs:Date.now()-start,actualIntervalMs:s.lastStart===undefined?undefined:start-s.lastStart,modelQuality:'unmapped',source:'hses',sourceError:s.ymError};
       if(result.angles){
         sample.source='ymconnect';sample.degrees=result.angles.degrees;sample.controllerModel=result.angles.model;
@@ -64,12 +73,13 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
         else if(s.model.mapping.confirmed){try{sample.joints=pulseJoints(s.model,result.pulses);sample.at=result.pulsesAt;sample.modelQuality='good';sample.mappingSource='pulse-mapping';sample.reason=undefined;}catch(e){sample.modelQuality='invalid';sample.reason=e.message;}}
         else sample.reason ||= 'Pulszuordnung ist noch nicht bestätigt. Live-Pulse sind verfügbar; das 3D-Modell bleibt offline.';
       }
-      if(epoch!==generation||project.activeId!==d.id)return;
+      if(!current())return;
       s.live=sample;s.lastStart=start;
-    }catch(e){if(epoch!==generation)return;s.live={quality:'unknown',reason:e.message,intervalMs};s.next=Date.now()+Math.max(2000,intervalMs);}
+    }catch(e){if(!current())return;s.live={quality:'unknown',reason:e.message,intervalMs};s.next=Date.now()+Math.max(2000,intervalMs);}
     publish();
   }
-  const removePoll=poller.add({ready:()=>{const d=project.device();return !!d&&get(d).enabled;},due:()=>get(project.device()).next||0,run:async()=>{const d=project.device();if(session(d).connected)await live(d,true);else{pause();publish();}}});
+  const nextState=()=>[...states.values()].filter(s=>s.enabled).sort((a,b)=>(a.next||0)-(b.next||0))[0];
+  const removePoll=poller.add({ready:()=>!!nextState(),due:()=>nextState()?.next||0,run:async()=>{const d=nextState()?.device;if(!d)return;if(session(d).connected)await live(d,true);else{pause(d);publish();}}});
   async function audit(d,record){const dir=path.join(service(d).storage,'control');await fs.mkdir(dir,{recursive:true});const file=path.join(dir,record.id+'.json');await atomicJson(file,record);return file;}
   function target(d){return `${d.name} · ${d.host}:${d.monitorPort} · ${d.profile}`;}
   async function confirm(d,label,detail){if(d.readOnly!==false)throw new Error('Gerät ist nur lesend freigegeben.');return await vscode.window.showWarningMessage(`${label} auf ${target(d)}?`,{modal:true,detail},'Ausführen')==='Ausführen';}
@@ -137,6 +147,6 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
       default:throw new Error('Unbekannte Roboteraktion.');
     }return input.tab === 'positions' ? 'positions' : 'robot';
   }
-  return {handle,view,pause,reset,dispose(){pause();removePoll();if(ownPoller)poller.dispose();}};
+  return {handle,view,pause,reset,setVisible,dispose(){pause();removePoll();if(ownPoller)poller.dispose();}};
 }
 module.exports={createRobotTools};

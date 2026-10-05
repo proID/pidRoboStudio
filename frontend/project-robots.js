@@ -39,5 +39,10 @@ export function createProjectRobots(scene,active,load,send,fit,manipulator){
       editors.get(item.id).sync(item);
     }
     if(!data)active.group.visible=true;
+  },live(devices=[]){
+    for(const device of devices){const object=objects.get(device.id),sample=device.robot?.live;
+      if(!object||object.active||!sample?.joints||sample.quality!=='good'||Date.now()-Date.parse(sample.at)>=Math.max(5000,(sample.intervalMs||500)*3))continue;
+      object.loaded.robot.setJointValues(sample.joints);object.group.updateMatrixWorld(true);
+    }
   },bounds(){const box=new THREE.Box3();for(const object of objects.values())if(object.group.visible)box.union(new THREE.Box3().setFromObject(object.group));return box;},dispose(){detach();for(const id of [...objects.keys()])remove(id);editors.clear();}};
 }

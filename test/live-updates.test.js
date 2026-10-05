@@ -92,6 +92,44 @@ test('diagnostic tab starts recurring reads only when connected and discards a l
  engine.setVisible(d,true);await poller.tick();assert.equal(reads,4);connected=false;await poller.tick();assert.equal(engine.view(d).enabled,false);
 });
 
+test('visible viewer reads every connected robot even when the selected robot is offline, and stops on hide/disconnect',async t=>{
+ const first=await startSimulator({filePort:0,monitorPort:0}),second=await startSimulator({filePort:0,monitorPort:0});t.after(()=>first.close());t.after(()=>second.close());
+ const devices=[first,second,{}].map((sim,i)=>({id:'r'+i,host:'127.0.0.1',port:sim.filePort,monitorPort:sim.monitorPort,profile:'yrc1000micro',readOnly:true}));
+ const sessions=new Map(devices.map(d=>[d.id,new RobotSession(d,undefined,async()=>async()=>{})]));t.after(()=>{for(const s of sessions.values())s.dispose();});
+ await sessions.get('r0').connect();await sessions.get('r1').connect();
+ const poller=new LivePoller({autoStart:false,now:()=>Number.MAX_SAFE_INTEGER});t.after(()=>poller.dispose());
+ const studio=createRobotTools({project:{activeId:'r2',data:{devices},device:()=>devices[2]},vscode:{window:{}},session:d=>sessions.get(d.id),publish(){},poller,poseSource:()=> 'hses'});t.after(()=>studio.dispose());
+ studio.setVisible(devices,true);await poller.tick();await poller.tick();
+ for(const d of devices.slice(0,2)){assert.equal(studio.view(d).enabled,true);assert.equal(studio.view(d).live.quality,'good');}
+ assert.equal(studio.view(devices[2]).enabled,false);
+ studio.pause(devices[0]);sessions.get('r0').disconnect();const firstCount=first.requests.length,secondCount=second.requests.length;
+ await poller.tick();assert.equal(first.requests.length,firstCount);assert.ok(second.requests.length>secondCount);assert.equal(studio.view(devices[1]).enabled,true);
+ studio.setVisible(devices,false);const count=second.requests.length;await poller.tick();assert.equal(second.requests.length,count);assert.equal(studio.view(devices[1]).enabled,false);
+ studio.setVisible(devices,true);await poller.tick();assert.equal(studio.view(devices[0]).enabled,false);assert.equal(studio.view(devices[1]).live.quality,'good');
+ assert.ok([...first.requests,...second.requests].every(p=>[0x74,0x75].includes(p.readUInt16LE(24))));
+});
+
+test('automatic pose reads discard late replies after hiding the viewer',async t=>{
+ const d={id:'r'},project={root:'old',activeId:'r',device:()=>d};let release;
+ const poller=new LivePoller({autoStart:false});t.after(()=>poller.dispose());
+ const studio=createRobotTools({project,vscode:{window:{}},session:()=>({connected:true,run:async()=>new Promise(resolve=>{release=resolve;})}),publish(){},poller,poseSource:()=> 'hses'});t.after(()=>studio.dispose());
+ studio.setVisible([d],true);const pending=poller.tick();studio.setVisible([d],false);
+ release({pulses:{axes:[1,2,3,4,5,6],axisCount:6},pulsesAt:new Date().toISOString()});await pending;
+ assert.equal(studio.view(d).enabled,false);assert.equal(studio.view(d).live.quality,'unknown');
+});
+
+test('parallel diagnostics retain each robot sample and stopping one robot discards only its late reply',async t=>{
+ const {createEngineering}=require('../src/studio-engineering');
+ const devices=[{id:'first'},{id:'second'}],project={activeId:'first',device:()=>devices[0],folder:()=>os.tmpdir()};
+ const poller=new LivePoller({autoStart:false,now:()=>Number.MAX_SAFE_INTEGER});t.after(()=>poller.dispose());let release,slow=false;
+ const engine=createEngineering({project,vscode:{window:{}},session:()=>({connected:true,run:async(_,fn)=>fn()}),poller,publish(){},monitorFactory:d=>({sample:async()=>{const result={quality:'good',values:[],finished:new Date().toISOString(),job:{name:d.id}};if(slow)return new Promise(resolve=>{release=()=>resolve(result);});return result;}})});t.after(()=>engine.dispose());
+ engine.setVisible(devices,true);await poller.tick();await poller.tick();
+ for(const d of devices)assert.equal(engine.view(d).sample.job.name,d.id);
+ slow=true;const pending=poller.tick();while(!release)await new Promise(resolve=>setImmediate(resolve));engine.pause(devices[0]);release();await pending;
+ assert.equal(engine.view(devices[0]).enabled,false);assert.equal(engine.view(devices[0]).sample.quality,'unknown');assert.equal(engine.view(devices[1]).enabled,true);
+ engine.setVisible(devices,false);assert.equal(engine.view(devices[1]).enabled,false);
+});
+
 async function visibleSymbolFixture(t) {
  const {createEngineering}=require('../src/studio-engineering');
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-visible-symbols-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));

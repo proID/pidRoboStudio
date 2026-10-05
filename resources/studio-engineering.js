@@ -231,7 +231,39 @@
     if (focusId) root.querySelector('#' + focusId)?.focus({ preventScroll: true });
   }
   let diagnosticView, diagnosticScope, staticKey, staticNode;
+  let liveScope;
+  const liveCards = new Map();
   function text(node,value){const next=String(value);if(node.textContent!==next)node.textContent=next;}
+  function renderLiveCards(host,state){
+    if(liveScope!==state.root){liveCards.clear();liveScope=state.root;host.replaceChildren();}
+    host.className='robot-diagnostic-grid';
+    const devices=(state.liveDevices||[{id:state.activeId,connection:state.connection,engineering:state.engineering,robot:state.robot}])
+      .filter(item=>item.id===state.activeId||(item.connection?.connected??item.connection?.state==='online'));
+    const ids=new Set(devices.map(item=>item.id));
+    for(const [id,card] of liveCards)if(!ids.has(id)){card.root.remove();liveCards.delete(id);}
+    for(const item of devices){
+      const device=state.devices.find(device=>device.id===item.id);if(!device)continue;
+      let card=liveCards.get(item.id);
+      if(!card){
+        const root=el('article',undefined,'robot-diagnostic-card'),header=el('div',undefined,'robot-diagnostic-heading'),name=el('button'),connection=el('span',undefined,'badge'),metrics=el('dl',undefined,'robot-diagnostic-metrics'),values=[];
+        root.dataset.deviceId=item.id;
+        name.onclick=()=>{if(lastContext.state.activeId===item.id)document.querySelector('[data-tab="diagnostics"]')?.click();else lastContext.send('select',{id:item.id});};
+        for(const label of ['Betriebsart','Programm','Servo','Aktiver Job','Controllerzeile','Alarm']){const cell=el('div'),value=el('dd');values.push(value);cell.append(el('dt',label),value);metrics.append(cell);}
+        const timing=el('p',undefined,'hint'),error=el('p',undefined,'error');header.append(name,connection);root.append(header,metrics,timing,error);
+        card={root,name,connection,values,timing,error};liveCards.set(item.id,card);
+      }
+      if(card.root.parentNode!==host)host.append(card.root);
+      const connected=item.connection?.connected??item.connection?.state==='online',data=item.engineering||{},sample=data.sample||{};
+      const fresh=connected&&['good','partial'].includes(sample.quality)&&Date.now()-Date.parse(sample.finished||sample.at)<Math.max(5000,(sample.intervalMs||1000)*3);
+      const status=fresh?sample.status:undefined,job=fresh?sample.job:undefined;
+      text(card.name,device.name);card.name.disabled=!!state.busy;card.name.title=item.id===state.activeId?'Live-Diagnose öffnen':'Roboter auswählen';
+      card.root.classList.toggle('selected',item.id===state.activeId);
+      text(card.connection,!connected?'Offline':item.connection?.state==='online'?'Verbunden':'Keine aktuellen Werte');card.connection.className='badge '+(item.connection?.state||'offline');
+      [status?(status.teach?'TEACH':status.play?'PLAY':'Unbekannt'):'Unbekannt',status?(status.running?'Läuft':'Steht'):'Unbekannt',status?pretty(status.servo):'Unbekannt',job?.name||'Unbekannt',job?.line??'—',status?(status.alarm?`${sample.alarm?.code??'Aktiv'} ${sample.alarm?.message||''}`:'Kein Alarm'):'Unbekannt'].forEach((value,i)=>text(card.values[i],value));
+      text(card.timing,`${data.enabled?'Diagnose aktiv':'Diagnose angehalten'} · ${fresh?timestamp(sample.finished||sample.at):'Keine aktuellen Werte'}${item.robot?.enabled?' · Live-Achsen aktiv':''}`);
+      text(card.error,[item.connection?.error,...Object.values(sample.errors||{})].filter(Boolean).join(' · '));card.error.hidden=!card.error.textContent;
+    }
+  }
   function liveTable(headings){
     const wrap=table(headings,[]),body=wrap.querySelector('tbody');body.replaceChildren();
     return {root:wrap,update(rows){
@@ -363,9 +395,12 @@
     }
     if (['variables', 'ios'].includes(tab)) { renderCatalog(context); return; }
     if (!['diagnostics', 'robot', 'positions', 'help'].includes(tab)) return;
-    if(tab==='diagnostics'||tab==='robot'){
+    if(tab==='robot'){
+      const host=root.querySelector('[data-robot-live]');if(host)renderLiveCards(host,state);return;
+    }
+    if(tab==='diagnostics'){
       if(!diagnosticView||diagnosticScope!==scope){diagnosticScope=scope;diagnosticView=makeDiagnostics();}
-      const host=tab==='robot'?root.querySelector('[data-robot-live]'):root;if(!host)return;
+      const host=root;
       if(diagnosticView.root.parentNode!==host)host.replaceChildren(diagnosticView.root);
       diagnosticView.update(state,data);return;
     }

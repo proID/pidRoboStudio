@@ -56,7 +56,17 @@ function render() {
     $('connection').className = `badge ${connection.state || ''}`;
     $('lastSeen').textContent = `Verbindung vom lokalen Engineering-PC · Letzte Antwort: ${connection.lastSeen ? new Date(connection.lastSeen).toLocaleString() : 'noch keine'}${connection.error ? ' · ' + connection.error : ''}`;
     const busy = !!state.busy;
+    const connected = connection.connected ?? connection.state === 'online';
+    $('connect').textContent = connected ? 'Trennen' : 'Verbinden';
+    $('connect').dataset.action = connected ? 'disconnect' : 'connect';
     ['connect', 'compare', 'prepare', 'download', 'downloadPick', 'downloadAll', 'editDevice', 'graph', 'importNames', 'rewire', 'openLadder'].forEach(id => $(id).disabled = busy);
+    $('connect').disabled = !connected && busy;
+    const allConnected = state.devices.every(item => {
+      const current = item.id === state.activeId ? connection : state.liveDevices?.find(live => live.id === item.id)?.connection;
+      return current?.state === 'online' && current.connected !== false;
+    });
+    $('connectAll').disabled = busy || allConnected;
+    $('connectAll').title = allConnected ? 'Alle Roboter sind verbunden' : 'Alle Roboter im Projekt verbinden';
     ['compare', 'prepare', 'download', 'downloadPick', 'downloadAll', 'importNames'].forEach(id => $(id).disabled ||= connection.state !== 'online');
     $('disconnect').disabled = connection.state === 'offline' && !busy;
     $('apply').disabled = busy || device.readOnly !== false || state.plan?.state !== 'prepared' || connection.state !== 'online';
@@ -260,7 +270,7 @@ window.addEventListener('message', event => {
   if (event.data.type !== 'state') return;
   const next = event.data.state;
   if (next.activeId !== state.activeId || next.root !== state.root) { selected.clear(); tab = 'files'; showSkipped = false; }
-  if (next.showTab) { tab = next.showTab === 'diagnostics' ? 'robot' : next.showTab; selected.clear(); }
+  if (next.showTab) { tab = next.showTab === 'diagnostics' && tab !== 'diagnostics' ? 'robot' : next.showTab; selected.clear(); }
   if (next.closeEditor) $('deviceEditor').hidden = true;
   state = next; render();
 });

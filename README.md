@@ -2,6 +2,8 @@
 
 Neu: **Live & 3D** zeigt Roboter, Live-Status, Cube-Zonen, TCP und Tool-Interferenz in einer Ansicht. Die Geometrie kann aus lokalen Controllerexporten oder ausschließlich lesend über HSES geladen werden. Sichtbarkeit, einzelne Zonen, Werkzeugwahl und Modellbezüge werden pro Gerät gespeichert. Bedienung und unterstützte Formate: [3D-Bedienung](docs/ROBOT-3D.md).
 
+**Alle verbinden** verbindet die Roboter im Projekt und überspringt bereits bestehende Verbindungen. In **Live & 3D** stehen Diagnosekacheln oberhalb des Viewers; die Live-Achsen aller verbundenen Roboter werden automatisch gelesen. Projektroboter, STEP-Anlagenimport und Modellsetup liegen im aufklappbaren Bereich **Roboter im Projekt & Anlagenmodell** unterhalb des Viewers.
+
 Language support for Yaskawa/Motoman INFORM job files (`.JBI`) and pidRoboStudio, a graphical engineering workspace for internal use.
 
 Repository: [proID/pidRoboStudio](https://github.com/proID/pidRoboStudio). Entwicklung mit Codex: [Worktree-Setup](docs/WORKTREES.md).
@@ -56,7 +58,7 @@ Neu in 0.4.0: lesende Live-Diagnose und Watchlisten, Signalaufzeichnung mit Offl
 
 ## Watchwerte und Programmprüfung (0.5.19)
 
-In **Live & 3D → Variablen, I/O & Aufzeichnung** steht neben jedem Istwert ein Schreibfeld mit **Schreiben**. **Alle schreiben** übernimmt die eingegebenen Werte; Live-Updates behalten Eingaben bei. Das Gerät muss verbunden und zum Schreiben freigegeben sein. Der Bestätigungsdialog listet Ziel und Werte. Vorwerte werden lokal gesichert, Schreibwerte zurückgelesen. Sammelaufträge stoppen beim ersten Fehler; bereits geschriebene Werte bleiben bestehen. IN#/OT# sind nur lesbar; IO-Bytes 2701–2956 und Register 0–559 sind gemäß HSES-Schreibgrenzen freigegeben.
+In **Mehr → Diagnose & Aufzeichnung → Variablen, I/O & Aufzeichnung** steht neben jedem Istwert ein Schreibfeld mit **Schreiben**. **Alle schreiben** übernimmt die eingegebenen Werte; Live-Updates behalten Eingaben bei. Das Gerät muss verbunden und zum Schreiben freigegeben sein. Der Bestätigungsdialog listet Ziel und Werte. Vorwerte werden lokal gesichert, Schreibwerte zurückgelesen. Sammelaufträge stoppen beim ersten Fehler; bereits geschriebene Werte bleiben bestehen. IN#/OT# sind nur lesbar; IO-Bytes 2701–2956 und Register 0–559 sind gemäß HSES-Schreibgrenzen freigegeben.
 
 Leerzeilen (auch nur Leerzeichen/Tabs) im `//INST`-Teil werden mit `empty-instruction-line` als Fehler markiert und von der Upload-Prüfung abgewiesen. Zeile entfernen oder mit `'` als Kommentar kennzeichnen. Ein abschließender Zeilenumbruch ist gültig.
 
@@ -64,7 +66,7 @@ Leerzeilen (auch nur Leerzeichen/Tabs) im `//INST`-Teil werden mit `empty-instru
 
 **Positionen & Bahn** zeigt jetzt das gespeicherte Robotermodell und eigene STEP-/STP-Modelle zusammen. Über **STEP hinzufügen** importieren; anschließend Position, Drehung, Skalierung, Sichtbarkeit und Bezug (Basis oder Roboter-Link) einstellen. **Job räumlich anzeigen** ergänzt die Zielpunkte nach ausdrücklicher Zuordnung des Bezugssystems. Einzelheiten: [3D-Bedienung](docs/ROBOT-3D.md).
 
-Die Diagnose in **Live & 3D** startet beim Öffnen automatisch, wenn das Gerät bereits verbunden ist. Tabwechsel und Ausblenden/Schließen des Studio-Fensters stoppen die Abfrage; beim Zurückkehren startet sie erneut. Eine Verbindung zum Roboter wird weiterhin ausdrücklich hergestellt.
+Die Diagnose in **Live & 3D** startet beim Öffnen automatisch für alle verbundenen Roboter. Die Live-Achsen werden auch in **Positionen & Bahn** automatisch gelesen. Beim Verlassen der jeweiligen Ansicht und beim Ausblenden/Schließen des Studio-Fensters pausieren die Abfragen; beim Zurückkehren starten sie erneut. Eine Verbindung zum Roboter wird weiterhin ausdrücklich hergestellt.
 
 ## URDF und erweiterte HSES-Funktionen (0.4.0)
 
