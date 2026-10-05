@@ -17,7 +17,7 @@ test('user group names import on download and rename without altering definition
  const {isNameFile,nameFileFor}=require('../src/name-sync');
  const {exportNameFile}=require('../src/name-file-export');
  const {analyzeStorageCard}=require('../src/storage-card');
- for(const [file,section,type] of [['USRGRPIN.DAT','USRGRPIN','IGU'],['USRGRPOUT.DAT','USRGRPOUT','OGU']]){
+ for(const [file,section,type] of [['USRGRPIN.DAT','USRGRPIN','IGU'],['USRGRPOT.DAT','USRGRPOT','OGU']]){
   const source=name=>Buffer.from(`//${section} 1\r\n///NAME ${name}\r\n369,32,7\r\n//${section} 2\r\n///NAME\r\n0,0,0\r\n`);
   assert.equal(isNameFile(file),true);assert.equal(nameFileFor(type+'#(1)'),file);
   await installNameFile(a,file,source('Old'));await installNameFile(b,file,source('Robot2'));
@@ -40,6 +40,16 @@ test('user group names import on download and rename without altering definition
   const card=analyzeStorageCard([{relativePath:'DAT/'+file,bytes:before}]);assert.equal(card.nameFiles.length,1);assert.equal(card.nameFiles[0].parsed.entries[0].canonical,key);
  }
  assert.equal((await readMap(a)).signals['IGU#(1)'].name,'Renamed');assert.equal((await readMap(a)).signals['OGU#(1)'].name,'Renamed');
+});
+
+test('legacy output group filename remains importable while the controller filename takes precedence',async t=>{
+ const {a}=await fixture(t);const {readSymbolCatalog}=require('../src/studio-symbols');
+ await installNameFile(a,'USRGRPOUT.DAT',Buffer.from('//USRGRPOUT 1\n///NAME Legacy\n1,8,0\n'));
+ assert.equal((await setAlias(a,'OGU#(1)','OldName')).filename,'USRGRPOUT.DAT');
+ await installNameFile(a,'USRGRPOT.DAT',Buffer.from('//USRGRPOT 1\n///NAME Controller\n137,8,0\n'));
+ const row=(await readSymbolCatalog(a)).rows.find(r=>r.key==='OGU#(1)');assert.equal(row.name,'Controller');assert.equal(row.userGroup.start,137);assert.equal(row.readable,true);
+ assert.equal((await setAlias(a,'OGU#(1)','NewName')).filename,'USRGRPOT.DAT');
+ assert.match(await fs.readFile(path.join(a,'USRGRPOUT.DAT'),'utf8'),/OldName/);
 });
 test('Studio downloads update only the receiving robot, preserve unrelated aliases and metadata, remove stale names and save originals',async t=>{
  const {root,a,b}=await fixture(t);await installNameFile(a,'VARNAME.DAT',varfile('Old'));await installNameFile(b,'VARNAME.DAT',varfile('Robot2'));
@@ -84,14 +94,20 @@ test('paired writes roll the DAT back if the alias file cannot be committed',asy
 });
 test('actual registered editor commands import into the explicit robot and rename in the active job robot',async t=>{
  const {a,b,root}=await fixture(t);const vm=require('node:vm'),symbolMap=require('../src/symbol-map'),nameSync=require('../src/name-sync');
- const commands=new Map(),errors=[],titles=[],uri=file=>({scheme:'file',fsPath:file}),folder=file=>({name:path.basename(file),uri:uri(file)});const incoming=path.join(root,'VARNAME.DAT');await fs.writeFile(incoming,varfile('Imported'));await installNameFile(b,'VARNAME.DAT',varfile('Robot2'));
+ const commands=new Map(),errors=[],titles=[],uri=file=>({scheme:'file',fsPath:file}),folder=file=>({name:path.basename(file),uri:uri(file)});let incoming=path.join(root,'VARNAME.DAT');await fs.writeFile(incoming,varfile('Imported'));await installNameFile(b,'VARNAME.DAT',varfile('Robot2'));
  const document={languageId:'yaskawa-inform',uri:uri(path.join(b,'MAIN.JBI')),lineAt:()=>({text:'SET B001 1'}),getText:()=>'/JOB\n//NAME MAIN\n//INST\nSET B001 1\nEND'};
  const vscode={window:{activeTextEditor:{document,selection:{active:{line:3,character:6}}},showInputBox:async()=> 'Renamed',showQuickPick:async choices=>choices[0],showOpenDialog:async options=>{titles.push(options.title);return [uri(incoming)];},showErrorMessage:e=>errors.push(e),showInformationMessage:()=>{}},workspace:{isTrusted:true,textDocuments:[],fs:{readFile:u=>fs.readFile(u.fsPath)},getWorkspaceFolder:()=>folder(b)},commands:{registerCommand:(name,fn)=>{commands.set(name,fn);return {};}}};
  const studioScope={deviceFor:()=>({id:'b'}),sourceFolder:(_,resource)=>folder(resource?.fsPath===a?a:b)};
  const source=await fs.readFile(path.join(__dirname,'../src/extension.js'),'utf8'),start=source.indexOf("  context.subscriptions.push(vscode.commands.registerCommand('inform.setVariableAlias'"),end=source.indexOf("  context.subscriptions.push(vscode.commands.registerCommand('inform.importStorageCard'",start);
- vm.runInNewContext(source.slice(start,end),{context:{subscriptions:[]},vscode,path,symbolMap,nameSync,studioScope,currentProject:{data:{}},folderForDocument:()=>folder(b),readSymbolData:async()=>({data:await readMap(b)}),dirtyNameFile:()=>false,inlayChangeEmitter:{fire(){}}});
+ vm.runInNewContext(source.slice(start,end),{context:{subscriptions:[]},vscode,path,symbolMap,nameSync,nameFileExport:require('../src/name-file-export'),studioScope,currentProject:{data:{}},folderForDocument:()=>folder(b),readSymbolData:async()=>({data:await readMap(b)}),dirtyNameFile:()=>false,inlayChangeEmitter:{fire(){}}});
  await commands.get('inform.importNameFiles')(uri(a));assert.equal(errors.length,0);assert.ok(titles[0].includes('r1'));assert.equal((await readMap(a)).globals.B001.name,'Imported');assert.equal((await readMap(b)).globals.B001.name,'Robot2');
  await commands.get('inform.setVariableAlias')();assert.deepEqual(errors,[]);assert.equal((await readMap(b)).globals.B001.name,'Renamed');assert.match(await fs.readFile(path.join(b,'VARNAME.DAT'),'utf8'),/Renamed/);assert.equal((await readMap(a)).globals.B001.name,'Imported');
+ for(const [file,section,key] of [['USRGRPIN.DAT','USRGRPIN','IGU#(1)'],['USRGRPOT.DAT','USRGRPOT','OGU#(1)']]){
+  incoming=path.join(root,file);await fs.writeFile(incoming,'//'+section+' 1\n///NAME GroupName\n137,8,0\n');
+  const result=await commands.get('inform.importNameFiles')(uri(a));assert.deepEqual(errors,[]);assert.equal(result.files,1);assert.equal(result.count,1);
+  assert.equal((await readMap(a)).signals[key].name,'GroupName');assert.equal((await readMap(b)).signals[key],undefined);
+ }
+ incoming=path.join(root,'Unsupported.DAT');await commands.get('inform.importNameFiles')(uri(a));assert.equal(errors.length,1);assert.match(errors[0],/USRGRPOT.DAT/);
 });
 
 test('catalog rename falls back only for missing slots, preserving DAT bytes and strict callers', async t => {

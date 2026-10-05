@@ -98,7 +98,7 @@
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (catalogFilter[tab] === 'named' ? !!r.name.trim() : catalogFilter[tab] === 'used' ? !!r.usages.length : catalogFilter[tab] === 'unused' ? !r.usages.length : true));
     panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und Projekterweiterungen' : ' · Lokale Projektadressen'), 'catalog-summary'));
     const userGroups = tab === 'ios' && ['IGU', 'OGU'].includes(catalogSelection[tab]);
-    const groupSource = catalogSelection[tab] === 'OGU' ? 'USRGRPOUT.DAT' : 'USRGRPIN.DAT';
+    const groupSource = catalogSelection[tab] === 'OGU' ? 'USRGRPOT.DAT' : 'USRGRPIN.DAT';
     const groupSignal = catalogSelection[tab] === 'OGU' ? 'OT' : 'IN';
     if (userGroups) panel.append(el('p', 'Definitionen aus der lokalen '+groupSource+'. Anzeige je Gruppe: DInt (32 Bit mit Vorzeichen) oder DWord (32 Bit ohne Vorzeichen), zusätzlich als Hexwert. Kürzere Gruppen werden mit Nullen auf 32 Bit aufgefüllt. Die Startadresse ist das niederwertigste Bit. Mehrere Bytes werden nacheinander gelesen.', 'hint'));
     if (userGroups && !rows.some(row => row.type === catalogSelection[tab] && row.userGroup)) panel.append(el('p', groupSource+' in den Datenordner dieses Roboters laden und „Aktualisieren“ wählen.', 'hint'));

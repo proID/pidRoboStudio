@@ -10,7 +10,7 @@ const { readSymbol, symbolCapabilities, symbolWrite } = require('../src/symbol-v
 const { formatUserGroupValue } = require('../resources/studio-engineering');
 const definition = (start, length, number = 1, name = 'Test') => `//USRGRPIN ${number}\r\n///NAME ${name}\r\n${start},${length},0\r\n`;
 const group = (start, length) => parseUserInputGroups(definition(start, length)).groups[0];
-const outputDefinition = (...args) => definition(...args).replace('USRGRPIN', 'USRGRPOUT');
+const outputDefinition = (...args) => definition(...args).replace('USRGRPIN', 'USRGRPOT');
 const outputGroup = (start, length) => parseUserOutputGroups(outputDefinition(start, length)).groups[0];
 
 test('output groups decode output bytes including unaligned 32-bit ranges and boundary signals', async () => {
@@ -29,13 +29,13 @@ test('output groups decode output bytes including unaligned 32-bit ranges and bo
 });
 
 test('output group definitions fail closed and never accept input definitions', async () => {
-  for (const text of [outputDefinition(0,8),outputDefinition(4090,8),outputDefinition(1,33),outputDefinition(1,0),outputDefinition(1,8,65),outputDefinition(1,8)+outputDefinition(9,8),'//USRGRPOUT 1\n///NAME Missing']) {
+  for (const text of [outputDefinition(0,8),outputDefinition(4090,8),outputDefinition(1,33),outputDefinition(1,0),outputDefinition(1,8,65),outputDefinition(1,8)+outputDefinition(9,8),'//USRGRPOT 1\n///NAME Missing']) {
     const parsed=parseUserOutputGroups(text),g=parsed.groups[0];
     assert.ok(parsed.warnings.length);assert.equal(symbolCapabilities(g.key,g).readable,false);
     await assert.rejects(readSymbol({execute:()=>assert.fail('Invalid output group queried')},g.key,undefined,g));
   }
   assert.equal(parseUserOutputGroups(definition(1,8)).groups.length,0);
-  assert.match(symbolCapabilities('OGU#(1)',group(1,8)).reason,/USRGRPOUT.DAT fehlt/);
+  assert.match(symbolCapabilities('OGU#(1)',group(1,8)).reason,/USRGRPOT.DAT fehlt/);
   assert.match(symbolCapabilities('OGU#(1)',outputGroup(0,0)).reason,/nicht konfiguriert/);
   await assert.rejects(readSymbol({execute:async()=>256},'OGU#(1)',undefined,outputGroup(1,8)),/Ausgangsbyte/);
 });
@@ -44,14 +44,14 @@ test('catalog keeps input and output definitions, aliases and usages separate', 
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-output-groups-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
   await fs.mkdir(path.join(root,'DAT'));
   await fs.writeFile(path.join(root,'DAT','USRGRPIN.DAT'),definition(1,8,1,'Input'));
-  await fs.writeFile(path.join(root,'DAT','USRGRPOUT.DAT'),outputDefinition(369,32,1,'Output')+outputDefinition(0,0,2,''));
+  await fs.writeFile(path.join(root,'DAT','USRGRPOT.DAT'),outputDefinition(369,32,1,'Output')+outputDefinition(0,0,2,''));
   await fs.writeFile(path.join(root,'MAIN.JBI'),'//NAME MAIN\n//INST\nDOUT OGU#(1) D000\nDOUT OGU#(3) D001\nEND');
   await fs.writeFile(path.join(root,'.inform-symbols.json'),JSON.stringify({signals:{'OGU#(1)':{name:'Sollposition',description:'Output'}}}));
   const rows=new Map((await readSymbolCatalog(root)).rows.map(row=>[row.key,row]));
   assert.equal(rows.get('IGU#(1)').userGroup.start,1);
   const output=rows.get('OGU#(1)');assert.equal(output.name,'Sollposition');assert.equal(output.userGroup.start,369);assert.equal(output.userGroup.length,32);
   assert.equal(output.usages.length,1);assert.equal(output.readable,true);assert.equal(output.writable,false);
-  assert.equal(rows.get('OGU#(2)').readable,false);assert.match(rows.get('OGU#(3)').reason,/USRGRPOUT.DAT fehlt/);
+  assert.equal(rows.get('OGU#(2)').readable,false);assert.match(rows.get('OGU#(3)').reason,/USRGRPOT.DAT fehlt/);
 });
 
 test('user group display selects signed DInt or unsigned DWord without changing the raw bits', () => {

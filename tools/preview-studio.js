@@ -36,7 +36,7 @@ if (process.argv.includes('--user-input-groups')) {
   for (const userGroup of groups) state.engineering.symbols.rows.push({key:userGroup.key,address:userGroup.key,type:'IGU',name:userGroup.name,description:'',usages:[],userGroup});
 }
 if (process.argv.includes('--user-output-groups')) {
-  const { groups } = require('../src/user-input-groups').parseUserOutputGroups('//USRGRPOUT 1\n///NAME Sollposition\n369,32,0\n//USRGRPOUT 2\n///NAME Handshake\n7,10,0\n//USRGRPOUT 3\n///NAME Reserve\n0,0,0');
+  const { groups } = require('../src/user-input-groups').parseUserOutputGroups('//USRGRPOT 1\n///NAME Sollposition\n369,32,0\n//USRGRPOT 2\n///NAME Handshake\n7,10,0\n//USRGRPOT 3\n///NAME Reserve\n0,0,0');
   for (const userGroup of groups) state.engineering.symbols.rows.push({key:userGroup.key,address:userGroup.key,type:'OGU',name:userGroup.name,description:'',usages:[],userGroup});
 }
 const demoPositions = {

@@ -200,20 +200,20 @@ test('user input groups poll visible ranges, share bytes and invalidate values o
 });
 
 test('output group live and manual reads share output bytes and discard changed definitions',async t=>{
- const f=await visibleSymbolFixture(t),file=path.join(f.project.root,'USRGRPOUT.DAT');
- await fs.writeFile(file,'//USRGRPOUT 1\n///NAME Offset\n7,10,0\n//USRGRPOUT 2\n///NAME Empty\n0,0,0');
+ const f=await visibleSymbolFixture(t),file=path.join(f.project.root,'USRGRPOT.DAT');
+ await fs.writeFile(file,'//USRGRPOT 1\n///NAME Offset\n7,10,0\n//USRGRPOT 2\n///NAME Empty\n0,0,0');
  await f.engine.handle({action:'readSymbols',tab:'ios'},f.device);f.engine.setCatalogVisible(f.device,true,'ios');
  f.connect(true);f.keys(['OGU#(1)','OGU#(2)','OT#(8)'],'ios');f.read(async(_,args)=>args.index===1001?64:85);
  await f.poller.tick();assert.deepEqual(f.calls.map(c=>[c.operation,c.index]),[['readIO',1001],['readIO',1002]]);
  assert.equal(f.engine.view(f.device).symbolValues['OGU#(1)'].value,341);assert.equal(f.engine.view(f.device).symbolValues['OGU#(2)'],undefined);
  let release;f.advance(1000);f.read(()=>new Promise(resolve=>{release=resolve;}));const pending=f.poller.tick();assert.ok(release);
- await fs.writeFile(file,'//USRGRPOUT 1\n///NAME Wide\n2,32,0');
+ await fs.writeFile(file,'//USRGRPOT 1\n///NAME Wide\n2,32,0');
  await f.engine.handle({action:'readSymbols',tab:'ios'},f.device);release(255);await pending;
  assert.deepEqual(f.engine.view(f.device).symbolValues,{});
  f.read(async()=>255);await f.engine.handle({action:'readSymbolValue',key:'OGU#(1)',tab:'ios'},f.device);
  assert.equal(f.engine.view(f.device).symbolValues['OGU#(1)'].value,4294967295);
  assert.equal(f.calls.at(-1).index,1005);
- await fs.writeFile(file,'//USRGRPOUT 1\n0,0,0');
+ await fs.writeFile(file,'//USRGRPOT 1\n0,0,0');
  await assert.rejects(f.engine.handle({action:'readSymbolValue',key:'OGU#(1)',tab:'ios'},f.device));
  assert.equal(f.engine.view(f.device).symbolValues['OGU#(1)'],undefined);
 });
