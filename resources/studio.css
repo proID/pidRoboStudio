@@ -257,6 +257,7 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 .robot-diagnostic-grid { align-items:start; }
 .robot-diagnostic-card .robot-pose-modes { margin:8px 0 0; padding-top:8px; gap:6px; }
 .model-jog .hint { margin:6px 0 0; font-size:11px; }
+.model-jog .jog-status { height:18px; line-height:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .jog-footer { display:flex; justify-content:flex-end; }
 .model-jog button[aria-pressed=true], .robot-pose-modes button[aria-pressed=true] { background:var(--field); border-color:var(--accent); }
 .jog-axes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 10px; margin:6px 0; }

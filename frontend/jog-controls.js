@@ -5,7 +5,7 @@ export function createJogControls(model,{get,set,geometry,positions=()=>undefine
   const root=el('section');root.className='model-jog';root.setAttribute('aria-label','Modell bewegen · '+name);
   const toolbar=el('div'),header=el('div'),title=el('h3','Modell bewegen'),toggle=el('button'),joint=el('button','Joint'),linear=el('button','Linear'),controls=el('div'),axes=el('div'),message=el('p'),restore=el('button','Letzte Live-Pose');
   toolbar.className='jog-toolbar';restore.title='Auf letzte gültige Live-Pose setzen, Nachführung bleibt pausiert';
-  header.className=controls.className='actions';axes.className='jog-axes';message.className='hint';message.setAttribute('role','status');toggle.dataset.modelMode='true';joint.dataset.jogMode='joint';linear.dataset.jogMode='linear';header.append(title,toggle,joint,linear,el('span','Nur 3D-Modell'));
+  header.className=controls.className='actions';axes.className='jog-axes';message.className='hint jog-status';message.setAttribute('role','status');toggle.dataset.modelMode='true';joint.dataset.jogMode='joint';linear.dataset.jogMode='linear';header.append(title,toggle,joint,linear,el('span','Nur 3D-Modell'));
   let selected='joint',rows=[],signature,feedback='',holding,timer;
   function stop(){clearTimeout(timer);const prior=holding;holding=undefined;if(prior?.pointer!==undefined&&prior.button.hasPointerCapture?.(prior.pointer))prior.button.releasePointerCapture(prior.pointer);}
   const visibility=()=>{if(document.hidden)stop();};window.addEventListener('blur',stop);document.addEventListener('visibilitychange',visibility);
@@ -75,7 +75,7 @@ export function createJogControls(model,{get,set,geometry,positions=()=>undefine
     let coords,reason='';if(selected==='linear')try{const {tcp,reference}=jogReference(model,get(),data,tool.select.value===''?NaN:Number(tool.select.value),frame.select.value);const relative=reference.clone().invert().multiply(tcp),p=new Vector3().setFromMatrixPosition(relative),r=new Euler().setFromRotationMatrix(relative,'ZYX');coords=[...p.toArray().map(n=>n*1000),...[r.x,r.y,r.z].map(MathUtils.radToDeg)];}catch(error){reason=error.message;}
     const values=get();rows.forEach((row,i)=>{const distanceAxis=selected==='linear'?i<3:row.joint.type==='prismatic',v=selected==='linear'?coords?.[i]:(values[row.joint.name]??0)*(distanceAxis?1000:180/Math.PI);row.value.disabled=row.minus.disabled=row.plus.disabled=!editable()||!!reason;if(!row.dirty||document.activeElement!==row.value||row.value.disabled){row.dirty=false;row.value.value=Number.isFinite(v)?v.toFixed(2):'';}});
     if(holding&&!permitted(holding.button))stop();
-    restore.disabled=!editable()||!lastPose();message.textContent=feedback||positionReason||reason||(selected==='linear'&&frame.select.value==='tcp'?'TCP-Werte sind Versätze zur aktuellen Werkzeugpose.':following()?'Für lokale Schritte „Modell bewegen“ wählen.':'');message.hidden=!message.textContent;
+    restore.disabled=!editable()||!lastPose();message.textContent=feedback||positionReason||reason||(selected==='linear'&&frame.select.value==='tcp'?'TCP-Werte sind Versätze zur aktuellen Werkzeugpose.':following()?'Für lokale Schritte „Modell bewegen“ wählen.':'');message.title=message.textContent;
   }
   makeRows();return {root,update,dispose(){stop();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',visibility);}};
 }
