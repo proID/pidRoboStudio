@@ -98,15 +98,19 @@ class StudioService {
     await atomicJson(path.join(directory, 'report.json'), updated);
     return updated;
   }
-  // Explicit row recovery only; successful transfers use their existing receipt.
-  async refreshComparedFile(client, report, name, signal) {
+  // Explicit row comparison/recovery; successful transfers use their existing receipt.
+  async refreshComparedFile(client, report, name, signal, { allowNew = false } = {}) {
+    name = fileName(name);
     if (comparisonSkipReason(this.device, name)) throw new Error('Datei ist vom Vergleich ausgenommen. Markierung zuerst aufheben.');
-    if (report.kind !== 'compare' || !/^\d+-[a-f0-9]+$/.test(report.id) || report.root !== this.root || report.device.id !== this.device.id || report.device.host !== this.device.host || report.device.port !== this.device.port || !report.files.some(item => item.name === name)) throw new Error('Ungültiger Dateivergleich.');
-    checkAbort(signal); fileName(name);
-    const local = await localFiles(this.root, report.types), remote = await this.list(client, [name.split('.').pop()], signal);
+    if (report.kind !== 'compare' || !/^\d+-[a-f0-9]+$/.test(report.id) || report.root !== this.root || report.device.id !== this.device.id || report.device.host !== this.device.host || report.device.port !== this.device.port || (!allowNew && !report.files.some(item => item.name === name))) throw new Error('Ungültiger Dateivergleich.');
+    checkAbort(signal);
+    const types = [...new Set([...report.types, ...(allowNew ? [name.split('.').pop()] : [])])];
+    const local = await localFiles(this.root, types), remote = await this.list(client, [name.split('.').pop()], signal);
+    if (allowNew && !local.has(name) && !remote.has(name)) throw new Error('Ausgewählte Datei ist weder lokal noch online vorhanden.');
     const item = await this.compareFile(client, { name, localPath: local.get(name), online: remote.has(name), offline: local.has(name) }, path.join(this.storage, report.id), crypto.randomBytes(12).toString('hex'), signal);
     item.comparedAt = new Date().toISOString(); await new StudioStore(this).annotate({ files: [item] }); checkAbort(signal);
-    const updated = { ...report, updated: item.comparedAt, files: report.files.map(previous => previous.name === name ? item : previous) };
+    const files = new Map(report.files.map(previous => [previous.name, previous])); files.set(name, item);
+    const updated = { ...report, types, updated: item.comparedAt, files: [...files.values()], skipped: (report.skipped || []).filter(previous => previous.name !== name) };
     updated.state = updated.files.some(file => file.error) ? 'partial' : 'complete';
     await atomicJson(path.join(this.storage, report.id, 'report.json'), updated); return updated;
   }

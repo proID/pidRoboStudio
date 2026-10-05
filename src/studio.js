@@ -36,7 +36,7 @@ function registerStudio(context, vscode) {
   const poseInterval = () => vscode.workspace.getConfiguration('inform').get('hses.poseIntervalMs', 500);
   const poseSource = () => vscode.workspace.getConfiguration('inform').get('hses.poseSource', 'auto');
   const monitorInterval = () => vscode.workspace.getConfiguration('inform').get('hses.monitorIntervalMs', 1000);
-  let files = [], history = [];
+  let files = [], history = [], comparingFile;
   const log = vscode.window.createOutputChannel('pidRoboStudio');
   const treeChanged = new vscode.EventEmitter();
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 20);
@@ -66,7 +66,7 @@ function registerStudio(context, vscode) {
     status.text = `$(circuit-board) ${project.device()?.name || 'pidRoboStudio'}${connection?.state === 'online' ? ' · HSES' : ''}`;
     const nextTreeKey = JSON.stringify([project.data?.devices, project.activeId]);
     if (treeKey !== nextTreeKey) { treeKey = nextTreeKey; treeChanged.fire(); }
-    panel?.webview.postMessage({ type: 'state', state: { projectName: project.data?.name, root: project.root, devices: project.data?.devices || [], activeId: project.activeId, connection, busy, message, files, history, comparison: comparisons.get(project.activeId), plan: plans.get(project.activeId), engineering: engineering.view(project.device()), robot: robotTools.view(project.device()), mcp: mcp.view(), ...extra } });
+    panel?.webview.postMessage({ type: 'state', state: { projectName: project.data?.name, root: project.root, devices: project.data?.devices || [], activeId: project.activeId, connection, busy, message, files, history, comparingFile, comparison: comparisons.get(project.activeId), plan: plans.get(project.activeId), engineering: engineering.view(project.device()), robot: robotTools.view(project.device()), mcp: mcp.view(), ...extra } });
   }
   async function refresh() {
     if (project.device()) {
@@ -235,6 +235,16 @@ function registerStudio(context, vscode) {
           const current = session(device); requireOnline(current);
           comparisons.set(device.id, await current.run('Vergleichen', (client, signal) => service(device).compare(client, input.types, signal, input.names?.length ? input.names : undefined))); nextTab = 'compare'; break;
         }
+        case 'compareFile': {
+          const current = session(device); requireOnline(current);
+          const name = fileName(input.name), report = comparisons.get(device.id);
+          comparingFile = name; message = `${name}: Wird verglichen …`; publish();
+          const updated = await current.run('Datei vergleichen', (client, signal) => report
+            ? service(device).refreshComparedFile(client, report, name, signal, { allowNew: true })
+            : service(device).compare(client, [name.split('.').pop()], signal, [name]));
+          if (generation === actionEpoch && project.device() === device && comparisons.get(device.id) === report) comparisons.set(device.id, updated);
+          message = `${name}: Vergleich abgeschlossen.`; break;
+        }
         case 'setFileRule': {
           if (!['archivedJobs', 'comparisonExcludedFiles'].includes(input.rule) || typeof input.enabled !== 'boolean') throw new Error('Ungültige Dateimarkierung.');
           const name = fileName(input.name);
@@ -390,7 +400,7 @@ function registerStudio(context, vscode) {
       // Archive baseline restoration must finish before the folder switch can
       // terminate this host. Demo/import callbacks load metadata first.
       if (['archiveImport', 'demoProject'].includes(input.action) && project.root && project.root !== previousRoot) await openWorkspace(project.root);
-      if (!['connect', 'select', 'openProject', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames', 'rewire'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
+      if (!['connect', 'select', 'openProject', 'compareFile', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames', 'rewire'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
     } catch (error) {
       if (error.transferReport) {
         try { await updateTransferComparison(project.device(), error.transferReport); }
@@ -400,7 +410,7 @@ function registerStudio(context, vscode) {
       // Non-modal notifications resolve only when closed; never hold the action lock for that.
       void vscode.window.showErrorMessage(error.message);
     }
-    finally { working = false; try { await refresh(); } catch (error) { message = error.message; } if (['monitorStart','monitorRead','traceStart'].includes(input.action) && (!['diagnostics','robot'].includes(visibleTab) || panel?.visible === false)) engineering.pause(); publish({ showTab: viewGeneration === viewEpoch ? nextTab : undefined }); }
+    finally { working = false; comparingFile = undefined; try { await refresh(); } catch (error) { message = error.message; } if (['monitorStart','monitorRead','traceStart'].includes(input.action) && (!['diagnostics','robot'].includes(visibleTab) || panel?.visible === false)) engineering.pause(); publish({ showTab: viewGeneration === viewEpoch ? nextTab : undefined }); }
   }
   function requireOnline(current) {
     if (vscode.env.remoteName) throw new Error('HSES-Studio nur im lokalen VS-Code-Fenster verwenden.');

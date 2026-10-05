@@ -237,6 +237,96 @@ test('selected comparisons read only requested files regardless of type checkbox
   await assert.rejects(f.service.compare(f.client, ['JBI'], undefined, []), /auswählen/);
 });
 
+test('project file row comparison stays in place, reports progress and retains every project entry', async t => {
+  const f = await fixture(t), reads = [], download = f.client.download;
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), job(2));
+  await fs.writeFile(path.join(f.project.folder(), 'UNTOUCHED.DAT'), 'local');
+  f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+  const app = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'test-storage') });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' }); reads.length = 0;
+  const start = app.states.length, files = app.states.at(-1).files;
+  await app.handle({ action: 'compareFile', deviceId: 'r1', tab: 'files', name: 'TEST.JBI', names: ['UNTOUCHED.DAT'], types: ['DAT'] });
+  assert.deepEqual(app.notices, []); assert.deepEqual(reads, ['TEST.JBI']);
+  assert.ok(app.states.slice(start).every(state => !state.showTab), 'row comparison must not change the tab or clear selection');
+  assert.ok(app.states.slice(start).every(state => JSON.stringify(state.files) === JSON.stringify(files)), 'other project entries must remain throughout comparison');
+  assert.ok(app.states.slice(start).some(state => state.comparingFile === 'TEST.JBI' && state.busy));
+  const state = app.states.at(-1);
+  assert.equal(state.comparingFile, undefined);
+  assert.deepEqual(state.comparison.files.map(item => [item.name, item.status]), [['TEST.JBI', 'changed']]);
+  assert.equal(app.calls.filter(call => call[0] === 'vscode.diff').length, 0);
+  assert.equal(f.writes(), 0);
+});
+
+test('project file row comparisons update and extend one report while keeping unrelated results and snapshots', async t => {
+  const f = await fixture(t), reads = [], download = f.client.download;
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), job(1));
+  await fs.writeFile(path.join(f.project.folder(), 'OTHER.JBI'), job(2));
+  f.remote.set('OTHER.JBI', job(2));
+  f.client.download = async (...args) => { reads.push(args[0]); return download(...args); };
+  const app = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'test-storage') });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' });
+  await app.handle({ action: 'compare', deviceId: 'r1', types: ['JBI'] });
+  const before = app.states.at(-1).comparison;
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), job(3)); reads.length = 0;
+  await app.handle({ action: 'compareFile', deviceId: 'r1', tab: 'files', name: 'TEST.JBI' });
+  let report = app.states.at(-1).comparison;
+  assert.deepEqual(app.notices, []); assert.deepEqual(reads, ['TEST.JBI']);
+  assert.equal(report.id, before.id);
+  assert.equal(report.files.find(item => item.name === 'TEST.JBI').status, 'changed');
+  assert.deepEqual(report.files.find(item => item.name === 'OTHER.JBI'), before.files.find(item => item.name === 'OTHER.JBI'));
+  assert.deepEqual(await fs.readFile(before.files.find(item => item.name === 'TEST.JBI').offlineSnapshot), job(1));
+  await fs.writeFile(path.join(f.project.folder(), 'NEW.DAT'), 'new'); f.remote.set('NEW.DAT', Buffer.from('new')); reads.length = 0;
+  const previous = report;
+  await app.handle({ action: 'compareFile', deviceId: 'r1', tab: 'files', name: 'NEW.DAT', types: ['JBI'] });
+  report = app.states.at(-1).comparison;
+  assert.deepEqual(app.notices, []); assert.deepEqual(reads, ['NEW.DAT']);
+  assert.equal(report.id, before.id); assert.deepEqual(report.types, ['JBI', 'DAT']);
+  assert.equal(report.files.find(item => item.name === 'NEW.DAT').status, 'equal');
+  for (const item of previous.files) assert.deepEqual(report.files.find(row => row.name === item.name), item);
+  assert.deepEqual(app.states.at(-1).history.find(item => item.id === report.id).files, JSON.parse(JSON.stringify(report.files)));
+  await assert.rejects(f.service.refreshComparedFile(f.client, before, 'NEW.DAT'), /Ungültiger Dateivergleich/);
+});
+
+test('project file row comparison keeps unrelated results on read failure and recovers in the same row', async t => {
+  const f = await fixture(t), download = f.client.download;
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), job(1));
+  await fs.writeFile(path.join(f.project.folder(), 'NEW.DAT'), 'new'); f.remote.set('NEW.DAT', Buffer.from('new'));
+  const app = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'test-storage') });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' });
+  await app.handle({ action: 'compareFile', deviceId: 'r1', tab: 'files', name: 'TEST.JBI' });
+  const before = app.states.at(-1).comparison, start = app.states.length;
+  f.client.download = async () => { throw Error('Read failed'); };
+  await app.handle({ action: 'compareFile', deviceId: 'r1', tab: 'files', name: 'NEW.DAT' });
+  const failed = app.states.at(-1).comparison;
+  assert.equal(failed.id, before.id); assert.equal(failed.state, 'partial');
+  assert.deepEqual(failed.files[0], before.files[0]);
+  assert.equal(failed.files[1].status, 'error'); assert.equal(failed.files[1].error, 'Read failed');
+  f.client.download = download;
+  await app.handle({ action: 'compareFile', deviceId: 'r1', tab: 'files', name: 'NEW.DAT' });
+  const state = app.states.at(-1);
+  assert.equal(state.comparison.id, before.id); assert.equal(state.comparison.state, 'complete');
+  assert.deepEqual(state.comparison.files[0], before.files[0]);
+  assert.equal(state.comparison.files[1].status, 'equal'); assert.equal(state.comparison.files[1].error, undefined);
+  assert.equal(state.comparingFile, undefined); assert.equal(state.busy, false);
+  assert.ok(app.states.slice(start).every(update => !update.showTab)); assert.deepEqual(app.notices, []);
+});
+
+test('cancelling a project file row comparison clears progress without replacing previous results', async t => {
+  const f = await fixture(t), download = f.client.download;
+  await fs.writeFile(path.join(f.project.folder(), 'TEST.JBI'), job(1));
+  const app = await workspaceHarness(t, { folders: [f.root], client: f.client, storage: path.join(f.root, 'test-storage') });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' });
+  await app.handle({ action: 'compareFile', deviceId: 'r1', tab: 'files', name: 'TEST.JBI' });
+  const before = app.states.at(-1).comparison, start = app.states.length;
+  f.client.download = async (...args) => { await app.handle({ action: 'cancel', deviceId: 'r1' }); return download(...args); };
+  await app.handle({ action: 'compareFile', deviceId: 'r1', tab: 'files', name: 'TEST.JBI' });
+  const state = app.states.at(-1);
+  assert.deepEqual(state.comparison, before); assert.equal(state.comparingFile, undefined); assert.equal(state.busy, false);
+  assert.match(state.message, /abgebrochen/); assert.ok(app.states.slice(start).every(update => !update.showTab));
+  assert.deepEqual(state.history.find(item => item.id === before.id).files, JSON.parse(JSON.stringify(before.files)));
+  assert.equal(f.writes(), 0);
+});
+
 test('online picker downloads only chosen files and cancellation downloads nothing', async t => {
   for (const chosen of [undefined, [], [{ label: 'ONLY.DAT' }]]) {
     const f = await fixture(t), reads = [], download = f.client.download;

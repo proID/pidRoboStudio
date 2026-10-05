@@ -13,7 +13,7 @@ let tableScope;
 const tableRows = new Map();
 const labels = { equal: 'Gleich', changed: 'Geändert', 'online-only': 'Nur online', 'offline-only': 'Nur offline', error: 'Fehler', prepared: 'Vorbereitet', unchanged: 'Unverändert', verified: 'Verifiziert', failed: 'Fehlgeschlagen', uncertain: 'Ungewiss', acknowledged: 'Bestätigt', 'verification-mismatch': 'Rückleseabweichung', uploading: 'Wird übertragen', complete: 'Abgeschlossen', partial: 'Teilergebnis', cancelled: 'Abgebrochen', running: 'Läuft', validating: 'Wird geprüft' };
 const $ = id => document.getElementById(id);
-Object.assign(labels, { archived: 'Archiviert · Referenzjob', excluded: 'Vom Vergleich ausgeschlossen', 'not-compared': 'Noch nicht verglichen' });
+Object.assign(labels, { archived: 'Archiviert · Referenzjob', excluded: 'Vom Vergleich ausgeschlossen', 'not-compared': 'Noch nicht verglichen', comparing: 'Wird verglichen …' });
 const element = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
 const send = (action, extra = {}) => api.postMessage({ action, deviceId: state.activeId, types: [...document.querySelectorAll('#types input:checked')].map(input => input.value), names: [...selected], tab, ...extra });
 function button(text, action) { const node = element('button', text); node.disabled = !!state.busy; node.onclick = action; return node; }
@@ -101,6 +101,10 @@ function render() {
   }
   if(advanced)return;
   let data = tab === 'files' ? state.files : tab === 'compare' ? state.comparison?.files || [] : tab === 'plan' ? state.plan?.files || [] : state.history;
+  if (tab === 'files') {
+    const compared = new Map((state.comparison?.files || []).map(item => [item.name, item]));
+    data = data.map(item => ({ status: 'not-compared', ...compared.get(item.name), ...item }));
+  }
   if (tab === 'compare') {
     const entries = new Map(data.map(item => [item.name, item]));
     for (const name of [...(state.comparison?.skipped || []).map(item => item.name), ...(device?.archivedJobs || []), ...(device?.comparisonExcludedFiles || [])]) {
@@ -108,7 +112,7 @@ function render() {
     }
     data = [...entries.values()];
   }
-  if (['files', 'compare'].includes(tab)) data = data.map(item => ({ ...item, archived: !!device?.archivedJobs?.includes(item.name), excluded: !!device?.comparisonExcludedFiles?.includes(item.name) }));
+  if (['files', 'compare'].includes(tab)) data = data.map(item => ({ ...item, comparing: item.name === state.comparingFile, archived: !!device?.archivedJobs?.includes(item.name), excluded: !!device?.comparisonExcludedFiles?.includes(item.name) }));
   const skippedCount = data.filter(item => item.archived || item.excluded).length;
   if (tab === 'compare' && !showSkipped) data = data.filter(item => !item.archived && !item.excluded);
   if (['files', 'compare'].includes(tab)) {
@@ -142,7 +146,7 @@ function render() {
     boxCell.append(box); const name = element('td', item.name); if (item.error) name.append(element('small', item.error));
     if (item.transferNote) name.append(element('small', item.transferNote));
     const skipped = item.archived || item.excluded;
-    const status = item.archived ? 'archived' : item.excluded ? 'excluded' : item.status || item.state || 'offline-only';
+    const status = item.comparing ? 'comparing' : item.archived ? 'archived' : item.excluded ? 'excluded' : item.status || item.state || 'offline-only';
     if (item.archived && item.excluded) name.append(element('small', 'Zusätzlich vom Vergleich ausgeschlossen'));
     if (item.semantic?.categories?.length) name.append(element('small', item.semantic.categories.join(' · ')));
     const statusCell = element('td', labels[status] || status, status);
@@ -162,15 +166,15 @@ function render() {
     }
     if (tab === 'files') {
       actions.append(button('Öffnen', () => send('openFile', { name: item.name })));
-      for (const [label, action] of [['Vergleichen', 'compare'], ['Vom Roboter laden', 'download']]) {
-        const node = button(label, () => send(action, { names: [item.name] }));
+      for (const [label, action] of [['Vergleichen', 'compareFile'], ['Vom Roboter laden', 'download']]) {
+        const node = button(label, () => send(action, { name: item.name, names: [item.name] }));
         node.dataset.fileAction = action; node.setAttribute('aria-label', `${label}: ${item.name}`); actions.append(node);
       }
     }
     if (tab === 'compare' && !skipped && item.status === 'not-compared') {
-      const node = button('Jetzt vergleichen', () => send('compare', { names: [item.name] })); node.dataset.fileAction = 'compare'; actions.append(node);
+      const node = button('Jetzt vergleichen', () => send('compareFile', { name: item.name, names: [item.name] })); node.dataset.fileAction = 'compareFile'; actions.append(node);
     }
-    if (tab === 'compare' && !skipped && item.status !== 'not-compared' && !item.error) actions.append(button('Unterschied', () => send('diff', { name: item.name, kind: 'compare' })));
+    if (['files', 'compare'].includes(tab) && !skipped && item.status !== 'not-compared' && !item.error) actions.append(button('Unterschied', () => send('diff', { name: item.name, kind: 'compare' })));
     if (tab === 'compare' && !skipped && item.status !== 'not-compared' && !item.error) actions.append(button('Inhalt', () => send('semantic', { name: item.name })));
     if (tab === 'compare' && !skipped && item.error) { const refresh = button('Datei aktualisieren', () => send('compareRefresh', { name: item.name, reportId: state.comparison.id })); refresh.dataset.transfer = 'compareRefresh'; actions.append(refresh); }
     if (tab === 'compare' && !skipped && !item.error && ['changed', 'online-only', 'offline-only'].includes(item.status)) {

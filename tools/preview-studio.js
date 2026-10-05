@@ -109,6 +109,19 @@ window.previewMessages = []; function acquireVsCodeApi() { return { postMessage:
   if (message.action === 'saveDevice') { const id = message.mode === 'create' ? crypto.randomUUID().replaceAll('-','').slice(0,12) : message.device.id; const device = { ...demo.devices.find(item => item.id === id), ...message.device, folder: message.device.folder || defaultDeviceFolder(message.device.name), id }; demo.devices = demo.devices.filter(item => item.id !== id).concat(device); demo.activeId = id; demo.closeEditor = true; }
   if (message.action === 'compare') { demo.showTab = 'compare'; demo.comparison = { id: 'preview-comparison', kind: 'compare', state: 'complete', finished: new Date().toISOString(), types: message.types, files: [{ name: 'MAIN.JBI', status: 'equal', online: true, offline: true }, { name: 'HANDLING.JBI', status: 'changed', online: true, offline: true }, { name: 'VARNAME.DAT', status: 'online-only', online: true, offline: false }, { name: 'LOCAL.JBI', status: 'offline-only', online: false, offline: true }] }; }
   if (message.action === 'compare') { const device = demo.devices.find(d => d.id === demo.activeId); const files = demo.comparison.files.filter(f => !message.names?.length || message.names.includes(f.name)); const reason = name => device.archivedJobs?.includes(name) ? 'archived' : device.comparisonExcludedFiles?.includes(name) ? 'excluded' : undefined; demo.comparison.skipped = files.filter(f => reason(f.name)).map(f => ({name:f.name,reason:reason(f.name)})); demo.comparison.files = files.filter(f => !reason(f.name)); }
+  if (message.action === 'compareFile') {
+    delete demo.showTab; demo.busy = true; demo.comparingFile = message.name;
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', state: JSON.parse(JSON.stringify(demo)) } }));
+    setTimeout(() => {
+      const previous = demo.comparison || { id: 'preview-comparison', kind: 'compare', state: 'complete', types: [], files: [], skipped: [] };
+      const entries = new Map(previous.files.map(item => [item.name, item]));
+      entries.set(message.name, { name: message.name, status: message.name === 'HANDLING.JBI' ? 'changed' : 'equal', online: true, offline: true });
+      demo.comparison = { ...previous, finished: new Date().toISOString(), types: [...new Set([...previous.types, message.name.split('.').pop()])], files: [...entries.values()] };
+      demo.busy = false; delete demo.comparingFile;
+      window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', state: JSON.parse(JSON.stringify(demo)) } }));
+    }, 150);
+    return;
+  }
   demoSymbolPolling(); setTimeout(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', state: JSON.parse(JSON.stringify(demo)) } })); delete demo.showTab; delete demo.closeEditor; }, 0);
 } }; }`;
 const server = http.createServer((req, res) => {
