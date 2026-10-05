@@ -15,7 +15,7 @@ const job = value => Buffer.from(`/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\nSET I0
 async function workspaceHarness(t, { folders = [], remembered, global = new Map(), startup = false, client, engineeringFactory, robotFactory, storage = os.tmpdir(), confirmation = async () => undefined, picker = async () => undefined, rewireFactory } = {}) {
   const vm = require('node:vm'), { createRequire } = require('node:module');
   const source = path.resolve(__dirname, '../src/studio.js'), realRequire = createRequire(source);
-  const project = new StudioProject(), commands = new Map(), calls = [], notices = [], subscriptions = [], state = new Map(), states = [], contents = new Map();
+  const project = new StudioProject(), commands = new Map(), calls = [], notices = [], information = [], subscriptions = [], state = new Map(), states = [], contents = new Map();
   if (remembered) state.set('studio.projectRoot', remembered);
   let handle, selected, viewChange, testPanel, panels = 0, reveals = 0, inputName = 'New project'; const disposable = { dispose() {} };
   const uri = file => ({ scheme: file.startsWith('inform-snapshot:') ? 'inform-snapshot' : 'file', fsPath: file, toString: () => file });
@@ -25,6 +25,7 @@ async function workspaceHarness(t, { folders = [], remembered, global = new Map(
   const vscode = { EventEmitter: class { fire() {} dispose() {} }, StatusBarAlignment: { Left: 1 }, ViewColumn: { One: 1 }, Uri: { file: uri, parse: uri, joinPath: (_, name) => uri(name) },
     window: { createOutputChannel: () => ({ ...disposable, appendLine() {} }), createStatusBarItem: () => ({ ...disposable, show() {} }), registerTreeDataProvider: () => disposable,
       showErrorMessage: message => { notices.push(message); }, showOpenDialog: async () => selected ? [uri(selected)] : undefined, showInputBox: async () => inputName,
+      showInformationMessage: message => { information.push(message); return new Promise(() => {}); },
       showWarningMessage: confirmation,
       showQuickPick: picker,
       createWebviewPanel: () => { panels++; return testPanel = { visible: true, onDidChangeViewState(fn) { viewChange=fn; }, dispose() {}, reveal() { reveals++; }, webview: { asWebviewUri: u => u, postMessage(message) { states.push(message.state); }, onDidReceiveMessage: fn => { handle = fn; } }, onDidDispose() {} }; } },
@@ -43,7 +44,7 @@ async function workspaceHarness(t, { folders = [], remembered, global = new Map(
   const memento = map => ({ get: key => map.get(key), update: async (key, value) => { if (value === undefined) map.delete(key); else map.set(key, value); } });
   loaded.exports.registerStudio({ subscriptions, extensionUri: uri(rootForTest()), globalStorageUri: uri(storage), workspaceState: memento(state), globalState: memento(global) }, vscode);
   t.after(() => { for (const s of subscriptions) s.dispose?.(); });
-  return { project, calls, notices, state, states, global, vscode, contents, scope: scopeModule.exports, command: name => commands.get(name)(), panels: () => panels, reveals: () => reveals, visibility: visible => { testPanel.visible=visible; viewChange(); }, show: () => commands.get('inform.studio.open')(), choose: file => { selected = file; }, handle: input => handle(input) };
+  return { project, calls, notices, information, state, states, global, vscode, contents, scope: scopeModule.exports, command: name => commands.get(name)(), panels: () => panels, reveals: () => reveals, visibility: visible => { testPanel.visible=visible; viewChange(); }, show: () => commands.get('inform.studio.open')(), choose: file => { selected = file; }, handle: input => handle(input) };
 }
 function rootForTest() { return path.resolve(__dirname, '..'); }
 
@@ -402,6 +403,72 @@ test('opening a Studio project opens its actual folder and restores Studio after
   const restarted = await workspaceHarness(t, { folders: [chosen], global });
   for (let i = 0; i < 100 && restarted.panels() === 0; i++) await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(restarted.project.root, chosen); assert.equal(restarted.panels(), 1); assert.equal(global.size, 0); assert.equal(restarted.notices.length, 0);
+});
+
+test('startup opens a project with its last robot deleted and reports the removal once without blocking', async t => {
+  const f = await fixture(t);
+  await fs.rm(f.project.robotFolder(), { recursive: true });
+  const app = await workspaceHarness(t, { folders: [f.root] }); await app.show();
+  assert.equal(app.project.root, await fs.realpath(f.root));
+  assert.deepEqual(app.project.data.devices, []);
+  assert.equal(app.states.at(-1).projectName, 'Test');
+  assert.equal(app.states.at(-1).activeId, undefined);
+  assert.deepEqual(app.information, ['Ein Roboter wurde entfernt: Robot 1. Die Projektdatei wurde aktualisiert.']);
+  assert.deepEqual(app.notices, []);
+  await app.handle({ action: 'refresh' }); await app.show();
+  assert.equal(app.information.length, 1);
+  assert.equal(app.states.at(-1).busy, false);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(f.root, 'proinform.project.json'), 'utf8')).devices, []);
+});
+
+test('manual opening in the same workspace repairs deleted robots and shows one notification', async t => {
+  const [old, chosen] = await emptyProjects(t);
+  const target = new StudioProject(); await target.open(chosen);
+  await target.saveDevice(device); const deleted = target.device();
+  await target.saveDevice({ ...device, id: 'r2', name: 'Robot 2', folder: 'Robots/Robot 2/Data', readOnly: true });
+  await fs.rm(target.robotFolder(deleted), { recursive: true });
+  const app = await workspaceHarness(t, { folders: [path.dirname(old)], remembered: old }); await app.show();
+  app.choose(path.join(chosen, 'proinform.project.json')); await app.handle({ action: 'openProject' });
+  assert.equal(app.project.root, await fs.realpath(chosen));
+  assert.deepEqual(app.project.data.devices.map(d => d.id), ['r2']);
+  assert.equal(app.states.at(-1).activeId, 'r2');
+  assert.equal(app.information.length, 1); assert.match(app.information[0], /Ein Roboter wurde entfernt: Robot 1/);
+  assert.deepEqual(app.notices, []);
+  await app.handle({ action: 'openProject' });
+  assert.equal(app.information.length, 1);
+  assert.equal(app.states.at(-1).busy, false);
+});
+
+test('folder-switch preflight defers manifest repair and the single combined notification until restart', async t => {
+  const [old, chosen] = await emptyProjects(t), global = new Map();
+  const target = new StudioProject(); await target.open(chosen);
+  await target.saveDevice(device);
+  await target.saveDevice({ ...device, id: 'r2', name: 'Robot 2', folder: 'Robots/Robot 2/Data' });
+  for (const device of target.data.devices) await fs.rm(target.robotFolder(device), { recursive: true });
+  const manifest = path.join(chosen, 'proinform.project.json'), original = await fs.readFile(manifest, 'utf8');
+  const first = await workspaceHarness(t, { folders: [old], global }); await first.show(); first.choose(manifest);
+  await first.handle({ action: 'openProject' });
+  assert.ok(first.calls.some(([name]) => name === 'vscode.openFolder'));
+  assert.equal(first.project.root, old);
+  assert.equal(await fs.readFile(manifest, 'utf8'), original);
+  assert.deepEqual(first.notices, []); assert.deepEqual(first.information, []);
+  const restarted = await workspaceHarness(t, { folders: [chosen], global }); await restarted.show();
+  assert.equal(restarted.project.root, chosen); assert.deepEqual(restarted.project.data.devices, []);
+  assert.deepEqual(restarted.information, ['2 Roboter wurden entfernt: Robot 1, Robot 2. Die Projektdatei wurde aktualisiert.']);
+  assert.deepEqual(restarted.notices, []);
+  assert.deepEqual(JSON.parse(await fs.readFile(manifest, 'utf8')).devices, []);
+});
+
+test('repair respects unsaved project JSON in the editor', async t => {
+  const f = await fixture(t), app = await workspaceHarness(t, { folders: [f.root] }); await app.show();
+  const manifest = path.join(f.root, 'proinform.project.json'), original = await fs.readFile(manifest, 'utf8');
+  await fs.rm(f.project.robotFolder(), { recursive: true });
+  app.vscode.workspace.textDocuments.push({ uri: app.vscode.Uri.file(manifest), isDirty: true });
+  app.choose(manifest); await app.handle({ action: 'openProject' });
+  assert.equal(await fs.readFile(manifest, 'utf8'), original);
+  assert.deepEqual(app.information, []);
+  assert.match(app.notices[0], /ungespeicherte Änderungen/);
+  assert.equal(app.project.device().id, 'r1');
 });
 
 test('an empty window opens the selected project folder; matching and enclosing workspaces do not reload', async t => {

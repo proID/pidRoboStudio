@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { StudioProject, TYPES, localFiles, defaultDeviceFolder, dataFile, validateProject } = require('../src/studio-project');
+const { StudioProject, PROJECT_FILE, TYPES, localFiles, defaultDeviceFolder, dataFile, validateProject } = require('../src/studio-project');
 const { StudioService, hash } = require('../src/studio-service');
 const { exportArchive, importArchive, StudioStore } = require('../src/studio-store');
 const { readSymbolCatalog } = require('../src/studio-symbols');
@@ -40,6 +40,90 @@ test('new projects create project docs and freely named robot data/docs; editing
   await assert.rejects(project.saveDevice({ ...robot, id: 'r2' }), /überlappen/);
   for (const folder of ['Doku', 'Robots/R1/Doks', 'Robots/R1/doku/sub']) assert.throws(() => validateProject({ version: 1, name: 'X', devices: [{ ...robot, folder }] }));
   assert.throws(() => validateProject({ version: 1, name: 'X', devices: [{ ...robot, folder: 'Robots/R1/Data' }, { ...robot, id: 'r2', folder: 'Robots/R1/Other' }] }), /überlappen/);
+});
+
+test('opening removes deleted robots, preserves remaining manifest fields and only reports removals once', async t => {
+  const { root, project } = await fixture(t);
+  const removed = project.device();
+  await project.saveDevice({ ...robot, id: 'r2', name: 'Loader', readOnly: false, watches: ['B9'] });
+  const retained = project.device();
+  const manifest = path.join(root, PROJECT_FILE);
+  const original = JSON.parse(await fs.readFile(manifest, 'utf8'));
+  original.custom = { note: 'keep project metadata' };
+  original.devices[1].custom = 'keep robot metadata';
+  await fs.writeFile(manifest, JSON.stringify(original));
+  await fs.rm(project.robotFolder(removed), { recursive: true });
+  project.select(removed.id);
+
+  const report = await project.open(root);
+  assert.deepEqual(report.removedDevices, [removed]);
+  assert.equal(project.root, await fs.realpath(root));
+  assert.equal(project.activeId, retained.id);
+  assert.deepEqual(project.data.devices, [retained]);
+  assert.deepEqual(JSON.parse(await fs.readFile(manifest, 'utf8')), { ...original, devices: [original.devices[1]] });
+  await assert.rejects(fs.stat(project.robotFolder(removed)), { code: 'ENOENT' });
+  assert.deepEqual((await project.open(root)).removedDevices, []);
+  await project.saveDevice({ ...retained, name: 'Renamed' });
+});
+
+test('opening an empty project after deleting all robots persists every removal in one report', async t => {
+  const { root, project } = await fixture(t);
+  await project.saveDevice({ ...robot, id: 'r2', name: 'Loader', folder: 'legacy/loader' });
+  const removed = [...project.data.devices];
+  for (const device of removed) await fs.rm(project.robotFolder(device), { recursive: true });
+  const report = await project.open(root);
+  assert.deepEqual(report.removedDevices, removed);
+  assert.deepEqual(project.data.devices, []);
+  assert.equal(project.activeId, undefined);
+  assert.equal(project.device(), undefined);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(root, PROJECT_FILE), 'utf8')).devices, []);
+  assert.deepEqual((await new StudioProject().open(root)).removedDevices, []);
+});
+
+test('open preflight skips missing robots without changing the manifest; unsaved manifests block repair', async t => {
+  const { root, project } = await fixture(t);
+  const manifest = path.join(root, PROJECT_FILE), original = await fs.readFile(manifest, 'utf8');
+  const removed = project.device();
+  await fs.rm(project.robotFolder(), { recursive: true });
+  const candidate = new StudioProject();
+  assert.deepEqual((await candidate.open(root, { persistMissingDevices: false })).removedDevices, [removed]);
+  assert.deepEqual(candidate.data.devices, []);
+  assert.equal(await fs.readFile(manifest, 'utf8'), original);
+  await assert.rejects(project.open(root, { dirty: file => file === manifest }), /ungespeicherte/i);
+  assert.equal(await fs.readFile(manifest, 'utf8'), original);
+  assert.equal(project.device(), removed);
+});
+
+test('missing robots do not hide invalid directories or replace externally changed manifests', async t => {
+  const { root, project } = await fixture(t);
+  const removed = project.device();
+  await project.saveDevice({ ...robot, id: 'r2', name: 'Loader' });
+  const manifest = path.join(root, PROJECT_FILE), original = await fs.readFile(manifest, 'utf8');
+  await fs.rm(project.robotFolder(removed), { recursive: true });
+  const folder = project.folder();
+  await fs.rm(folder, { recursive: true });
+  await fs.writeFile(folder, 'not a directory');
+  await assert.rejects(project.open(root), /Ungültiger Ordner/);
+  assert.equal(await fs.readFile(manifest, 'utf8'), original);
+  await fs.unlink(folder); await fs.mkdir(folder);
+  const ensure = project.ensureDeviceFolders.bind(project);
+  const external = JSON.stringify({ ...JSON.parse(original), name: 'Externally edited' });
+  t.mock.method(project, 'ensureDeviceFolders', async (...args) => {
+    await ensure(...args);
+    await fs.writeFile(manifest, external);
+  });
+  await assert.rejects(project.open(root), /extern geändert/);
+  assert.equal(await fs.readFile(manifest, 'utf8'), external);
+});
+
+test('dangling robot directory links are rejected without pruning their manifest entries', async t => {
+  const { root, project } = await fixture(t);
+  const manifest = path.join(root, PROJECT_FILE), original = await fs.readFile(manifest, 'utf8');
+  const folder = project.robotFolder();
+  await fs.rm(folder, { recursive: true });
+  await fs.symlink(path.join(root, 'missing-target'), folder, process.platform === 'win32' ? 'junction' : 'dir');
+  await assert.rejects(project.open(root), /Verknüpfung/);
+  assert.equal(await fs.readFile(manifest, 'utf8'), original);
 });
 
 test('full downloads sort controller bytes by type and name imports use DAT; repeated downloads keep backups', async t => {

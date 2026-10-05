@@ -105,12 +105,16 @@ function registerStudio(context, vscode) {
     if (withWorkspace) {
       // Validate before switching windows, while keeping the old project selected
       // if the user cancels VS Code's unsaved-editor prompt.
-      const candidate = new StudioProject(); await candidate.open(root); root = candidate.root;
+      const candidate = new StudioProject(); await candidate.open(root, { persistMissingDevices: false }); root = candidate.root;
       if (!await containsProject(root)) { await openWorkspace(root); return; }
     }
     resetSessions();
-    await project.open(root);
+    const { removedDevices } = await project.open(root, { dirty });
     if (await containsProject(project.root)) await context.workspaceState.update('studio.projectRoot', project.root);
+    if (removedDevices.length) {
+      message = `${removedDevices.length === 1 ? 'Ein Roboter wurde' : `${removedDevices.length} Roboter wurden`} entfernt: ${removedDevices.map(device => device.name).join(', ')}. Die Projektdatei wurde aktualisiert.`;
+      void vscode.window.showInformationMessage(message);
+    }
     await refresh();
     if (withWorkspace) await openWorkspace(project.root);
   }

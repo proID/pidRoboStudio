@@ -92,21 +92,44 @@ async function atomicJson(file, value) {
   try { await fs.rename(temp, file); } catch (error) { await fs.unlink(temp).catch(() => {}); throw error; }
 }
 
+// Distinguish removed folders from inaccessible paths and dangling links.
+async function deviceFolderExists(root, folder) {
+  let directory = root;
+  for (const part of path.relative(root, path.resolve(root, folder)).split(path.sep).filter(Boolean)) {
+    directory = path.join(directory, part);
+    let stat;
+    try { stat = await fs.lstat(directory); }
+    catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+    if (stat.isSymbolicLink() || !stat.isDirectory() || !inside(root, await fs.realpath(directory))) throw new Error('Ungültiger Ordner oder symbolische Verknüpfung: ' + directory);
+  }
+  return true;
+}
+
 class StudioProject extends EventEmitter {
   constructor() { super(); this.root = undefined; this.data = undefined; this.activeId = undefined; }
-  async open(root) {
+  async open(root, { persistMissingDevices = true, dirty = () => false } = {}) {
     const actual = await fs.realpath(root);
-    const data = validateProject(JSON.parse(await fs.readFile(path.join(actual, PROJECT_FILE), 'utf8')));
+    const manifest = path.join(actual, PROJECT_FILE), source = await fs.readFile(manifest, 'utf8');
+    const original = JSON.parse(source), data = validateProject(original), removedDevices = [];
     for (const device of data.devices) {
-      const directory = await fs.realpath(path.resolve(actual, device.folder));
-      if (!inside(actual, directory)) throw new Error('Geräteordner verweist außerhalb des Projekts.');
+      if (!await deviceFolderExists(actual, device.folder)) removedDevices.push(device);
     }
+    const removedIds = new Set(removedDevices.map(device => device.id));
+    data.devices = data.devices.filter(device => !removedIds.has(device.id));
+    const repair = persistMissingDevices && removedDevices.length > 0;
+    if (repair && dirty(manifest)) throw new Error('Projektdatei hat ungespeicherte Änderungen. Vor dem erneuten Öffnen speichern.');
     await ensureDirectory(actual, path.join(actual, 'Doku'));
     await ensureDirectory(actual, path.join(actual, 'Robots'));
     for (const device of data.devices) await this.ensureDeviceFolders(actual, device);
+    if (repair) {
+      if (dirty(manifest)) throw new Error('Projektdatei hat ungespeicherte Änderungen. Vor dem erneuten Öffnen speichern.');
+      if (await fs.readFile(manifest, 'utf8') !== source) throw new Error('Projektdatei wurde extern geändert. Projekt neu öffnen.');
+      await atomicJson(manifest, { ...original, devices: original.devices.filter(device => !removedIds.has(device.id)) });
+    }
     this.root = actual; this.data = data;
     if (!data.devices.some(device => device.id === this.activeId)) this.activeId = data.devices[0]?.id;
     this.emit('change');
+    return { removedDevices };
   }
   async ensureDeviceFolders(root, device) {
     const directory = await ensureDirectory(root, path.resolve(root, device.folder));
