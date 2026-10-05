@@ -92,15 +92,25 @@ test('diagnostic tab starts recurring reads only when connected and discards a l
  engine.setVisible(d,true);await poller.tick();assert.equal(reads,4);connected=false;await poller.tick();assert.equal(engine.view(d).enabled,false);
 });
 
-test('visible viewer reads every connected robot even when the selected robot is offline, and stops on hide/disconnect',async t=>{
+test('visible viewer loads each robot mapping and reads connected robots while the selection is offline, stopping on hide/disconnect',async t=>{
+ const {importModel,saveMapping}=require('../src/robot-model');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-live-multi-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const first=await startSimulator({filePort:0,monitorPort:0}),second=await startSimulator({filePort:0,monitorPort:0});t.after(()=>first.close());t.after(()=>second.close());
  const devices=[first,second,{}].map((sim,i)=>({id:'r'+i,host:'127.0.0.1',port:sim.filePort,monitorPort:sim.monitorPort,profile:'yrc1000micro',readOnly:true}));
  const sessions=new Map(devices.map(d=>[d.id,new RobotSession(d,undefined,async()=>async()=>{})]));t.after(()=>{for(const s of sessions.values())s.dispose();});
  await sessions.get('r0').connect();await sessions.get('r1').connect();
+ for(const [i,d] of devices.slice(0,2).entries()){
+  const folder=path.join(root,d.id);await fs.mkdir(folder);
+  const urdf=path.join(folder,'source.urdf');await fs.writeFile(urdf,`<robot name="${d.id}"><link name="base"/><link name="tip"/><joint name="axis${i}" type="continuous"><parent link="base"/><child link="tip"/><axis xyz="0 0 1"/></joint></robot>`);
+  await importModel(urdf,folder,folder);await saveMapping(folder,{confirmed:true,group:1,joints:[{name:'axis'+i,scales:[(i+1)*0.000001,0,0,0,0,0,0,0],offset:i*0.1}]});
+ }
  const poller=new LivePoller({autoStart:false,now:()=>Number.MAX_SAFE_INTEGER});t.after(()=>poller.dispose());
- const studio=createRobotTools({project:{activeId:'r2',data:{devices},device:()=>devices[2]},vscode:{window:{}},session:d=>sessions.get(d.id),publish(){},poller,poseSource:()=> 'hses'});t.after(()=>studio.dispose());
+ const studio=createRobotTools({project:{root,activeId:'r2',data:{devices},device:()=>devices[2],folder:d=>path.join(root,d.id)},vscode:{window:{}},session:d=>sessions.get(d.id),publish(){},poller,poseSource:()=> 'hses'});t.after(()=>studio.dispose());
  studio.setVisible(devices,true);await poller.tick();await poller.tick();
- for(const d of devices.slice(0,2)){assert.equal(studio.view(d).enabled,true);assert.equal(studio.view(d).live.quality,'good');}
+ for(const [i,d] of devices.slice(0,2).entries()){
+  const state=studio.view(d);assert.equal(state.enabled,true);assert.equal(state.live.quality,'good');assert.equal(state.live.modelQuality,'good');assert.equal(state.model.name,d.id);
+  assert.deepEqual(state.live.joints,{['axis'+i]:i*0.1+state.live.pulses[0]*(i+1)*0.000001});
+ }
  assert.equal(studio.view(devices[2]).enabled,false);
  studio.pause(devices[0]);sessions.get('r0').disconnect();const firstCount=first.requests.length,secondCount=second.requests.length;
  await poller.tick();assert.equal(first.requests.length,firstCount);assert.ok(second.requests.length>secondCount);assert.equal(studio.view(devices[1]).enabled,true);
