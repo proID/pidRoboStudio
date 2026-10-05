@@ -193,6 +193,14 @@ function registerStudio(context, vscode) {
     }
     if (input.action === 'monitorStop') { engineering.pause(); sessions.get(project.activeId)?.cancel(); publish(); return; }
     if (input.action === 'traceStop') { await engineering.handle(input, project.device()); publish(); return; }
+    if (input.action === 'disconnectAll') {
+      if(!panel||input.deviceId!==project.activeId)return;
+      actionEpoch++;connectingAll?.disconnect();mcp.cancel();
+      engineering.pause();robotTools.pause();
+      for(const device of project.data.devices)robotTools.setManual?.(device,true);
+      for(const item of sessions.values())item.disconnect();
+      message='Alle Roboter getrennt';publish();return;
+    }
     if (input.action === 'cancel' || input.action === 'disconnect') {
       actionEpoch++;
       connectingAll?.disconnect();

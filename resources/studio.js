@@ -61,12 +61,14 @@ function render() {
     $('connect').dataset.action = connected ? 'disconnect' : 'connect';
     ['connect', 'compare', 'prepare', 'download', 'downloadPick', 'downloadAll', 'editDevice', 'graph', 'importNames', 'rewire', 'openLadder'].forEach(id => $(id).disabled = busy);
     $('connect').disabled = !connected && busy;
-    const allConnected = state.devices.every(item => {
+    const anyConnected = state.devices.some(item => {
       const current = item.id === state.activeId ? connection : state.liveDevices?.find(live => live.id === item.id)?.connection;
-      return current?.state === 'online' && current.connected !== false;
+      return current?.connected ?? current?.state === 'online';
     });
-    $('connectAll').disabled = busy || allConnected;
-    $('connectAll').title = allConnected ? 'Alle Roboter sind verbunden' : 'Alle Roboter im Projekt verbinden';
+    $('connectAll').textContent = anyConnected ? 'Alle trennen' : 'Alle verbinden';
+    $('connectAll').dataset.action = anyConnected ? 'disconnectAll' : 'connectAll';
+    $('connectAll').disabled = busy && !anyConnected;
+    $('connectAll').title = anyConnected ? 'Alle Roboterverbindungen beenden' : 'Alle Roboter im Projekt verbinden';
     ['compare', 'prepare', 'download', 'downloadPick', 'downloadAll', 'importNames'].forEach(id => $(id).disabled ||= connection.state !== 'online');
     $('disconnect').disabled = connection.state === 'offline' && !busy;
     $('apply').disabled = busy || device.readOnly !== false || state.plan?.state !== 'prepared' || connection.state !== 'online';

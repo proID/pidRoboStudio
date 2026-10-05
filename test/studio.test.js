@@ -819,10 +819,13 @@ test('connect all skips online robots, continues after a failure, preserves sele
  const connections=new Map(h.states.at(-1).liveDevices.map(d=>[d.id,d.connection.state]));assert.equal(connections.get('r1'),'online');assert.equal(connections.get('r2'),'unknown');assert.equal(connections.get('r3'),'online');
  fail=false;reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});assert.deepEqual(reads,['r2']);assert.match(h.states.at(-1).message,/3\/3 Roboter verbunden/);
  reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});assert.deepEqual(reads,[]);
+ await h.handle({action:'disconnectAll',deviceId:'stale'});assert.ok(h.states.at(-1).liveDevices.every(d=>d.connection.connected));
+ await h.handle({action:'disconnectAll',deviceId:'r1'});assert.equal(h.project.activeId,'r1');assert.ok(h.states.at(-1).liveDevices.every(d=>d.connection.state==='offline'&&!d.connection.connected));assert.match(h.states.at(-1).message,/Alle Roboter getrennt/);
+ reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});assert.deepEqual(reads,['r1','r2','r3']);
 });
 
 test('cancel and disconnect abort an in-flight connection to an unselected robot and do not connect later targets',async t=>{
- for(const action of ['cancel','disconnect']){
+ for(const action of ['cancel','disconnect','disconnectAll']){
    const f=await fixture(t),reads=[];let entered=false,aborted=false;
    for(const id of ['r2','r3'])await f.project.saveDevice({...device,id,name:id,folder:'robots/'+id});
    const h=await workspaceHarness(t,{folders:[f.root],client:d=>({list:async(_,signal)=>{reads.push(d.id);if(d.id!=='r2')return [];entered=true;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{aborted=true;reject(new Error('Abgebrochen'));},{once:true}));}})});

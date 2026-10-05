@@ -98,11 +98,11 @@ window.previewMessages = []; function acquireVsCodeApi() { return { postMessage:
   if (message.action === 'mcpStart') demo.mcp.running=true;
   if (message.action === 'mcpStop') demo.mcp.running=false;
   if (message.action === 'hsesExecute') { demo.robot.result={operation:message.operation,args:message.args,state:'synthetic-read'}; }
-  if (['connect','connectAll','disconnect'].includes(message.action)) {
+  if (['connect','connectAll','disconnect','disconnectAll'].includes(message.action)) {
     demo.liveDevices ||= demo.devices.map(d=>({id:d.id,connection:d.id===demo.activeId?demo.connection:{state:'offline',connected:false},engineering:{...demo.engineering},robot:{...demo.robot}}));
-    for(const item of demo.liveDevices)if(message.action==='connectAll'||item.id===demo.activeId)item.connection={state:message.action==='disconnect'?'offline':'online',connected:message.action!=='disconnect',lastSeen:new Date().toISOString()};
+    for(const item of demo.liveDevices)if(['connectAll','disconnectAll'].includes(message.action)||item.id===demo.activeId)item.connection={state:message.action.startsWith('disconnect')?'offline':'online',connected:!message.action.startsWith('disconnect'),lastSeen:new Date().toISOString()};
     demo.connection=demo.liveDevices.find(d=>d.id===demo.activeId).connection;
-    if(message.action==='disconnect')demo.robot.manual=true;
+    if(message.action==='disconnect')demo.robot.manual=true;if(message.action==='disconnectAll')demo.liveDevices.forEach(item=>{item.robot.manual=true;item.robot.enabled=false;});
   }
   if (message.action === 'monitorStart' || message.action === 'monitorRead') { demo.engineering.enabled = message.action === 'monitorStart'; demo.engineering.sample = { at: new Date().toISOString(), finished: new Date().toISOString(), quality: 'good', status: { teach: true, running: false, servo: false, alarm: false }, job: { name: 'MAIN', line: 2 }, system: { model: 'Demo', software: 'Synthetic', parameters: '1.0' }, values: [{ key: 'B9', name: 'Zähler', value: 7, quality: 'good', at: new Date().toISOString() }] }; }
   if (message.action === 'monitorStop') { demo.engineering.enabled = false; demo.engineering.sample = { quality: 'unknown', values: [] }; }
