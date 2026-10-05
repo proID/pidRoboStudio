@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show sequential I/O numbers above logical Ladder addresses and signal names below them, including names from the robot's .inform-symbols.json and the Yaskawa manual.
+- Add a read-only Ladder Online view using the associated Studio robot connection, with live contact/coil bits, register values and green active signal paths through series and parallel branches; clear unknown, interrupted or expired values and pause hidden editors.
+
 - Preserve the last axis values and automatic tool/TCP display when switching to local model mode; label the retained sample as paused and resume tracking only from fresh reads.
 
 - Select named local P variables and job positions for the 3D model, apply their saved frame and tool automatically, and recognize storage-file User Frame codes correctly.
