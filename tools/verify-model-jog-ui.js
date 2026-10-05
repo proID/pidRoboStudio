@@ -15,11 +15,16 @@ async page => {
     assert(document.querySelector('[data-jog-axis]').disabled,'Live following must disable manual axes');
     document.querySelector('[data-robot-manual="r1"]').click();await wait();
     assert(demo.liveDevices[0].robot.manual&&!demo.liveDevices[1].robot.manual,'Pause only the chosen robot');
+    const panel=document.querySelector('.model-jog'),card=panel.closest('.robot-diagnostic-card');
+    assert(card?.dataset.deviceId==='r1','Compact jog controls must belong to the selected robot card');
+    assert(panel.getBoundingClientRect().height<220,'Jog controls must stay compact');
+    assert([...document.querySelectorAll('.robot-diagnostic-card')].every(n=>n.getBoundingClientRect().bottom<document.querySelector('.project-scene').getBoundingClientRect().top),'Plant view must sit below every robot card');
     const previousMessages=previewMessages.length;
     document.querySelector('.model-jog [aria-label="joint_1_s plus"]').click();
     assert(joint()==='1.00°','Joint step must change the local model');
     assert(previewMessages.length===previousMessages,'Joint step must not emit backend/robot commands');
     action({action:'select',id:'r2'});await wait();assert(tab==='robot','Robot selection must preserve Live view');
+    assert(!document.querySelector('[data-device-id="r1"] .model-jog'),'Previous robot must not retain controls targeting another robot');
     action({action:'select',id:'r1'});await wait();assert(joint()==='1.00°','Manual pose must survive selection');
     assert(JSON.stringify(swatches())===JSON.stringify(colors),'Colors must stay assigned to their robots');
     for(const target of ['files','positions','control']){
@@ -36,6 +41,7 @@ async page => {
     assert(document.querySelector('[data-jog-axis="X"]').disabled,'Missing TCP must disable Linear');
     action({action:'robotCubesLoad'});await wait();document.querySelector('[data-jog-mode="joint"]').click();
     document.querySelector('[data-robot-follow="r1"]').click();await wait();
+    assert(document.querySelector('.model-jog').parentNode.hidden,'Live following must collapse the jog section');
     demo.robot.live={quality:'good',at:new Date().toISOString(),joints:{joint_1_s:.2},tool:0};emit();
     assert(joint()==='11.46°','Live following must resume from fresh data');
     document.querySelector('[data-robot-manual="r1"]').click();await wait();
@@ -45,5 +51,5 @@ async page => {
     return {tabsPreserved:4,cubeColors:colors,manualPoseRetained:true,localCommandsOnly:true,framesValidated:true,latePoseIgnored:true};
   });
   console.log(JSON.stringify(result));
-  await page.screenshot({path:'tmp/model-jog-ui.png',fullPage:true});
+  await page.screenshot({path:'output/playwright/model-jog-ui.png',fullPage:true});
 }

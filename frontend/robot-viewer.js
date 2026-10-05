@@ -122,7 +122,8 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
   if(!robotRoot){
     robotRoot=el('div');pulseView=livePulses();
     const stage=el('div',undefined,'live-robot-layout'),liveHost=el('section',undefined,'live-diagnostics'),liveContent=el('div');liveContent.dataset.robotLive='true';liveHost.append(el('h3','Live-Diagnose'),liveContent);stage.append(liveHost);robotRoot.append(stage);
-    try{modelPanel=scenePanel();stage.append(viewer.jog,modelPanel);}catch(e){viewer?.dispose();viewer=undefined;robotRoot.append(hint('3D-Ansicht nicht verfügbar: '+e.message));}
+    const jogFallback=el('div');jogFallback.dataset.robotJogFallback='true';stage.append(jogFallback);
+    try{modelPanel=scenePanel();stage.append(modelPanel);}catch(e){viewer?.dispose();viewer=undefined;robotRoot.append(hint('3D-Ansicht nicht verfügbar: '+e.message));}
   }
   robotRoot.className=c.tab==='robot'?'live-robot-view':'robot-scene-view';const host=robotRoot.querySelector('[data-robot-live]');if(host)host.parentNode.hidden=c.tab!=='robot';
   if(!pulseView.root.parentNode){const toggle=robotAction('Live-Achsen lesen','robotLive');toggle.dataset.liveToggle='true';robotRoot.append(fold('Live-Achsen · Messwerte',hint('Verbundene Roboter werden automatisch gelesen, solange der 3D-Viewer aktiv ist.'),pulseView.root,toggle,robotAction('Pose einmal lesen','robotRead')));}
@@ -132,6 +133,9 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
   robotRoot.querySelectorAll('[data-robot-action]').forEach(b=>{if(b.dataset.liveToggle){b.dataset.robotAction=c.state.robot?.enabled?'robotStop':'robotLive';b.textContent=c.state.robot?.enabled?'Live anhalten':'Live-Achsen lesen';b.onclick=()=>send(b.dataset.robotAction);}const action=b.dataset.robotAction;b.disabled=action==='robotStop'?!c.state.robot?.enabled:!!c.state.busy||(['robotRead','robotLive','robotGeometryRead'].includes(action)&&c.state.connection?.state!=='online');});
   const sample=c.state.robot?.live||{quality:'unknown'};pulseView.update(sample,c.state.robot?.enabled);viewer?.live(sample);viewer?.geometry(geometryData,sample);
   if(c.tab==='robot')window.pidEngineering?.render(c);
+  const fallback=robotRoot.querySelector('[data-robot-jog-fallback]');fallback.hidden=c.tab==='robot';
+  const jogHost=c.tab==='robot'?window.pidEngineering?.jogHost?.(c.state.activeId):fallback;
+  if(viewer?.jog&&jogHost&&viewer.jog.parentNode!==jogHost)jogHost.replaceChildren(viewer.jog);
   if(!requestKey&&!c.state.busy){requestKey=key;send('robotLoad');}
 }
 window.addEventListener('message',event=>{const m=event.data;if(m.type==='robotProjectScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){projectSceneData=m.scene;render(context);return;}if(m.type==='robotGeometry'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){geometryData=m.geometry;const item=projectSceneData?.robots.find(r=>r.id===m.deviceId);if(item)item.geometry=m.geometry;render(context);return;}if(m.type==='robotScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){sceneData=m.scene;render(context);return;}if(m.type==='robotModel'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){dispose();model=m.model;values=savedPose(model);render(context);}});

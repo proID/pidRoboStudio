@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Place compact local jog controls inside the selected robot's diagnosis tile, collapse them while following live data, and keep the plant viewer directly below all robot tiles.
+
 - Preserve the current tab and 3D camera when selecting another robot. Load saved cubes for every project robot with distinct colors, placement offsets and individual visibility.
 - Add per-robot local model mode with Joint and Linear steps in robot base, TCP and loaded User Frames. Retain manual poses across selection and tab changes, pause only that model's tracking, and resume from fresh live data on request.
 

@@ -244,17 +244,28 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 .project-robots>.hint{max-width:540px}.project-robots .scene-models label{justify-content:flex-start}
 .project-robots .scene-models .actions{gap:6px}
 .live-robot-view .live-robot-layout,.robot-scene-view .live-robot-layout{display:block}.project-scene .robot-viewport{height:clamp(380px,55vh,760px)}
-.model-jog { border:1px solid var(--border); border-radius:5px; background:var(--panel); padding:12px; margin:0 0 12px; }
-.model-jog h3 { margin:0 auto 0 0; }
-.model-jog .actions { flex-wrap:wrap; gap:8px; align-items:center; }
-.model-jog label { display:inline-flex; gap:6px; align-items:center; }
+.model-jog { container-type:inline-size; border:1px solid var(--border); border-radius:5px; background:var(--panel); padding:8px; margin:0 0 8px; max-width:580px; }
+.model-jog h3 { margin:0; font-size:12px; }
+.jog-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+.model-jog .actions { flex-wrap:wrap; gap:5px; align-items:center; margin:0; }
+.model-jog label { display:inline-flex; gap:4px; align-items:center; font-size:11px; }
+.model-jog button,.model-jog select { font-size:11px; padding:3px 6px; min-height:26px; }
+.model-jog select { max-width:180px; }
+.jog-toolbar span { color:var(--muted); font-size:10px; }
+.robot-jog-host .model-jog { border:0; padding:0; margin:8px 0 0; }
+.robot-jog-host .model-jog h3,.robot-jog-host [data-model-mode] { display:none; }
+.robot-diagnostic-grid { align-items:start; }
+.robot-diagnostic-card .robot-pose-modes { margin:8px 0 0; padding-top:8px; gap:6px; }
+.model-jog .hint { margin:6px 0 0; font-size:11px; }
+.jog-footer { display:flex; justify-content:flex-end; }
 .model-jog button[aria-pressed=true], .robot-pose-modes button[aria-pressed=true] { background:var(--field); border-color:var(--accent); }
-.jog-axes { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; margin:12px 0; }
-.jog-axis-label { display:flex; justify-content:space-between; gap:6px; font-size:12px; }
-.jog-axis-label span { overflow-wrap:anywhere; }
-.jog-axis-label output { font-variant-numeric:tabular-nums; white-space:nowrap; }
-.jog-axis-buttons { display:flex; gap:4px; margin-top:5px; }
-.jog-axis-buttons button { flex:1; font-size:17px; min-height:32px; }
+.jog-axes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 10px; margin:6px 0; }
+.jog-axis { display:grid; grid-template-columns:minmax(20px,1fr) 26px minmax(52px,1.2fr) 26px; gap:3px; align-items:center; }
+.jog-axis-label { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.jog-axis output { font-size:11px; text-align:center; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.jog-axis button { padding:0; font-size:15px; }
+@container (max-width:500px) { .jog-axes { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container (max-width:310px) { .jog-axes { grid-template-columns:minmax(0,1fr); } }
 .robot-color { display:inline-block; flex-shrink:0; width:10px; height:10px; border-radius:2px; }
 .robot-pose-modes { border-top:1px solid var(--border); padding-top:8px; flex-wrap:wrap; }
 .robot-pose-modes span { margin-right:auto; }
