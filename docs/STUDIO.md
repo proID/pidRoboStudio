@@ -16,7 +16,7 @@ Neu in 0.5.1: [Live-Pulse ohne Kalibrierungsblockade, stabile Oberfläche und ei
 
 Neu in 0.5.0: mitgelieferte [HC20-/HC20DTP-Modelle](ROBOT-3D.md) und [MCP für KI-Clients mit Bestätigung in der IDE](MCP.md).
 
-Seit 0.2.2 heißt die Anwendung **pidRoboStudio**. Die technische Erweiterungs-ID `local.yaskawa-inform`, Befehle und Einstellungen unter `inform.*` sowie `proinform.project.json` bleiben kompatibel. Beim Wechsel vom bisherigen portablen Paket nach dem Schließen die vorhandene `data`-Ablage übernehmen; dadurch bleiben Profile und Historie erhalten. Die Binärdatei des zugrunde liegenden Code-OSS-Pakets heißt weiterhin `VSCodium.exe`; der Einstieg ist `pidRoboStudio.cmd`.
+Seit 0.2.2 heißt die Anwendung **pidRoboStudio**. Die technische Erweiterungs-ID `local.yaskawa-inform`, Befehle und Einstellungen unter `inform.*` sowie `proinform.project.json` bleiben kompatibel. Beim Wechsel vom bisherigen portablen Paket nach dem Schließen die vorhandene `data`-Ablage übernehmen; dadurch bleiben Profile und Historie erhalten. Die Binärdatei des zugrunde liegenden Code-OSS-Pakets heißt weiterhin `VSCodium.exe`; der Einstieg ist **`pidRoboStudio.exe`** mit PIDVISION-Symbol. Die bisherige `pidRoboStudio.cmd` bleibt als Weiterleitung für vorhandene Verknüpfungen erhalten.
 
 Neu in 0.4.0: [URDF/WebGL und Live-Achsen](ROBOT-3D.md) sowie [HSES-Steuerung und genaue Grenzen](HSES-CAPABILITIES.md).
 
@@ -24,7 +24,7 @@ Seit 0.3.0: [Live-Diagnose, Traces, Basisstände, Semantik, Positionen und Proje
 
 ## Start
 
-Windows x64: `dist/pidRoboStudio-0.5.8-win32-x64.zip` vollständig in einen beschreibbaren Ordner entpacken und `pidRoboStudio.cmd` starten. Editor, INFORM-Erweiterung, Studio und YMConnect-Laufzeit sind enthalten; eine vorhandene VS-Code-Installation ist nicht erforderlich. Einstellungen und Historie liegen in der portablen `data`-Ablage. Beim Start wird Studio geöffnet, ohne automatisch eine Roboterverbindung aufzubauen.
+Windows x64: das aktuelle ZIP aus `dist/` vollständig in einen beschreibbaren Ordner entpacken und **`pidRoboStudio.exe` per Doppelklick starten**. Es öffnet sich kein CMD-Fenster. Für einen Start vom Desktop eine Verknüpfung zur EXE anlegen; die EXE nicht aus dem Programmordner herauskopieren. Editor, INFORM-Erweiterung, Studio und YMConnect-Laufzeit sind enthalten; eine vorhandene VS-Code-Installation ist nicht erforderlich. Einstellungen und Historie liegen in der portablen `data`-Ablage. Beim Start wird Studio geöffnet, ohne automatisch eine Roboterverbindung aufzubauen.
 
 Alternativ `yaskawa-inform-0.5.8.vsix` in VS Code installieren und **INFORM: pidRoboStudio öffnen** ausführen. Das INFORM-Symbol in der Aktivitätsleiste enthält zusätzlich den Gerätebaum und die bestehenden Projekt-/Variablenansichten.
 

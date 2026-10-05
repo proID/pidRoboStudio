@@ -501,6 +501,8 @@
     "studio:build": "npm run build:assets && npm run build:native && node tools/build-studio.js",
     "build:assets": "node tools/build-hc20.js && node tools/build-assets.js",
     "build:native": "node tools/build-native.js",
+    "build:launcher": "node tools/build-native.js --launcher-only",
+    "test:launcher": "npm run build:launcher && node --test test/launcher.test.js",
     "prepackage": "npm run build:assets && npm run build:native"
   },
   "devDependencies": {

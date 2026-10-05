@@ -28,7 +28,7 @@ Neu: **Live & 3D → HC20-Modell wählen** lädt die mitgelieferten ROS-Industri
 
 **INFORM: pidRoboStudio öffnen** öffnet die Geräte- und Projektoberfläche: Roboterprofile mit eigenen Quellordnern, Verbinden/Trennen, „Alles laden“, Online/Offline-Vergleich nach Dateityp, schreibgeschützte Diffs, Transfer-Vorschau und Sicherungsverlauf. Neue Geräte sind standardmäßig **nur lesend**. Es erfolgt keine automatische Roboterverbindung.
 
-Zusätzlich zur VSIX gibt es ein eigenständig startbares Windows-x64-Paket auf Code-OSS-/VSCodium-Basis: `dist/pidRoboStudio-0.5.8-win32-x64.zip` entpacken und `pidRoboStudio.cmd` starten. VS Code muss dafür nicht installiert sein. Dies ist ein internes portables Pilotpaket; signierter Installer und automatische Updates gehören noch nicht dazu.
+Zusätzlich zur VSIX gibt es ein eigenständig startbares Windows-x64-Paket auf Code-OSS-/VSCodium-Basis: Das aktuelle ZIP aus `dist/` vollständig entpacken und **`pidRoboStudio.exe` per Doppelklick starten**. Der Starter trägt das PIDVISION-Symbol und öffnet kein CMD-Fenster. Für den Desktop eine Verknüpfung zur EXE erstellen; die EXE selbst muss im vollständigen Programmordner bleiben. VS Code muss dafür nicht installiert sein. Dies ist ein internes portables Pilotpaket; signierter Installer und automatische Updates gehören noch nicht dazu.
 
 Neu in 0.5.1: Live-Pulse funktionieren auch ohne bestätigte 3D-Zuordnung. Die Oberfläche behält Zeichenfläche und Eingabefelder bei Live-Updates. Achsen werden standardmäßig alle 500 ms, Diagnosedaten alle 1.000 ms gelesen; Soll-/Istintervall und Abfragedauer sind sichtbar. Einstellungen: `inform.hses.poseIntervalMs` und `inform.hses.monitorIntervalMs`. Ursachen und Messungen: `docs/LIVE-UPDATES.md`.
 

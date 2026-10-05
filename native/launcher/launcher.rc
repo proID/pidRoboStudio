@@ -1,0 +1,30 @@
+#include <windows.h>
+#include "launcher-version.h"
+
+1 ICON "pidRoboStudio.ico"
+
+1 VERSIONINFO
+FILEVERSION LAUNCHER_VERSION
+PRODUCTVERSION LAUNCHER_VERSION
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040704b0"
+        BEGIN
+            VALUE "FileDescription", "pidRoboStudio Starter\0"
+            VALUE "FileVersion", LAUNCHER_VERSION_TEXT
+            VALUE "InternalName", "pidRoboStudio\0"
+            VALUE "OriginalFilename", "pidRoboStudio.exe\0"
+            VALUE "ProductName", "pidRoboStudio\0"
+            VALUE "ProductVersion", LAUNCHER_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x407, 1200
+    END
+END
