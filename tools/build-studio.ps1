@@ -26,6 +26,8 @@ $product.win32AppUserModelId = 'pidRoboStudio'
 # Keep upstream assets and notices, but never use upstream update services for a modified product.
 foreach ($property in @('updateUrl','extensionsGallery')) { $product.PSObject.Properties.Remove($property) }
 $product | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $productPath -Encoding utf8
+& node (Join-Path $PSScriptRoot 'brand-studio.js') $destination
+if ($LASTEXITCODE -ne 0) { throw 'Windows taskbar branding failed.' }
 $extension = Join-Path $app 'extensions\proinform'
 New-Item -ItemType Directory -Path $extension | Out-Null
 foreach ($entry in @('src','resources','schemas','syntaxes','snippets','docs','package.json','language-configuration.json','README.md','CHANGELOG.md','LICENSE')) {

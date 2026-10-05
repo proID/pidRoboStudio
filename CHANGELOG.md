@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply the PID icon to running Windows app windows and taskbar relaunch metadata, including later windows and pinned shortcuts.
+
 - Monitor user output groups from USRGRPOUT.DAT under Engineering → I/Os → OGU, with live values, per-group DInt/DWord display and raw hexadecimal values; share output-byte reads while retaining read-only access and definition validation.
 
 - Select DInt (signed 32-bit) or DWord (unsigned 32-bit) for each user input group's live display; remember the selection per project and robot while preserving raw hexadecimal values.
