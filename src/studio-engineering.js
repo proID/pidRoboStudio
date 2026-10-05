@@ -187,10 +187,14 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
           if (!catalog.rows.some(r => r.key === input.key && r.writable)) throw new Error('Adresse nicht zum Schreiben freigegeben.');
         }
         const entries = catalogWrite ? [symbolWrite(input.key,input.value,device.profile)] : prepareWatchWrites(input.entries, state.watches, device.profile);
-        const yes = await vscode.window.showWarningMessage(
-          entries.length + (catalogWrite ? ' Wert(e) auf ' : ' Watchwert(e) auf ') + device.name + ' · ' + device.host + ':' + (device.monitorPort || 10040) + ' schreiben?',
-          { modal: true, detail: entries.map(item => item.key + ' = ' + JSON.stringify(item.args.value)).join('\n') + '\n\nWerte werden nacheinander geschrieben und zurückgelesen. Bei einem Fehler wird abgebrochen; bereits geschriebene Werte bleiben bestehen.' }, 'Schreiben');
-        if (yes !== 'Schreiben') return targetTab;
+        // Enter in the variable catalog is the explicit write action.
+        const variableWrite = catalogWrite && /^write(?:B|I|D|R|S|P|BP|EX)$/.test(entries[0].operation);
+        if (!variableWrite) {
+          const yes = await vscode.window.showWarningMessage(
+            entries.length + (catalogWrite ? ' Wert(e) auf ' : ' Watchwert(e) auf ') + device.name + ' · ' + device.host + ':' + (device.monitorPort || 10040) + ' schreiben?',
+            { modal: true, detail: entries.map(item => item.key + ' = ' + JSON.stringify(item.args.value)).join('\n') + '\n\nWerte werden nacheinander geschrieben und zurückgelesen. Bei einem Fehler wird abgebrochen; bereits geschriebene Werte bleiben bestehen.' }, 'Schreiben');
+          if (yes !== 'Schreiben') return targetTab;
+        }
         const validate = signal => {
           if (generation !== epoch || project.device() !== device || signal?.aborted) throw new Error('Schreibauftrag abgebrochen oder Geräteauswahl geändert.');
           requireOnline(session(device));
