@@ -32,7 +32,7 @@ test('including a robot added after scene materialization keeps its displayed 2 
  await updateProjectRobot(project,'r3',{included:true});assert.deepEqual((await readProjectScene(project)).robots[2].position,before.position);
 });
 class Element{
- constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.value='';}
+ constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.dataset={};this.style={};this.value='';}
  set value(v){this._value=String(v);}get value(){return this._value;}
  setAttribute(k,v){this.attributes[k]=v;}
  append(...nodes){for(const node of nodes){node.remove();node.parent=this;this.children.push(node);}}
@@ -59,6 +59,19 @@ async function editor(t){
  const descendants=n=>[n,...n.children.flatMap(descendants)],row=ui.root.children.find(n=>n.className==='scene-models').children[0];
  return {THREE,scene,ui,item,robot,row,loaded,report:message=>{loaded.errors.push(message);onError(message);},disposals:()=>disposals,geometry:()=>{const group=robot.parent;return group.children.find(n=>n!==robot&&n.children.some(child=>child.isMesh));},status:()=>row.children.at(-1).textContent,descendants};
 }
+test('project cubes include hidden robots, use distinct colors and place base/User Frame geometry once',async t=>{
+ const THREE=await import('three'),kinematics=await import('../frontend/kinematics.mjs'),jog=await import('../frontend/model-jog.mjs');
+ const {createProjectCubes}=await frontend('project-cubes.js',{three:THREE,'./kinematics.mjs':kinematics,'./model-jog.mjs':jog});
+ const scene=new THREE.Scene(),messages=[],ui=createProjectCubes(scene,(...args)=>messages.push(args));t.after(()=>ui.dispose());
+ const model=require('../src/robot-model').parseUrdf('<robot name="base"><link name="base"/></robot>');
+ const geometry={cubes:[{id:1,frame:'base',min:[0,0,0],max:[100,100,100]},{id:2,frame:'user:1',min:[0,0,0],max:[100,100,100]},{id:3,frame:'user:99',min:[0,0,0],max:[100,100,100]}],frames:[{id:1,pose:[1000,0,0,0,0,0]}],settings:{basePose:[100,0,0,0,0,0]}};
+ const data={robots:[{id:'r1',name:'One',model,geometry,included:true,position:[0,0,0],rotation:[0,0,0]},{id:'r2',name:'Two',model,geometry,included:false,position:[2000,1000,0],rotation:[0,0,90]}]};ui.update(data);
+ const one=scene.getObjectByName('r1-cube-1'),two=scene.getObjectByName('r2-cube-2');
+ assert.notEqual(one.children[0].material.color.getHex(),two.children[0].material.color.getHex());
+ assert.ok(two.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(2,2.1,0))<1e-12);assert.equal(scene.getObjectByName('r2-cube-3').visible,false);
+ const checkbox=ui.root.children[0].children[1].children[0];checkbox.checked=false;checkbox.onchange();assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))),['robotCubeVisibility',{id:'r2',visible:false}]);assert.equal(scene.getObjectByName('project-cubes-r2').visible,false);
+ const original=one.children[0].material.color.getHex();ui.update({...data,robots:[{...data.robots[0],included:false},{...data.robots[1],included:true}]});assert.equal(scene.getObjectByName('r1-cube-1').children[0].material.color.getHex(),original);
+});
 test('secondary base and link STEP attachments follow robot placement exactly once, refresh and dispose',async t=>{
  const u=await editor(t),worldPosition=object=>{u.scene.updateMatrixWorld(true);return object.getWorldPosition(new u.THREE.Vector3());};
  const base=u.geometry(),tool=u.robot.links.tool.children[0];

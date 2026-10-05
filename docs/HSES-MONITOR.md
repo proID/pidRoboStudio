@@ -27,9 +27,9 @@ Quellen für die eigenständige Implementierung:
 
 Physisch geprüft wurden Status, Job, Systeminformation, B/I sowie einzelne IN/OT-Bits am freigegebenen YRC1000micro. Der finale Antwortblock wurde anhand des tatsächlichen Headers verifiziert. Die übrigen Decoder und Fehlerfälle sind mit lokalen UDP-Fixtures getestet. Die Verfügbarkeit einzelner Felder und Adressbereiche hängt vom Controller und dessen Konfiguration ab.
 
-## User Input/Output Groups aus USRGRPIN.DAT und USRGRPOUT.DAT
+## User Input/Output Groups aus USRGRPIN.DAT und USRGRPOT.DAT
 
-Die gleiche Anzeige steht für **User Output Groups** unter **Engineering → I/Os → OGU · User Output Groups** bereit. Deren lokale `USRGRPOUT.DAT` enthält `//USRGRPOUT n`, Namen und `Start,Länge,Zusatzfeld`. Startadressen beziehen sich auf `OT#(1)`–`OT#(4096)` und werden auf HSES-Ausgangsbytes 1001–1512 abgebildet. Die DInt-/DWord-Auswahl wird für Ein- und Ausgangsgruppen unabhängig gespeichert. Auch Ausgangsgruppen sind in dieser Ansicht ausschließlich lesbar; Definitionen, ungültige Bereiche und unterbrochene Abfragen werden wie bei Eingangsgruppen behandelt.
+Die gleiche Anzeige steht für **User Output Groups** unter **Engineering → I/Os → OGU · User Output Groups** bereit. Deren lokale `USRGRPOT.DAT` enthält `//USRGRPOT n`, Namen und `Start,Länge,Zusatzfeld`. Startadressen beziehen sich auf `OT#(1)`–`OT#(4096)` und werden auf HSES-Ausgangsbytes 1001–1512 abgebildet. Die DInt-/DWord-Auswahl wird für Ein- und Ausgangsgruppen unabhängig gespeichert. Auch Ausgangsgruppen sind in dieser Ansicht ausschließlich lesbar; Definitionen, ungültige Bereiche und unterbrochene Abfragen werden wie bei Eingangsgruppen behandelt.
 
 Unter **Engineering → I/Os → IGU · User Input Groups** liest der Symbolkatalog die lokale `USRGRPIN.DAT` des ausgewählten Roboters, auch aus dessen `Data/DAT`-Unterordner. Nach dem Laden oder Ändern der Datei **Aktualisieren** wählen. Bei verbundenem Roboter werden die sichtbaren, konfigurierten Gruppen automatisch gelesen; **Lesen** fragt die ausgewählte Gruppe einmal ab.
 

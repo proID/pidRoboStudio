@@ -10,7 +10,7 @@ export function toolHull(segments){
  }
  material.dispose();return root;
 }
-export function createControllerOverlays(scene,robot,model,send){
+export function createControllerOverlays(scene,robot,model,send,options={}){
  const root=el('section');root.className='controller-overlays';
  const controls=el('div');controls.className='actions overlay-switches';
  const info=el('p'),status=el('p'),tool=el('select'),cubeList=el('details'),frames=el('details');info.className=status.className='hint';status.setAttribute('role','status');tool.setAttribute('aria-label','Angezeigtes Werkzeug');
@@ -33,7 +33,7 @@ export function createControllerOverlays(scene,robot,model,send){
  const apply=el('button','Bezüge speichern');apply.onclick=()=>{try{const pose=key=>inputs[key].map(n=>n.value.trim()===''?NaN:Number(n.value)),a=pose('base'),b=pose('flange');if([...a,...b].some(n=>!Number.isFinite(n)||Math.abs(n)>1e7))throw new Error('Alle sechs Bezugswerte gültig ausfüllen.');Object.assign(config,{baseLink:base.value,flangeLink:flange.value,basePose:a,flangePose:b});drawCubes();drawTool(true);saved();}catch(e){status.textContent=e.message;}};frames.append(apply);
  root.append(controls,info,status,cubeList,frames);
  function reference(link,pose){const node=robot.links[link];if(!node)return;scene.updateWorldMatrix(true,true);return scene.matrixWorld.clone().invert().multiply(node.matrixWorld).multiply(poseMatrix(pose||[0,0,0,0,0,0]));}
- function visibility(){cubes.visible=config.cubes!==false;tcp.visible=config.tcp!==false&&!!tcp.userData.valid;hull.visible=config.toolInterference!==false&&!!hull.userData.valid;}
+ function visibility(){cubes.visible=options.cubes!==false&&config.cubes!==false;tcp.visible=config.tcp!==false&&!!tcp.userData.valid;hull.visible=config.toolInterference!==false&&!!hull.userData.valid;}
  function drawCubes(){
   clear(cubes);const basis=reference(config.baseLink,config.basePose),warnings=[];
   for(const c of data?.cubes||[]){if(config.hiddenCubes?.includes(c.id))continue;const frame=config.cubeFrames?.[c.id]??c.frame;const user=(data.frames||[]).find(f=>'user:'+f.id===frame);
@@ -43,7 +43,7 @@ export function createControllerOverlays(scene,robot,model,send){
   status.textContent=warnings.join(' · ');visibility();
  }
  function drawTool(force=false){
-  const fresh=live.quality==='good'&&Date.now()-Date.parse(live.at)<Math.max(5000,(live.intervalMs||500)*3),selected=config.tool==='auto'?(fresh?live.tool:undefined):config.tool;
+  const fresh=live.quality==='paused'||live.quality==='good'&&Date.now()-Date.parse(live.at)<Math.max(5000,(live.intervalMs||500)*3),selected=config.tool==='auto'?(fresh?live.tool:undefined):config.tool;
   const id=Number.isInteger(selected)?selected:undefined,poseAvailable=config.tool!=='auto'||(fresh&&!!live.joints);
   if(force||id!==toolId){clear(hull);toolId=id;const definition=data?.toolInterference?.find(t=>t.id===id);if(definition)hull.add(toolHull(definition.segments));}
   const matrix=reference(config.flangeLink,config.flangePose),definition=data?.tools?.find(t=>t.id===id);
@@ -52,7 +52,7 @@ export function createControllerOverlays(scene,robot,model,send){
   if(matrix){hull.matrix.copy(matrix);hull.matrixAutoUpdate=false;if(definition){tcp.matrix.copy(matrix).multiply(poseMatrix(definition.pose));tcp.matrixAutoUpdate=false;}}
   visibility();
   const count=cubes.children.length,total=data?.cubes?.length||0;
-  info.textContent=(data?data.source+(data.at?' · '+new Date(data.at).toLocaleString():''):'Noch keine Controllergeometrie geladen')+' · '+count+'/'+total+' Cube-Zonen · '+(id===undefined?'Werkzeug für Offline-Ansicht auswählen':'Tool '+id+(definition?' · TCP verfügbar':' · TCP fehlt')+(config.tool==='auto'?(poseAvailable?' · Live-Pose':' · Live-Pose nicht zugeordnet'):' · Modellpose'))+(!matrix?' · Werkzeugbezug fehlt':'')+(data?.warnings?.length?' · '+data.warnings.join(' · '):'');
+  info.textContent=(data?data.source+(data.at?' · '+new Date(data.at).toLocaleString():''):'Noch keine Controllergeometrie geladen')+' · '+count+'/'+total+' Cube-Zonen · '+(id===undefined?'Werkzeug für Offline-Ansicht auswählen':'Tool '+id+(definition?' · TCP verfügbar':' · TCP fehlt')+(config.tool==='auto'?(poseAvailable?live.quality==='paused'?' · Modellpose · Messwerte angehalten':' · Live-Pose':' · Live-Pose nicht zugeordnet'):' · Modellpose'))+(!matrix?' · Werkzeugbezug fehlt':'')+(data?.warnings?.length?' · '+data.warnings.join(' · '):'');
  }
  function rebuild(){
   tool.replaceChildren();const auto=el('option','Automatisch: Live-Werkzeug');auto.value='auto';tool.append(auto);

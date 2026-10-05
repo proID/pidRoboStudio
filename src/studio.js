@@ -74,7 +74,7 @@ function registerStudio(context, vscode) {
     const liveDevices = (project.data?.devices || []).map(device => {
       const connection = sessions.get(device.id)?.snapshot() || { state: 'offline', connected: false };
       const diagnostics = engineering.view(device), robot = robotTools.view(device);
-      return { id: device.id, connection, engineering: { enabled: diagnostics?.enabled, sample: diagnostics?.sample }, robot: { enabled: robot?.enabled, live: robot?.live } };
+      return { id: device.id, connection, engineering: { enabled: diagnostics?.enabled, sample: diagnostics?.sample }, robot: { enabled: robot?.enabled, manual: robot?.manual, lastPose: robot?.lastPose, live: robot?.live } };
     });
     panel?.webview.postMessage({ type: 'state', state: { projectName: project.data?.name, root: project.root, devices: project.data?.devices || [], activeId: project.activeId, connection, liveDevices, busy, message, files, history, comparingFile, comparison: comparisons.get(project.activeId), plan: plans.get(project.activeId), engineering: engineering.view(project.device()), robot: robotTools.view(project.device()), mcp: mcp.view(), ...extra } });
   }
@@ -173,22 +173,41 @@ function registerStudio(context, vscode) {
       if (engineering.setVisibleSymbols(project.device(), input)) publish();
       return;
     }
-    if(input.action==='robotGeometrySettings') {
+    if(input.action==='robotGeometrySettings'||input.action==='robotCubeVisibility') {
       if(!panel||!vscode.workspace.isTrusted||input.deviceId!==project.activeId)return;
       const device=project.device(),root=project.root;
       const saving=geometrySaves.then(()=>{if(project.root!==root||project.device()!==device)return;return robotTools.handle(input,device);});
       geometrySaves=saving.catch(error=>{message=error.message;publish();});await geometrySaves;return;
     }
     if (input.action === 'mcpStop') { await mcp.stop(); publish({ showTab: 'mcp' }); return; }
-    if (input.action === 'robotStop') { robotTools.pause(); sessions.get(project.activeId)?.cancel(); publish(); return; }
+    if (input.action === 'robotMode' || input.action === 'robotStop') {
+      if(!panel||!vscode.workspace.isTrusted||input.deviceId!==project.activeId)return;
+      const device=project.device(input.id||project.activeId),manual=input.action==='robotStop'?true:input.manual;
+      if(!device||typeof manual!=='boolean')return;
+      if(device.id!==project.activeId&&(working||[...sessions.values()].some(s=>s.busy&&!s.background)))return;
+      if(!manual&&(!sessions.get(device.id)?.connected||vscode.env.remoteName))return;
+      robotTools.setManual?.(device,manual);
+      const current=sessions.get(device.id);if(manual&&current?.operation==='Roboterpose lesen')current.cancel();
+      if(manual&&device.id!==project.activeId){project.select(device.id);await refresh();}
+      syncDiagnosis();publish();return;
+    }
     if (input.action === 'monitorStop') { engineering.pause(); sessions.get(project.activeId)?.cancel(); publish(); return; }
     if (input.action === 'traceStop') { await engineering.handle(input, project.device()); publish(); return; }
+    if (input.action === 'disconnectAll') {
+      if(!panel||input.deviceId!==project.activeId)return;
+      actionEpoch++;connectingAll?.disconnect();mcp.cancel();
+      engineering.pause();robotTools.pause();
+      for(const device of project.data.devices)robotTools.setManual?.(device,true);
+      for(const item of sessions.values())item.disconnect();
+      message='Alle Roboter getrennt';publish();return;
+    }
     if (input.action === 'cancel' || input.action === 'disconnect') {
       actionEpoch++;
       connectingAll?.disconnect();
       mcp.cancel();
       engineering.pause(input.action === 'disconnect' ? project.device() : undefined);
       robotTools.pause(input.action === 'disconnect' ? project.device() : undefined);
+      if(input.action==='disconnect'&&project.device())robotTools.setManual?.(project.device(),true);
       const item = sessions.get(project.activeId); if (input.action === 'cancel') item?.cancel(); else item?.disconnect(); return;
     }
     if (working || [...sessions.values()].some(item => item.busy && !item.background)) return;
@@ -426,6 +445,7 @@ function registerStudio(context, vscode) {
         }
         case 'importNamesLocal': await vscode.commands.executeCommand('inform.importNameFiles', vscode.Uri.file(project.folder(device))); break;
         case 'graph': await vscode.commands.executeCommand('inform.showJobGraph', vscode.Uri.file(project.folder(device))); break;
+        case 'robotLoad':await robotTools.handle(input,device);break;
         default: nextTab = await mcp.handle(input) || await robotTools.handle(input, device) || await engineering.handle(input, device); if (!nextTab) throw new Error('Unbekannte Studio-Aktion.');
       }
       // Archive baseline restoration must finish before the folder switch can

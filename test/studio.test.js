@@ -819,10 +819,13 @@ test('connect all skips online robots, continues after a failure, preserves sele
  const connections=new Map(h.states.at(-1).liveDevices.map(d=>[d.id,d.connection.state]));assert.equal(connections.get('r1'),'online');assert.equal(connections.get('r2'),'unknown');assert.equal(connections.get('r3'),'online');
  fail=false;reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});assert.deepEqual(reads,['r2']);assert.match(h.states.at(-1).message,/3\/3 Roboter verbunden/);
  reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});assert.deepEqual(reads,[]);
+ await h.handle({action:'disconnectAll',deviceId:'stale'});assert.ok(h.states.at(-1).liveDevices.every(d=>d.connection.connected));
+ await h.handle({action:'disconnectAll',deviceId:'r1'});assert.equal(h.project.activeId,'r1');assert.ok(h.states.at(-1).liveDevices.every(d=>d.connection.state==='offline'&&!d.connection.connected));assert.match(h.states.at(-1).message,/Alle Roboter getrennt/);
+ reads.length=0;await h.handle({action:'connectAll',deviceId:'r1'});assert.deepEqual(reads,['r1','r2','r3']);
 });
 
 test('cancel and disconnect abort an in-flight connection to an unselected robot and do not connect later targets',async t=>{
- for(const action of ['cancel','disconnect']){
+ for(const action of ['cancel','disconnect','disconnectAll']){
    const f=await fixture(t),reads=[];let entered=false,aborted=false;
    for(const id of ['r2','r3'])await f.project.saveDevice({...device,id,name:id,folder:'robots/'+id});
    const h=await workspaceHarness(t,{folders:[f.root],client:d=>({list:async(_,signal)=>{reads.push(d.id);if(d.id!=='r2')return [];entered=true;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{aborted=true;reject(new Error('Abgebrochen'));},{once:true}));}})});
@@ -856,6 +859,16 @@ test('viewer visibility automatically enables connected robots, including a robo
  await h.handle({action:'viewTab',deviceId:otherId,tab:'positions'});assert.equal(enabled.get(connectedId),true);
  await h.handle({action:'connect',deviceId:otherId});assert.equal(enabled.get(otherId),true);
  await h.handle({action:'disconnect',deviceId:otherId});assert.equal(enabled.get(otherId),false);assert.equal(enabled.get(connectedId),true);
+});
+
+test('background model loading never changes the tab, manual mode is scoped and survives selection and disconnect',async t=>{
+ const f=await fixture(t);await f.project.saveDevice({...device,id:'r2',name:'Robot 2',folder:'robots/r2'});const modes=new Map();let loaded=0;
+ const h=await workspaceHarness(t,{folders:[f.root],client:f.client,robotFactory:()=>({view:d=>({manual:modes.get(d?.id)}),reset(){modes.clear();},pause(){},dispose(){},setManual(d,value){modes.set(d.id,value);},async handle(input){if(input.action==='robotLoad')loaded++;return 'robot';}})});
+ await h.show();await h.handle({action:'viewTab',deviceId:h.project.activeId,tab:'positions'});await h.handle({action:'robotLoad',deviceId:h.project.activeId,tab:'positions'});assert.equal(loaded,1);assert.equal(h.states.at(-1).showTab,undefined);
+ await h.handle({action:'connectAll',deviceId:h.project.activeId});await h.handle({action:'robotMode',deviceId:h.project.activeId,id:'r1',manual:true});assert.equal(h.project.activeId,'r1');assert.equal(modes.get('r1'),true);assert.equal(modes.has('r2'),false);
+ await h.handle({action:'select',id:'r2'});assert.equal(h.states.at(-1).showTab,undefined);assert.equal(modes.get('r1'),true);
+ await h.handle({action:'robotMode',deviceId:'r2',id:'r1',manual:false});assert.equal(modes.get('r1'),false);assert.equal(h.project.activeId,'r2');
+ await h.handle({action:'disconnect',deviceId:'r2'});assert.equal(modes.get('r2'),true);await h.handle({action:'robotMode',deviceId:'r2',id:'r2',manual:false});assert.equal(modes.get('r2'),true);
 });
 
 test('diagnosis follows tab/panel visibility, connects on demand and cannot restore an abandoned tab',async t=>{

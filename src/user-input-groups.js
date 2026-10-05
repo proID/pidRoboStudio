@@ -1,9 +1,9 @@
 'use strict';
 
-// USRGRPIN/USRGRPOUT.DAT contain numbered sections, names and start,length,extra.
+// USRGRPIN/USRGRPOT.DAT contain numbered sections, names and start,length,extra.
 // Keep the third field as controller metadata; live values are the raw IO bits.
 function parseUserGroups(text, output = false) {
-  const section = output ? 'USRGRPOUT' : 'USRGRPIN', type = output ? 'OGU' : 'IGU';
+  const section = output ? 'USRGRPOT' : 'USRGRPIN', type = output ? 'OGU' : 'IGU';
   const groups = new Map(), warnings = [];
   let current;
   function finish() {
@@ -17,7 +17,7 @@ function parseUserGroups(text, output = false) {
   for (const [index, raw] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
     const line = raw.trim();
     if (!line) continue;
-    const header = new RegExp('^//'+section+'\\s+(\\d+)$', 'i').exec(line);
+    const header = new RegExp('^//'+(output ? 'USRGRP(?:OT|OUT)' : section)+'\\s+(\\d+)$', 'i').exec(line);
     if (header) {
       finish();
       const number = Number(header[1]);
@@ -43,7 +43,7 @@ function parseUserGroups(text, output = false) {
 }
 
 function userGroupAddress(key, group, output = false) {
-  const source = output ? 'USRGRPOUT.DAT' : 'USRGRPIN.DAT';
+  const source = output ? 'USRGRPOT.DAT' : 'USRGRPIN.DAT';
   if (!group || group.key !== key) throw new Error(key + ': Definition in '+source+' fehlt.');
   if (group.error) throw new Error(key + ': ' + group.error);
   if (!group.configured) throw new Error(key + ': nicht konfiguriert ('+source+').');

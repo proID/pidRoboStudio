@@ -5,7 +5,7 @@ const { canonicalSignal, canonicalVariable } = require('./symbol-map');
 const { splitColumns, parseNameFile } = require('./name-file-import');
 
 const REQUIRED_FILES = ['VARNAME.DAT', 'IONAME.DAT', 'EXIONAME.DAT', 'TMNAME.DAT', 'IOMNAME.DAT', 'FLNAME.DAT'];
-const SUPPORTED_FILES = [...REQUIRED_FILES, 'USRGRPIN.DAT', 'USRGRPOUT.DAT'];
+const SUPPORTED_FILES = [...REQUIRED_FILES, 'USRGRPIN.DAT', 'USRGRPOT.DAT', 'USRGRPOUT.DAT'];
 
 function mappingName(value) {
   if (typeof value === 'string') return value;
@@ -131,6 +131,7 @@ function exportNameFile(fileName, text, data, options = {}) {
   let result;
   switch (path.basename(fileName).toUpperCase()) {
     case 'USRGRPIN.DAT':
+    case 'USRGRPOT.DAT':
     case 'USRGRPOUT.DAT': {
       const parsed = parseNameFile(fileName, text, {includeEmpty:true});
       result = {changed:0,warnings:[...parsed.warnings]};
@@ -138,7 +139,7 @@ function exportNameFile(fileName, text, data, options = {}) {
       const valid = new Set(parsed.entries.map(entry => entry.canonical));
       let key;
       for (let index = 0; index < document.lines.length; index++) {
-        const line = document.lines[index], header = /^\s*\/\/USRGRP(IN|OUT)\s+(\d+)\s*$/i.exec(line);
+        const line = document.lines[index], header = /^\s*\/\/USRGRP(IN|OT|OUT)\s+(\d+)\s*$/i.exec(line);
         if (header) { key = (header[1].toUpperCase() === 'IN' ? 'IGU' : 'OGU')+'#('+Number(header[2])+')'; continue; }
         const name = valid.has(key) ? lookups.signals.get(key) : undefined;
         if (name === undefined || !/^\s*\/\/\/NAME(?:\s+.*)?$/i.test(line)) continue;

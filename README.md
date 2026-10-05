@@ -72,6 +72,8 @@ Die Diagnose in **Live & 3D** startet beim Öffnen automatisch für alle verbund
 
 Der Reiter **Live & 3D** importiert URDF mit STL-/DAE-Meshes, zeigt Gelenkregler, FK und Offline-IK und liest Live-Achsen. Für die Nachführung wird eine zum Modell passende Winkelzuordnung oder eine bestätigte Pulszuordnung benötigt; seit 0.5.2 ist die HC20-Konvention für passende mitgelieferte Modelle hinterlegt. **HSES-Steuerung** erschließt die 44 dokumentierten Roboterbefehle mit Schreibsperre, Zielbestätigung und Protokoll; zusätzlich Joblöschung mit Sicherung und CMOS-Backup-Download. Details und tatsächliche Grenzen: `docs/ROBOT-3D.md` und `docs/HSES-CAPABILITIES.md`.
 
+In **Modell bewegen** bietet **Position** die lokalen P-Datensätze aus `VAR.DAT` mit Namen aus `VARNAME.DAT` bzw. `.inform-symbols.json` sowie Jobpositionen mit Jobname und Adresse an. **Position übernehmen** setzt ausschließlich die lokale 3D-Pose. Pulspositionen benötigen eine bestätigte Modellzuordnung; kartesische Positionen in Basis- oder User-Koordinaten benötigen das zugehörige Werkzeug und den User Frame. Ungeklärte Gruppen, Roboter-/Tool-Koordinaten und externe kartesische Achsen bleiben mit einem Hinweis gesperrt. Kartesische Ziele werden aus der aktuellen Modellpose gelöst; die Controller-Konfiguration (RCONF) wird dabei nicht nachgebildet.
+
 ## Install
 
 Open the generated `.vsix` in VS Code with **Extensions: Install from VSIX...**, or run:

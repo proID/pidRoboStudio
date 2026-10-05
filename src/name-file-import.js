@@ -128,10 +128,11 @@ function parseNameFile(fileName, text, options = {}) {
     case 'IOMNAME.DAT': return { ...parseIomNames(text, options), type: 'IOMNAME' };
     case 'FLNAME.DAT': return { ...parseFlagNames(text), type: 'FLNAME' };
     case 'USRGRPIN.DAT':
+    case 'USRGRPOT.DAT':
     case 'USRGRPOUT.DAT': {
-      const output = path.basename(fileName).toUpperCase() === 'USRGRPOUT.DAT';
+      const output = path.basename(fileName).toUpperCase() !== 'USRGRPIN.DAT';
       const parsed = (output ? parseUserOutputGroups : parseUserInputGroups)(text);
-      return { type: output ? 'USRGRPOUT' : 'USRGRPIN', warnings: parsed.warnings,
+      return { type: output ? 'USRGRPOT' : 'USRGRPIN', warnings: parsed.warnings,
         entries: parsed.groups.filter(group => !group.error && (group.name || options.includeEmpty)).map(group => ({kind:'signal',sourceVariable:group.key,canonical:group.key,name:group.name,line:group.line})) };
     }
     default: throw new Error(`Nicht unterstützte Yaskawa-Namensdatei: ${path.basename(fileName)}`);

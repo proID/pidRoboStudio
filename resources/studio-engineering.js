@@ -98,7 +98,7 @@
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (catalogFilter[tab] === 'named' ? !!r.name.trim() : catalogFilter[tab] === 'used' ? !!r.usages.length : catalogFilter[tab] === 'unused' ? !r.usages.length : true));
     panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und Projekterweiterungen' : ' · Lokale Projektadressen'), 'catalog-summary'));
     const userGroups = tab === 'ios' && ['IGU', 'OGU'].includes(catalogSelection[tab]);
-    const groupSource = catalogSelection[tab] === 'OGU' ? 'USRGRPOUT.DAT' : 'USRGRPIN.DAT';
+    const groupSource = catalogSelection[tab] === 'OGU' ? 'USRGRPOT.DAT' : 'USRGRPIN.DAT';
     const groupSignal = catalogSelection[tab] === 'OGU' ? 'OT' : 'IN';
     if (userGroups) panel.append(el('p', 'Definitionen aus der lokalen '+groupSource+'. Anzeige je Gruppe: DInt (32 Bit mit Vorzeichen) oder DWord (32 Bit ohne Vorzeichen), zusätzlich als Hexwert. Kürzere Gruppen werden mit Nullen auf 32 Bit aufgefüllt. Die Startadresse ist das niederwertigste Bit. Mehrere Bytes werden nacheinander gelesen.', 'hint'));
     if (userGroups && !rows.some(row => row.type === catalogSelection[tab] && row.userGroup)) panel.append(el('p', groupSource+' in den Datenordner dieses Roboters laden und „Aktualisieren“ wählen.', 'hint'));
@@ -281,8 +281,12 @@
         root.dataset.deviceId=item.id;
         name.onclick=()=>{if(lastContext.state.activeId===item.id)document.querySelector('[data-tab="diagnostics"]')?.click();else lastContext.send('select',{id:item.id});};
         for(const label of ['Betriebsart','Programm','Servo','Aktiver Job','Controllerzeile','Alarm']){const cell=el('div'),value=el('dd');values.push(value);cell.append(el('dt',label),value);metrics.append(cell);}
-        const timing=el('p',undefined,'hint'),error=el('p',undefined,'error');header.append(name,connection);root.append(header,metrics,timing,error);
-        card={root,name,connection,values,timing,error};liveCards.set(item.id,card);
+        const timing=el('p',undefined,'hint'),error=el('p',undefined,'error'),modes=el('div',undefined,'actions robot-pose-modes'),follow=el('button','Live folgen'),manual=el('button','Modell bewegen'),swatch=el('span',undefined,'robot-color');
+        follow.dataset.robotFollow=item.id;manual.dataset.robotManual=item.id;
+        follow.onclick=()=>lastContext.send('robotMode',{id:item.id,manual:false});manual.onclick=()=>lastContext.send('robotMode',{id:item.id,manual:true});
+        const jogHost=el('div');jogHost.className='robot-jog-host';
+        modes.append(el('span','3D-Pose'),follow,manual);header.append(swatch,name,connection);root.append(header,metrics,timing,modes,jogHost,error);
+        card={root,name,connection,values,timing,error,follow,manual,swatch,jogHost};liveCards.set(item.id,card);
       }
       if(card.root.parentNode!==host)host.append(card.root);
       const connected=item.connection?.connected??item.connection?.state==='online',data=item.engineering||{},sample=data.sample||{};
@@ -290,9 +294,14 @@
       const status=fresh?sample.status:undefined,job=fresh?sample.job:undefined;
       text(card.name,device.name);card.name.disabled=!!state.busy;card.name.title=item.id===state.activeId?'Live-Diagnose öffnen':'Roboter auswählen';
       card.root.classList.toggle('selected',item.id===state.activeId);
+      const manual=item.robot?.manual||!connected;
+      card.jogHost.hidden=item.id!==state.activeId||!manual;
+      if(item.id!==state.activeId&&card.jogHost.childNodes.length)card.jogHost.replaceChildren();
+      card.swatch.style.background=window.pidRobot?.color(item.id)||'#5bcee7';card.follow.disabled=!!state.busy||!connected;card.manual.disabled=!!state.busy;
+      card.follow.setAttribute('aria-pressed',String(!manual));card.manual.setAttribute('aria-pressed',String(!!manual));
       text(card.connection,!connected?'Offline':item.connection?.state==='online'?'Verbunden':'Keine aktuellen Werte');card.connection.className='badge '+(item.connection?.state||'offline');
       [status?(status.teach?'TEACH':status.play?'PLAY':'Unbekannt'):'Unbekannt',status?(status.running?'Läuft':'Steht'):'Unbekannt',status?pretty(status.servo):'Unbekannt',job?.name||'Unbekannt',job?.line??'—',status?(status.alarm?`${sample.alarm?.code??'Aktiv'} ${sample.alarm?.message||''}`:'Kein Alarm'):'Unbekannt'].forEach((value,i)=>text(card.values[i],value));
-      text(card.timing,`${data.enabled?'Diagnose aktiv':'Diagnose angehalten'} · ${fresh?timestamp(sample.finished||sample.at):'Keine aktuellen Werte'}${item.robot?.enabled?' · Live-Achsen aktiv':''}`);
+      text(card.timing,`${data.enabled?'Diagnose aktiv':'Diagnose angehalten'} · ${fresh?timestamp(sample.finished||sample.at):'Keine aktuellen Werte'} · ${manual?'Modellpose':item.robot?.enabled?'Live-Achsen aktiv':'Live-Nachführung wartet'}`);
       text(card.error,[item.connection?.error,...Object.values(sample.errors||{})].filter(Boolean).join(' · '));card.error.hidden=!card.error.textContent;
     }
   }
@@ -462,5 +471,5 @@
     staticNode=root.firstChild;
     if (focus) { const node = document.getElementById(focus.id); if (node) { node.focus({ preventScroll: true }); if (typeof node.setSelectionRange === 'function' && focus.start !== null) node.setSelectionRange(focus.start, focus.end); } }
   }
-  window.pidEngineering = { render, expireValues: () => { if (catalogView && lastContext) catalogView.updateValues(lastContext.state); } };
+  window.pidEngineering = { render, jogHost: id => liveCards.get(id)?.jogHost, expireValues: () => { if (catalogView && lastContext) catalogView.updateValues(lastContext.state); } };
 })();

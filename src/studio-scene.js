@@ -100,10 +100,13 @@ async function readProjectScene(project) {
   for (const [index, device] of project.data.devices.entries()) {
     const saved = data.robots?.find(r => r.id === device.id);
     const item = {id:device.id,name:device.name,included:saved?.included ?? (data.robots === undefined && device.id === project.activeId),...robotPlacement(saved || {position:[index*2000,0,0]})};
-    if (item.included) {
+    // Geometry belongs to the project robot, even when its mesh is hidden.
+    try { item.geometry = await require('./controller-geometry').readGeometry(project.folder(device),device); }
+    catch (error) { item.geometryError = error.message; }
+    if (item.included || item.geometry?.cubes?.length) {
       try { item.model = await require('./robot-model').readModel(project.folder(device)); if (!item.model) item.error='Kein Robotermodell eingerichtet. Gerät auswählen und ein Modell importieren.'; }
       catch (error) { item.error=error.message; }
-      if (device.id !== project.activeId) {
+      if (item.included && device.id !== project.activeId) {
         try { item.scene = await readScene(project.folder(device)); }
         catch (error) { item.error = [item.error, 'STEP-Geometrie: '+error.message].filter(Boolean).join(' · '); }
       }

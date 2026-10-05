@@ -18,11 +18,12 @@ async function readSymbolCatalog(folder) {
     entries.set(key, { ...old, name: name.trim(), description, usages: usages || old.usages });
   };
   for (const [name, file] of files) {
-    if (!/\.JBI$|^(VAR|IO|EXIO|IOM)NAME\.DAT$|^USRGRP(IN|OUT)\.DAT$/i.test(name)) continue;
+    if (!/\.JBI$|^(VAR|IO|EXIO|IOM)NAME\.DAT$|^USRGRP(IN|OT|OUT)\.DAT$/i.test(name)) continue;
     const { text } = decodeNameFile(await fs.readFile(file));
     if (/\.JBI$/i.test(name)) jobs.push({ path: file, text });
-    else if (/^USRGRP(IN|OUT)\.DAT$/i.test(name)) {
-      const parsed = /OUT\.DAT$/i.test(name) ? parseUserOutputGroups(text) : parseUserInputGroups(text);
+    else if (/^USRGRP(IN|OT|OUT)\.DAT$/i.test(name)) {
+      if (name.toUpperCase() === 'USRGRPOUT.DAT' && files.has('USRGRPOT.DAT')) { warnings.push('USRGRPOUT.DAT ignoriert: USRGRPOT.DAT ist die maßgebliche Ausgangsgruppendatei.'); continue; }
+      const parsed = /(?:OT|OUT)\.DAT$/i.test(name) ? parseUserOutputGroups(text) : parseUserInputGroups(text);
       warnings.push(...parsed.warnings.map(w => name + ': ' + w));
       for (const group of parsed.groups) {
         put(group.key, group.name);

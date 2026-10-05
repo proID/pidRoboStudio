@@ -481,7 +481,7 @@ function activate(context) {
       const files = [];
       for (const uri of selected) {
         const name = path.basename(uri.fsPath).toUpperCase();
-        if (uri.scheme !== 'file' || !nameSync.isNameFile(name) || (onlyVarname && name !== 'VARNAME.DAT')) throw new Error('VARNAME, IONAME, EXIONAME, TMNAME, IOMNAME oder FLNAME.DAT wählen.');
+        if (uri.scheme !== 'file' || !nameSync.isNameFile(name) || (onlyVarname && name !== 'VARNAME.DAT')) throw new Error(onlyVarname ? 'VARNAME.DAT wählen.' : 'Unterstützte Namensdatei wählen: '+nameFileExport.SUPPORTED_FILES.join(', ')+'.');
         files.push({ name, bytes: await vscode.workspace.fs.readFile(uri) });
       }
       let count = 0;
