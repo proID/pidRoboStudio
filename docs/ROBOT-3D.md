@@ -8,6 +8,8 @@ Die Auswahl eines anderen Roboters erhält den offenen Reiter sowie Kamera und Z
 
 Das kompakte Bedienfeld innerhalb der ausgewählten Roboterkachel bietet **Joint** mit Plus/Minus pro Gelenk und **Linear** mit XYZ- und Rx/Ry/Rz-Schritten. Bei **Live folgen** wird es ausgeblendet; die gemeinsame Anlagenansicht bleibt unterhalb aller Kacheln. Lineare Schritte verwenden die eingerichtete Roboterbasis, den ausgewählten Werkzeug-TCP oder einen geladenen User Frame. Werkzeuge und User Frames stammen aus der Controllergeometrie; fehlende Bezüge werden gemeldet. Winkel lassen sich mit 0,1°, 1° oder 5°, Wege mit 0,1, 1, 10 oder 100 mm einstellen. Grenzen und nicht lösbare IK-Ziele lassen die Pose unverändert. Lineare Ziele werden in maximal 2-mm-/1°-Zwischenschritten geprüft, ohne Kollisionsprüfung.
 
+Plus/Minus wiederholt bei gedrückter Taste nach kurzer Verzögerung die gewählte Schrittweite. Loslassen, Fokusverlust, Ausblenden oder Wechsel des Roboters beendet die Wiederholung. Achswinkel und kartesische Werte lassen sich direkt eingeben: Enter oder Fokuswechsel übernimmt, Escape verwirft. Dezimalkomma und Dezimalpunkt sind erlaubt. Basis-/User-Frame-Werte sind absolute Zielkoordinaten; im TCP-Bezug ist die Eingabe ein Versatz von der aktuellen Werkzeugpose.
+
 Manuelle Posen bleiben während der Sitzung bei Roboter- und Reiterwechsel erhalten. **Auf letzte Live-Pose** übernimmt die letzte gültige Pose bei weiterhin pausierter Nachführung. **Live folgen** schaltet wieder auf aktuelle Controllerdaten. Sämtliche Plus/Minus-Aktionen ändern ausschließlich das lokale 3D-Modell.
 
 ## Cube-Zonen, TCP und Tool-Interferenz

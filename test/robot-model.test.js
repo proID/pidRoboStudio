@@ -6,19 +6,22 @@ const {StudioProject}=require('../src/studio-project');
 async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-model-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const source=path.join(root,'source'),device=path.join(root,'device');await fs.mkdir(source);await fs.mkdir(device);return {root,source,device};}
 const simple='<robot name="test"><link name="base"/><link name="tool"/><joint name="j" type="revolute"><parent link="base"/><child link="tool"/><axis xyz="0 0 1"/><origin xyz="1 0 0"/><limit lower="-2" upper="2"/></joint></robot>';
 test('local Cartesian jog respects rotated base, TCP and User Frames, preserves TCP while rotating and rejects unreachable targets atomically',async()=>{
-  const {jointStep,linearStep,jogFrames}=await import('../frontend/model-jog.mjs'),{Vector3,Quaternion}=await import('three');
+  const {jointStep,linearStep,linearValue,jogFrames,jogReference}=await import('../frontend/model-jog.mjs'),{Vector3,Quaternion}=await import('three');
   const axes=['1 0 0','0 1 0','0 0 1','1 0 0','0 1 0','0 0 1'];
   const model=parseUrdf('<robot name="cartesian"><link name="base"/>'+axes.map((axis,i)=>`<link name="l${i}"/><joint name="j${i}" type="${i<3?'prismatic':'revolute'}"><parent link="${i?'l'+(i-1):'base'}"/><child link="l${i}"/><axis xyz="${axis}"/><limit lower="-2" upper="2"/></joint>`).join('')+'</robot>');
   const geometry={settings:{baseLink:'base',flangeLink:'l5',basePose:[0,0,0,0,0,90]},tools:[{id:4,pose:[0,0,250,0,0,0]}],frames:[{id:7,pose:[100,200,300,0,0,90]}]},seed={j0:0,j1:0,j2:0,j3:0,j4:0,j5:0.3};
   const initial=structuredClone(seed),tcp=v=>jogFrames(model,v,geometry,4).tcp,pos=m=>new Vector3().setFromMatrixPosition(m),start=tcp(seed);
   for(const [frame,expected]of [['base',new Vector3(0,.01,0)],['tcp',new Vector3(.01*Math.cos(.3),.01*Math.sin(.3),0)],['user:7',new Vector3(-.01,0,0)]]){
     const next=linearStep(model,seed,geometry,{toolId:4,frame,axis:0,delta:.01});assert.ok(pos(tcp(next)).sub(pos(start)).distanceTo(expected)<.000002,frame);
+    const {reference}=jogReference(model,seed,geometry,4,frame),relative=reference.clone().invert().multiply(start),target=relative.elements[12]+.01;
+    const entered=linearValue(model,seed,geometry,{toolId:4,frame,axis:0,value:target});assert.ok(pos(tcp(entered)).sub(pos(start)).distanceTo(expected)<.000002,'input '+frame);
   }
   const rotated=tcp(linearStep(model,seed,geometry,{toolId:4,frame:'base',axis:3,delta:.05}));
   assert.ok(pos(rotated).distanceTo(pos(start))<.000002);assert.ok(new Quaternion().setFromRotationMatrix(rotated).angleTo(new Quaternion().setFromRotationMatrix(start))>.049);
   assert.throws(()=>linearStep(model,seed,geometry,{toolId:4,frame:'user:99',axis:0,delta:.01}),/nicht geladen/);
   assert.throws(()=>linearStep(model,seed,geometry,{toolId:99,axis:0,delta:.01}),/Werkzeug/);
   assert.throws(()=>linearStep(model,{...seed,j0:-1.99},geometry,{toolId:4,frame:'user:7',axis:0,delta:.1}),/nicht erreichbar/);
+  assert.throws(()=>linearValue(model,seed,geometry,{toolId:4,frame:'base',axis:0,value:10}),/nicht erreichbar/);assert.throws(()=>linearValue(model,seed,geometry,{toolId:4,axis:0,value:NaN}),/Ungültiger/);
   assert.throws(()=>jointStep(model,seed,'j0',3),/Gelenkgrenze/);assert.equal(jointStep(model,seed,'j0',.1).j0,.1);assert.deepEqual(seed,initial);
 });
 test('bundled HC20 variants resolve all visual/collision meshes and preserve upstream kinematics without guessed pulse calibration',async t=>{

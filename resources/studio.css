@@ -262,7 +262,10 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 .jog-axes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 10px; margin:6px 0; }
 .jog-axis { display:grid; grid-template-columns:minmax(20px,1fr) 26px minmax(52px,1.2fr) 26px; gap:3px; align-items:center; }
 .jog-axis-label { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.jog-axis output { font-size:11px; text-align:center; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.jog-value { min-width:0; gap:2px!important; }
+.jog-value input { min-width:0; width:100%; padding:3px 2px; font-size:11px; text-align:center; font-variant-numeric:tabular-nums; }
+.jog-value span { font-size:10px; color:var(--muted); }
+.jog-axis button { touch-action:none; user-select:none; }
 .jog-axis button { padding:0; font-size:15px; }
 @container (max-width:500px) { .jog-axes { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @container (max-width:310px) { .jog-axes { grid-template-columns:minmax(0,1fr); } }

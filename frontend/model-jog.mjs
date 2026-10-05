@@ -24,11 +24,8 @@ export function jogFrames(model,values,geometry,toolId){
   const tcp=frames.get(flangeLink).clone().multiply(toolOffset);
   return {base,tcp,flangeLink,toolOffset};
 }
-// Local Cartesian stepping only. Every intermediate TCP target must solve before
-// the caller applies the pose; no partial movement after an unreachable target.
-export function linearStep(model,values,geometry,{toolId,frame='base',axis,delta}){
-  if(!Number.isInteger(axis)||axis<0||axis>5||!Number.isFinite(delta)||Math.abs(delta)>1)throw new Error('Ungültiger kartesischer Schritt.');
-  const {base,tcp,flangeLink,toolOffset}=jogFrames(model,values,geometry,toolId);
+export function jogReference(model,values,geometry,toolId,frame='base'){
+  const frames=jogFrames(model,values,geometry,toolId),{base,tcp}=frames;
   let reference=base;
   if(frame==='tcp')reference=tcp;
   else if(frame.startsWith('user:')){
@@ -36,6 +33,24 @@ export function linearStep(model,values,geometry,{toolId,frame='base',axis,delta
     if(!user)throw new Error('User Frame nicht geladen.');
     reference=base.clone().multiply(geometryPose(user.pose));
   }else if(frame!=='base')throw new Error('Unbekannter Koordinatenbezug.');
+  return {...frames,reference};
+}
+// Absolute coordinates in base/User Frame; TCP coordinates describe an offset
+// from the current TCP. Solve before applying so a rejected input is atomic.
+export function linearValue(model,values,geometry,{toolId,frame='base',axis,value}){
+  if(!Number.isInteger(axis)||axis<0||axis>5||!Number.isFinite(value))throw new Error('Ungültiger kartesischer Wert.');
+  const {tcp,reference,flangeLink,toolOffset}=jogReference(model,values,geometry,toolId,frame);
+  const relative=reference.clone().invert().multiply(tcp),p=new Vector3().setFromMatrixPosition(relative),r=new Euler().setFromRotationMatrix(relative,'ZYX'),pose=[...p.toArray(),r.x,r.y,r.z];pose[axis]=value;
+  const target=reference.clone().multiply(new Matrix4().compose(new Vector3(...pose.slice(0,3)),new Quaternion().setFromEuler(new Euler(...pose.slice(3),'ZYX')),new Vector3(1,1,1))).multiply(toolOffset.clone().invert());
+  const position=new Vector3().setFromMatrixPosition(target),rotation=new Euler().setFromRotationMatrix(target,'ZYX');
+  const solved=inverse(model,flangeLink,[...position.toArray(),rotation.x,rotation.y,rotation.z],values,{positionTolerance:0.000001,rotationTolerance:0.00001});
+  if(!solved.converged)throw new Error('Ziel nicht erreichbar · Modellpose unverändert.');
+  return solved.values;
+}
+// Every intermediate TCP target must solve before the caller applies the pose.
+export function linearStep(model,values,geometry,{toolId,frame='base',axis,delta}){
+  if(!Number.isInteger(axis)||axis<0||axis>5||!Number.isFinite(delta)||Math.abs(delta)>1)throw new Error('Ungültiger kartesischer Schritt.');
+  const {tcp,reference,flangeLink,toolOffset}=jogReference(model,values,geometry,toolId,frame);
   const orientation=new Quaternion().setFromRotationMatrix(reference),direction=new Vector3().setComponent(axis%3,1).applyQuaternion(orientation);
   const startPosition=new Vector3().setFromMatrixPosition(tcp),startRotation=new Quaternion().setFromRotationMatrix(tcp),inverseTool=toolOffset.clone().invert();
   const steps=Math.max(1,Math.ceil(Math.abs(delta)/(axis<3?0.002:MathUtils.degToRad(1))));

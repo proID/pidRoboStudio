@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Repeat local Joint/Linear steps while plus/minus is held, stop on release or loss of focus, and accept direct joint/Cartesian values with validation and Enter/Escape editing.
+
 - Place compact local jog controls inside the selected robot's diagnosis tile, collapse them while following live data, and keep the plant viewer directly below all robot tiles.
 
 - Preserve the current tab and 3D camera when selecting another robot. Load saved cubes for every project robot with distinct colors, placement offsets and individual visibility.
