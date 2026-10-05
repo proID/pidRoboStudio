@@ -184,6 +184,10 @@ function registerStudio(context, vscode) {
       geometrySaves=saving.catch(error=>{message=error.message;publish();});await geometrySaves;return;
     }
     if (input.action === 'mcpStop') { await mcp.stop(); publish({ showTab: 'mcp' }); return; }
+    if(input.action==='robotPositionConvert'){
+      if(!panel||!vscode.workspace.isTrusted||input.deviceId!==project.activeId||working)return;
+      await robotTools.handle(input,project.device());return;
+    }
     if (input.action === 'robotMode' || input.action === 'robotStop') {
       if(!panel||!vscode.workspace.isTrusted||input.deviceId!==project.activeId)return;
       const device=project.device(input.id||project.activeId),manual=input.action==='robotStop'?true:input.manual;

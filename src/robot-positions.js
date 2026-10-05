@@ -30,7 +30,7 @@ function prepare(item,model){
   if(item.group!==(model?.mapping?.group||1))item.reason='Position gehört zu einer anderen Robotergruppe.';
   else if(item.type==='PULSE'){
     try{if(!model)throw new Error('Robotermodell nicht geladen.');const axes=item.values.slice();while(axes.length<8)axes.push(0);item.joints=pulseJoints(model,{type:0,axes,axisCount:item.values.length});item.modelId=model.id;}
-    catch(error){item.reason=error.message;}
+    catch(error){item.reason=error.message;if(model&&!model.mapping.confirmed)item.conversionRequired=true;}
   }else if(item.type!=='RECTAN'||!item.frame)item.reason='Koordinatenbezug nicht unterstützt (Basis oder User Frame erforderlich).';
   else if(item.values.slice(6).some(n=>n!==0))item.reason='Position mit externen Achsen nicht unterstützt.';
   else if(!Number.isInteger(item.tool)||item.tool<0)item.reason='Werkzeugnummer fehlt.';

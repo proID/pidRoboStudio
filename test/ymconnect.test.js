@@ -44,6 +44,15 @@ test('YMConnect transports only angle reads, reuses its process, validates targe
   const unsupported = fakeClient({ platform: 'linux' }); await assert.rejects(unsupported.client.read(device, 1), /Windows x64/); assert.equal(unsupported.children.length, 0);
 });
 
+test('saved pulse conversion validates integers and carries supplied target without a read command', async t => {
+  const {client,children}=fakeClient();t.after(()=>client.dispose());
+  for(const pulses of [[1],Array(8).fill(0.5),Array(8).fill(2147483648),Array(8).fill(NaN)])await assert.rejects(client.convert(device,1,pulses),/Pulsdaten/);
+  assert.equal(children.length,0);
+  const pulses=[545425,75659,-117730,-151711,171944,54294,0,0],pending=client.convert(device,1,pulses);
+  assert.deepEqual(children[0].requests[0],{protocol:1,id:1,operation:'convertPulses',host:device.host,group:1,pulses});
+  children[0].respond(sample());assert.deepEqual((await pending).degrees,degrees);
+});
+
 test('YMConnect rejects wrong identity, units, stale timestamps, missing/nonfinite angles and excessive output', async () => {
   const cases = [s => ({ ...s, id: 50 }), s => ({ ...s, group: 2 }), s => ({ ...s, unit: 'pulse' }), s => ({ ...s, sdk: 'other' }), s => ({ ...s, at: '2000-01-01' }), s => ({ ...s, degrees: [1, 2] }), s => ({ ...s, degrees: [null, ...s.degrees.slice(1)] }), s => ({ ...s, degrees: ['1', ...s.degrees.slice(1)] })];
   for (const change of cases) {
@@ -104,8 +113,9 @@ test('Studio follows direct angles without pulse calibration, falls back visibly
   });
   const d = { ...device, monitorPort: socket.address().port }, current = new RobotSession(d, undefined, async () => async () => {}); current.connected = true;
   t.after(() => current.dispose()); let calls = 0, source = 'auto', implementation = async () => sample(), released;
-  const reader = { async read() { calls++; assert.equal(current.busy, true); return implementation(); }, async dispose() { if (released) { released(); released = undefined; } } };
-  const studio = createRobotTools({ project: { root: dir, data:{devices:[d]}, activeId: 'r', device: () => d, folder: () => dir }, context: { extensionUri: { fsPath: root } }, vscode: { window: {} }, session: () => current, publish() {}, post() {}, busy: () => true, requireOnline() {}, poseSource: () => source, angleReaderFactory: () => reader }); t.after(() => studio.dispose());
+  const reader = { async read() { calls++; assert.equal(current.busy, true); return implementation(); }, async convert(target,group,pulses){assert.equal(current.busy,true);assert.equal(target.id,d.id);assert.equal(group,1);assert.deepEqual(pulses,[100,200,300,400,500,600,0,0]);return implementation();}, async dispose() { if (released) { released(); released = undefined; } } };
+  const messages=[];
+  const studio = createRobotTools({ project: { root: dir, data:{devices:[d]}, activeId: 'r', device: () => d, folder: () => dir }, context: { extensionUri: { fsPath: root } }, vscode: { window: {} }, session: () => current, publish() {}, post(message) { messages.push(message); }, busy: () => true, requireOnline() {}, poseSource: () => source, angleReaderFactory: () => reader }); t.after(() => studio.dispose());
   await studio.handle({ action: 'robotLoad' }, d); await studio.handle({ action: 'robotRead' }, d);
   let live = studio.view(d).live; assert.equal(live.source, 'ymconnect'); assert.equal(live.modelQuality, 'good'); assert.equal(live.mappingSource, 'controller-angles'); assert.equal(live.axisCount, 6);
   implementation = async () => { throw Error('SDK unavailable'); }; await studio.handle({ action: 'robotRead' }, d);
@@ -115,14 +125,23 @@ test('Studio follows direct angles without pulse calibration, falls back visibly
   source = 'auto'; implementation = async () => new Promise(resolve => { released = () => resolve(sample()); });
   const read = studio.handle({ action: 'robotLive' }, d); while (!released) await turn(); studio.pause(); await read;
   assert.equal(studio.view(d).live.quality, 'unknown'); assert.equal(studio.view(d).enabled, false);
+  await fs.writeFile(path.join(dir,'VAR.DAT'),'///P\n"PULSE"0,0,0,000000000000000000000000,0,0,100,200,300,400,500,600,0,0');
+  studio.setManual(d,true);implementation=async()=>sample();
+  await studio.handle({action:'robotPositionConvert',key:'var:P0',requestId:1},d);
+  let converted=messages.at(-1);assert.equal(converted.type,'robotPositionConverted');assert.equal(converted.error,undefined);assert.equal(converted.item.reason,undefined);assert.deepEqual(Object.values(converted.item.joints),degrees.slice(0,6).map(v=>v*Math.PI/180));
+  implementation=async()=>{throw Error('Umrechnung nicht verfügbar');};
+  await studio.handle({action:'robotPositionConvert',key:'var:P0',requestId:2},d);assert.match(messages.at(-1).error,/nicht verfügbar/);assert.equal(messages.at(-1).item,undefined);
+  implementation=async()=>new Promise(resolve=>{released=()=>resolve(sample());});
+  const conversion=studio.handle({action:'robotPositionConvert',key:'var:P0',requestId:3},d);while(!released)await turn();studio.pause(d);await conversion;assert.match(messages.at(-1).error,/verworfen/);
+  current.connected=false;await studio.handle({action:'robotPositionConvert',key:'var:P0',requestId:4},d);assert.match(messages.at(-1).error,/verbinden/);
   assert.deepEqual(await fs.readFile(mappingFile), before, 'direct angles must not mutate stored pulse calibration');
 });
 
-test('packaged native helper accepts status zero and rejects every non-read operation before connecting', { skip: process.platform !== 'win32' || process.arch !== 'x64' }, () => {
+test('packaged native helper accepts status zero and rejects writes and malformed conversions before connecting', { skip: process.platform !== 'win32' || process.arch !== 'x64' }, () => {
   const exe = path.join(root, 'resources/native/win32-x64/pidrobostudio-ymconnect.exe');
   const options = { encoding: 'utf8', windowsHide: true, timeout: 15000 };
   const check = spawnSync(exe, ['--self-test'], options); assert.equal(check.status, 0, check.stderr || check.error?.message); assert.equal(JSON.parse(check.stdout).zeroStatusAccepted, true);
-  const requests = ['servo', 'move', 'writeVariable'].map((operation, i) => JSON.stringify({ protocol: 1, id: i + 1, operation, host: '192.0.2.1', group: 1 })).join('\n') + '\n';
+  const requests = ['servo', 'move', 'writeVariable'].map((operation, i) => JSON.stringify({ protocol: 1, id: i + 1, operation, host: '192.0.2.1', group: 1 })).concat([JSON.stringify({protocol:1,id:4,operation:'convertPulses',host:'192.0.2.1',group:1,pulses:[0.5,0,0,0,0,0,0,0]}),JSON.stringify({protocol:1,id:5,operation:'convertPulses',host:'192.0.2.1',group:1,pulses:[0]})]).join('\n') + '\n';
   const invalid = spawnSync(exe, ['--stdio'], { ...options, input: requests }); assert.equal(invalid.status, 0, invalid.stderr);
-  const replies = invalid.stdout.trim().split('\n').map(JSON.parse); assert.equal(replies.length, 3); assert.ok(replies.every(r => r.ok === false && /Ungültige lesende/.test(r.error)));
+  const replies = invalid.stdout.trim().split('\n').map(JSON.parse); assert.equal(replies.length, 5); assert.ok(replies.slice(0,3).every(r => r.ok === false && /Ungültige lesende/.test(r.error)));assert.ok(replies.slice(3).every(r=>r.ok===false&&/Pulsdaten/.test(r.error)));
 });

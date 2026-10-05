@@ -12,6 +12,8 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefine
 let sceneData={models:[]},projectSceneData,geometryData,positionsData;
 let context,model,viewer,modelKey,requestKey,formKey,controlForm,liveAt,modelPanel,robotRoot,pulseView,values={},sliders=new Map();
 let scopeRoot,cameraState;
+let conversionSequence=0;const conversions=new Map();
+function convertPosition(item){const requestId=++conversionSequence;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{conversions.delete(requestId);reject(new Error('Positionsumrechnung: Zeitüberschreitung.'));},15000);conversions.set(requestId,{resolve,reject,timer});send('robotPositionConvert',{key:item.key,requestId});});}
 const poseCache=new Map(),lastPoseCache=new Map();
 const fresh=sample=>sample?.quality==='good'&&sample.joints&&Date.now()-Date.parse(sample.at)<Math.max(5000,(sample.intervalMs||500)*3);
 const connected=()=>context.state.connection?.connected??context.state.connection?.state==='online';
@@ -57,7 +59,7 @@ function makeViewer(data){
   overlays=createControllerOverlays(robotWorld,robot,data,send,{cubes:false});
   projectCubes=createProjectCubes(scene,send);
   const lastPose=()=>{const last=context.state.robot?.lastPose||lastPoseCache.get(deviceId);return last?.modelId===data.id?last:undefined;};
-  jog=createJogControls(data,{get:()=>values,set:next=>{values=next;liveAt=undefined;update();},positions:()=>positionsData,geometry:()=>geometryData,editable:()=>!following()&&!context.state.busy,following,connected,mode:manual=>send('robotMode',{id:deviceId,manual}),lastPose,name:context.state.devices.find(d=>d.id===deviceId)?.name||'Roboter'});
+  jog=createJogControls(data,{get:()=>values,set:next=>{values=next;liveAt=undefined;update();},positions:()=>positionsData,convert:convertPosition,geometry:()=>geometryData,editable:()=>!following()&&!context.state.busy,following,connected,mode:manual=>send('robotMode',{id:deviceId,manual}),lastPose,name:context.state.devices.find(d=>d.id===deviceId)?.name||'Roboter'});
   jog.root.hidden=!data.id;
   const empty=new THREE.Group();empty.links={};
   projectModels=createSceneTools(scene,empty,{links:[]},(action,args)=>send(action==='robotSceneUpdate'?'robotProjectSceneUpdate':action,args),fit,{world:true,title:'Anlagenmodell · STEP'});
@@ -138,7 +140,7 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
   if(viewer?.jog&&jogHost&&viewer.jog.parentNode!==jogHost)jogHost.replaceChildren(viewer.jog);
   if(!requestKey&&!c.state.busy){requestKey=key;send('robotLoad');}
 }
-window.addEventListener('message',event=>{const m=event.data;if(m.type==='robotPositions'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){positionsData={items:m.positions,error:m.error};render(context);return;}if(m.type==='robotProjectScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){projectSceneData=m.scene;render(context);return;}if(m.type==='robotGeometry'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){geometryData=m.geometry;const item=projectSceneData?.robots.find(r=>r.id===m.deviceId);if(item)item.geometry=m.geometry;render(context);return;}if(m.type==='robotScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){sceneData=m.scene;render(context);return;}if(m.type==='robotModel'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){dispose();model=m.model;values=savedPose(model);render(context);}});
+window.addEventListener('message',event=>{const m=event.data;if(m.type==='robotPositionConverted'){const pending=conversions.get(m.requestId);if(pending){clearTimeout(pending.timer);conversions.delete(m.requestId);if(m.deviceId!==context?.state.activeId||m.root!==context?.state.root)pending.reject(new Error('Geräteauswahl geändert.'));else if(m.error)pending.reject(new Error(m.error));else pending.resolve(m.item);}return;}if(m.type==='robotPositions'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){positionsData={items:m.positions,error:m.error};render(context);return;}if(m.type==='robotProjectScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){projectSceneData=m.scene;render(context);return;}if(m.type==='robotGeometry'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){geometryData=m.geometry;const item=projectSceneData?.robots.find(r=>r.id===m.deviceId);if(item)item.geometry=m.geometry;render(context);return;}if(m.type==='robotScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){sceneData=m.scene;render(context);return;}if(m.type==='robotModel'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){dispose();model=m.model;values=savedPose(model);render(context);}});
 setInterval(()=>{if(['robot','positions'].includes(context?.tab)){const sample=context.state.robot?.live||{quality:'unknown'};viewer?.live(sample);viewer?.geometry(geometryData,sample);pulseView?.update(sample,context.state.robot?.enabled);}},1000);
 window.addEventListener('beforeunload',dispose);
 window.pidRobot={render,color:id=>robotColor(context?.state.devices.findIndex(d=>d.id===id)??0)};

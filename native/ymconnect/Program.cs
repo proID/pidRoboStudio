@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using YMConnect;
 
-// Private JSONL stdio endpoint. Its only robot operation is reading joint angles.
+// Private JSONL stdio endpoint. It reads angles and converts supplied pulses to angles.
 // No controller writes, motion API, parameters, or arbitrary SDK dispatch are exposed.
 internal static class Program
 {
@@ -14,7 +14,7 @@ internal static class Program
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
-    private sealed record Request(int Protocol, int Id, string Operation, string Host, int Group);
+    private sealed record Request(int Protocol, int Id, string Operation, string Host, int Group, double[]? Pulses = null);
     private static MotomanController? controller;
     private static string? endpoint;
     private static readonly Dictionary<int, string> models = new();
@@ -31,9 +31,11 @@ internal static class Program
     }
     private static object Read(Request request)
     {
-        if (request.Protocol != 1 || request.Id < 1 || request.Operation != "readAngles" || request.Group < 1 || request.Group > 8 ||
+        if (request.Protocol != 1 || request.Id < 1 || (request.Operation != "readAngles" && request.Operation != "convertPulses") || request.Group < 1 || request.Group > 8 ||
             !IPAddress.TryParse(request.Host, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork || ip.ToString() != request.Host)
             throw new ArgumentException("Ungültige lesende YMConnect-Anfrage.");
+        if (request.Operation == "convertPulses" ? request.Pulses is not { Length: 8 } || request.Pulses.Any(v => !double.IsFinite(v) || v != Math.Truncate(v) || v < int.MinValue || v > int.MaxValue) : request.Pulses is not null)
+            throw new ArgumentException("Ungültige gespeicherte Pulsdaten.");
         if (endpoint != request.Host || controller is null)
         {
             Close();
@@ -49,7 +51,13 @@ internal static class Program
             models[request.Group] = info.ModelName.Trim();
         }
         var group = (ControlGroupId)request.Group;
-        Check(controller.ControlGroup.ReadPositionData(group, CoordinateType.Angle, 0, 0, out var position), "Gelenkwinkel lesen");
+        PositionData position;
+        if (request.Operation == "convertPulses")
+        {
+            var pulses = new PositionData(CoordinateType.Pulse, new Figure(), 0, 0, request.Pulses!);
+            Check(controller.Kinematics.ConvertPosition(group, pulses, KinematicConversions.PulseToJointAngle, out position), "Gespeicherte Pulse umrechnen");
+        }
+        else Check(controller.ControlGroup.ReadPositionData(group, CoordinateType.Angle, 0, 0, out position), "Gelenkwinkel lesen");
         if (position.CoordinateType != CoordinateType.Angle || position.AxisData.Length != 8 || position.AxisData.Any(value => !double.IsFinite(value)))
             throw new InvalidOperationException("Ungültige Gelenkwinkelantwort.");
         return new { protocol = 1, id = request.Id, ok = true, sdk = SdkVersion, group = request.Group, unit = "degree", at = DateTimeOffset.UtcNow,

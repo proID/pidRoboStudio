@@ -91,6 +91,27 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   async function handle(input,d){if(!input.action.startsWith('robot')&&!input.action.startsWith('hses'))return;
     const s=get(d);
     switch(input.action){
+      case 'robotPositionConvert':{
+        const root=project.root,generation=epoch,deviceGeneration=s.generation,model=s.model;
+        try{
+          requireOnline(session(d));if(!session(d).connected)throw new Error('Für die Pulsumrechnung den Roboter verbinden.');if(!s.manual||!model)throw new Error('Modell bewegen wählen und Robotermodell laden.');
+          const items=await readRobotPositions(project.folder(d),model),item=items.find(p=>p.key===input.key);
+          if(!item?.conversionRequired)throw new Error(item?.reason||'Keine umrechenbare Pulsposition.');
+          if(project.root!==root||project.activeId!==d.id||epoch!==generation||s.generation!==deviceGeneration||s.model!==model||!s.manual||!session(d).connected)throw new Error('Geräte- oder Modellwechsel während der Umrechnung.');
+          const group=model.mapping.group||1;
+          const joints=await session(d).run('Gespeicherte Pulse umrechnen',async(_,signal)=>{
+            const axes=await new HsesRobot({...d,readOnly:true}).execute('axes',{instance:group},{signal});
+            const pulses=[...item.values];while(pulses.length<8)pulses.push(0);
+            if(pulses.slice(6).some(v=>v!==0))throw new Error('Position mit externen Achsen nicht unterstützt.');
+            const angles=await s.reader.convert(d,group,pulses,signal);
+            if(signal.aborted)throw new Error('Umrechnung abgebrochen.');
+            return angleJoints(model,angles,axes,axes.filter(Boolean).length,extensionRoot);
+          });
+          if(project.root!==root||project.activeId!==d.id||epoch!==generation||s.generation!==deviceGeneration||s.model!==model||!s.manual||!session(d).connected)throw new Error('Umrechnung durch Geräte- oder Modellwechsel verworfen.');
+          post({type:'robotPositionConverted',root,deviceId:d.id,requestId:input.requestId,item:{...item,reason:undefined,conversionRequired:false,joints,modelId:model.id}});
+        }catch(error){post({type:'robotPositionConverted',root,deviceId:d.id,requestId:input.requestId,error:error.message});}
+        break;
+      }
       case 'robotLoad':await load(d);await loadScene(d);await loadGeometry(d);break;
       case 'robotGeometryLocal':await loadProjectScene(d);await loadGeometry(d,true);break;
       case 'robotGeometryRead':{

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Gespeicherte Joint-Positionen lassen sich bei verbundenem Roboter über YMConnect ohne manuelle Pulszuordnung ins lokale 3D-Modell übernehmen.
+
 - Show sequential I/O numbers above logical Ladder addresses and signal names below them, including names from the robot's .inform-symbols.json and the Yaskawa manual.
 - Add a read-only Ladder Online view using the associated Studio robot connection, with live contact/coil bits, register values and green active signal paths through series and parallel branches; clear unknown, interrupted or expired values and pause hidden editors.
 

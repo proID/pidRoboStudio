@@ -1,6 +1,6 @@
 # Direkte Live-Gelenkwinkel ab 0.5.2
 
-YMConnect läuft auf dem Engineering-PC. Der mitgelieferte Windows-x64-Hilfsprozess fragt mit der offiziellen Yaskawa-Bibliothek 1.1.10 ausschließlich Systeminformationen und Gelenkwinkel ab. Auf dem geprüften YRC1000micro ist weder eine Installation noch eine Änderung an Parametern, Jobs oder Optionen erforderlich.
+YMConnect läuft auf dem Engineering-PC. Der mitgelieferte Windows-x64-Hilfsprozess fragt mit der offiziellen Yaskawa-Bibliothek 1.1.10 Systeminformationen und Gelenkwinkel ab und kann gespeicherte Pulse über die Herstellerkinematik in Gelenkwinkel umrechnen. Auf dem geprüften YRC1000micro ist weder eine Installation noch eine Änderung an Parametern, Jobs oder Optionen erforderlich.
 
 ## Benutzung
 
@@ -34,6 +34,6 @@ Am freigegebenen `192.168.11.90` wurden ausschließlich Leseaufrufe ausgeführt.
 
 `test/ymconnect.test.js` prüft Transport, Abbruch/Timeout, Wiederanlauf, Modellgrenzen, FK mit gemessenen Winkeln, sichtbaren Rückfall und die ausschließlich lesende native Schnittstelle. Der Browserprüflauf bestätigt Winkelübernahme, eingefrorene Pose bei Fehlern, unveränderten Canvas und erhaltenen Fokus. Native Pakete werden zusätzlich im echten Extension-Host geprüft. Lokaler Messbericht: `tmp/angles-readonly-20260924.json`.
 
-Implementierung: `native/ymconnect/`, `src/ymconnect-client.js`, `src/ymconnect-model.js`, `src/studio-robot.js`. Der private JSONL-Helfer akzeptiert ausschließlich `readAngles`; er bietet keine generische SDK-Ausführung und keine Schreiboperationen an. Er ist keine weitere MCP-Schnittstelle. SDK-Status wird explizit auf `StatusCode == 0` geprüft, da `IsOk()` in der geprüften .NET-Ausgabe 1.1.10 invertiert reagierte.
+Implementierung: `native/ymconnect/`, `src/ymconnect-client.js`, `src/ymconnect-model.js`, `src/studio-robot.js`. Der private JSONL-Helfer akzeptiert ausschließlich `readAngles` und `convertPulses`; er bietet keine generische SDK-Ausführung und keine Schreiboperationen an. Er ist keine weitere MCP-Schnittstelle. SDK-Status wird explizit auf `StatusCode == 0` geprüft, da `IsOk()` in der geprüften .NET-Ausgabe 1.1.10 invertiert reagierte.
 
 Build auf Windows: `npm ci`, `npm run build:assets`, `npm run build:native`, anschließend `npm test`; `npm run package` erzeugt die VSIX, `npm run studio:build` das portable Paket. Für den nativen Build werden .NET SDK 10 und Visual Studio 2022 mit den freigegebenen C++-Redistributables benötigt. SDK-Archiv und Laufzeitdateien sind versioniert bzw. mit Prüfsummen im Manifest erfasst. [Lizenzen und Herkunft](THIRD-PARTY-YMCONNECT.md).

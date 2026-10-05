@@ -8,7 +8,12 @@ class YmConnectClient {
     this.executable = path.join(extensionRoot, 'resources', 'native', 'win32-x64', 'pidrobostudio-ymconnect.exe');
     Object.assign(this, { launch, platform, arch, timeoutMs }); this.sequence = 0;
   }
-  async read(device, group, signal) {
+  read(device, group, signal) { return this.request(device, group, signal, 'readAngles'); }
+  convert(device, group, pulses, signal) {
+    if (!Array.isArray(pulses) || pulses.length !== 8 || pulses.some(v => !Number.isInteger(v) || v < -2147483648 || v > 2147483647)) return Promise.reject(new Error('Ungültige gespeicherte Pulsdaten.'));
+    return this.request(device, group, signal, 'convertPulses', pulses);
+  }
+  async request(device, group, signal, operation, pulses) {
     if (this.platform !== 'win32' || this.arch !== 'x64') throw new Error('YMConnect-Livewinkel benötigen Windows x64.');
     if (!net.isIPv4(device.host) || !Number.isInteger(group) || group < 1 || group > 8) throw new Error('Ungültiges YMConnect-Ziel.');
     if ((device.monitorPort ?? 10040) !== 10040 || (device.port ?? 10041) !== 10041) throw new Error('YMConnect benötigt die Standardports; dieses Gerät verwendet eigene HSES-Ports.');
@@ -23,7 +28,7 @@ class YmConnectClient {
       const finish = (error, value) => { clearTimeout(timer); signal?.removeEventListener('abort', abort); this.pending = undefined; error ? reject(error) : resolve(value); };
       this.pending = { id, group, finish };
       signal?.addEventListener('abort', abort, { once: true });
-      child.stdin.write(JSON.stringify({ protocol: 1, id, operation: 'readAngles', host: device.host, group }) + '\n', error => { if (error) void this.stop(error); });
+      child.stdin.write(JSON.stringify({ protocol: 1, id, operation, host: device.host, group, ...(pulses ? { pulses } : {}) }) + '\n', error => { if (error) void this.stop(error); });
     });
   }
   start() {
