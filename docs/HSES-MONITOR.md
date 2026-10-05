@@ -26,3 +26,13 @@ Quellen für die eigenständige Implementierung:
 - [FS100-Implementierung des Autors: Job-/Alarm-/Variablenlayouts](https://github.com/hsinkoyu/fs100/blob/master/fs100.py), als zusätzliche Referenz; kein kopierter Implementierungscode.
 
 Physisch geprüft wurden Status, Job, Systeminformation, B/I sowie einzelne IN/OT-Bits am freigegebenen YRC1000micro. Der finale Antwortblock wurde anhand des tatsächlichen Headers verifiziert. Die übrigen Decoder und Fehlerfälle sind mit lokalen UDP-Fixtures getestet. Die Verfügbarkeit einzelner Felder und Adressbereiche hängt vom Controller und dessen Konfiguration ab.
+
+## User Input Groups aus USRGRPIN.DAT
+
+Unter **Engineering → I/Os → IGU · User Input Groups** liest der Symbolkatalog die lokale `USRGRPIN.DAT` des ausgewählten Roboters, auch aus dessen `Data/DAT`-Unterordner. Nach dem Laden oder Ändern der Datei **Aktualisieren** wählen. Bei verbundenem Roboter werden die sichtbaren, konfigurierten Gruppen automatisch gelesen; **Lesen** fragt die ausgewählte Gruppe einmal ab.
+
+Unterstützt wird das in vorhandenen Controllerexporten bestätigte Format `//USRGRPIN n`, `///NAME Name`, `Start,Länge,Zusatzfeld`, mit Gruppen 1–64 und Eingangsbereichen innerhalb `IN#(1)`–`IN#(4096)`. `0,0,0` bezeichnet einen nicht konfigurierten Platz. Namen und Jobverwendungen werden mit lokalen Anzeigenamen zusammengeführt. Fehlende, ungültige oder doppelte Definitionen werden nicht abgefragt.
+
+Startadresse und Länge (1–32 Bit) bestimmen die HSES-Bytes. Das Bit an der Startadresse ist das niederwertigste Bit. Auch nicht bytebündige Bereiche werden vollständig gelesen (maximal fünf Bytes); überlappende Gruppen und Einzelbits teilen sich die Byteabfragen eines Abfragezyklus. Werte sind vorzeichenlose **Rohbits**, dargestellt als Dezimalzahl und Hexwert, bis einschließlich 4294967295. Das dritte Dateifeld wird erhalten, aber nicht als Vorzeichen-, BCD- oder Paritätsregel interpretiert. Die Anzeige bildet somit keine parametrierte INFORM-Auswertung nach.
+
+Mehrere Byteabfragen sind kein atomarer Controller-Snapshot. Bei Abbruch oder Fehler wird kein Teilwert angezeigt. Die Gruppen sind ausschließlich lesbar. Ein Aktualisieren der Definitionen verwirft alte Werte und laufende Antworten. Die Watchliste unter Diagnose bleibt auf ihre bisherigen Adresstypen beschränkt; IGU-Livewerte stehen in der I/O-Ansicht bereit.

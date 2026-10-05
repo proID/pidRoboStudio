@@ -200,6 +200,20 @@ test('catalog editing reads current value, validates input and requires confirma
  assert.equal(f.engine.view(f.device).symbolValues.B99.value,8);
  f.engine.pause();assert.deepEqual(f.engine.view(f.device).symbolValues,{});
 });
+
+test('renewing the visible catalog subscription does not cancel an open value editor',async t=>{
+ const f=await writeFixture(t);f.values.set(99,7);
+ await f.engine.handle({action:'readSymbols',tab:'variables'},f.device);
+ f.engine.setCatalogVisible(f.device,true,'variables');
+ assert.equal(f.engine.setVisibleSymbols(f.device,{keys:['B99'],tab:'variables'}),true);
+ f.setInput(()=>{
+  assert.equal(f.engine.setVisibleSymbols(f.device,{keys:['B99'],tab:'variables'}),true);
+  return '8';
+ });
+ await f.engine.handle({action:'editSymbolValue',key:'B99',tab:'variables'},f.device);
+ assert.equal(f.values.get(99),8);
+ assert.equal(f.calls.filter(call=>call.operation==='writeB').length,1);
+});
 test('catalog rejects read-only, unsupported writes, invalid values, cancelled and stale requests',async t=>{
  const f=await writeFixture(t),write=(key,value='1')=>f.engine.handle({action:'writeSymbolValue',key,value,tab:'variables'},f.device);
  f.device.readOnly=true;await assert.rejects(write('B99'),/lesend/);f.device.readOnly=false;

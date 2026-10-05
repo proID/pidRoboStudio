@@ -92,6 +92,7 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
     run: async () => { const d = nextState()?.device; if (!d) return; if(session(d).connected) await sample(d,true); else { pause(d); publish(); } } });
   async function sampleSymbols(device) {
     const state = get(device), generation = state.catalogGeneration, root = project.root, keys = state.catalogKeys.slice(), start = now();
+    const definitions = new Map((state.symbols?.rows || []).map(row => [row.key, row.userGroup]));
     state.catalogNext = start + pollInterval(monitorInterval(), 1000);
     const current = () => state.catalogVisible && generation === state.catalogGeneration && project.root === root && project.device() === device && session(device).connected;
     const cursor = state.catalogCursor || 0, ordered = keys.slice(cursor).concat(keys.slice(0, cursor));
@@ -103,11 +104,15 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
           if (!current() || signal?.aborted) return;
           // A foreground action waits only for the request already on the wire.
           if (foregroundBusy() || (Object.keys(values).length && now() - start >= 500)) break;
-          const address = symbolAddress(key), id = address.kind + ':' + address.index;
-          if (!bytes.has(id)) bytes.set(id, await robot.execute('read' + address.kind, { index: address.index }, { signal }));
+          let value;
+          try {
+            value = await readSymbol(robot, key, signal, definitions.get(key), bytes, afterRead => {
+              if (!current() || signal?.aborted) throw new Error('Live-Abfrage nicht mehr aktuell.');
+              if (!afterRead && foregroundBusy()) throw Object.assign(new Error('Live-Abfrage für Bedienaktion unterbrochen.'), { deferred: true });
+            });
+          } catch (error) { if (error.deferred) break; throw error; }
           if (!current() || signal?.aborted) return;
-          const value = bytes.get(id);
-          values[key] = { value: address.bit === undefined ? value : !!(value & (1 << address.bit)), at: new Date(now()).toISOString(), quality: 'good' };
+          values[key] = { value, at: new Date(now()).toISOString(), quality: 'good' };
           nextCursor = (keys.indexOf(key) + 1) % keys.length;
         }
         return { values, nextCursor };
@@ -127,6 +132,13 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
     due: () => get(project.device()).catalogNext || 0,
     run: () => sampleSymbols(project.device())
   });
+  function setSymbolCatalog(state, catalog) {
+    // Fresh definitions must never retain values or replies for an old bit range.
+    state.catalogGeneration = (state.catalogGeneration || 0) + 1;
+    state.symbolRevision = (state.symbolRevision || 0) + 1;
+    state.symbolValues = {}; state.catalogKeys = []; state.catalogNext = 0; state.catalogCursor = 0;
+    state.symbols = catalog;
+  }
 
   async function folder(title) { const uri = (await vscode.window.showOpenDialog({ title, canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0]; if (uri && uri.scheme !== 'file') throw new Error('Lokalen Ordner wählen.'); return uri?.fsPath; }
   async function newDirectory(title) { const parent = await folder(title); if (!parent) return; const name = await vscode.window.showInputBox({ title: 'Name des neuen Unterordners', value: `pidRoboStudio-${Date.now()}`, validateInput: value => !/^[A-Za-z0-9_-]{1,80}$/.test(value) ? 'Buchstaben, Ziffern, _ und - verwenden.' : undefined }); return name && path.join(parent, name); }
@@ -143,14 +155,17 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
       case 'readSymbolValue':
       case 'editSymbolValue': {
         requireOnline(session(device));
-        const generation = epoch, editing = input.action === 'editSymbolValue';
+        const generation = epoch, root = project.root, editing = input.action === 'editSymbolValue';
         if (editing && device.readOnly !== false) throw new Error('Gerät ist nur lesend freigegeben.');
         const catalog = await require('./studio-symbols').readSymbolCatalog(project.folder(device));
         const row = catalog.rows.find(r => r.key === input.key);
+        if (generation !== epoch || project.root !== root || project.device() !== device) throw new Error('Geräteauswahl geändert oder Auftrag abgebrochen.');
+        setSymbolCatalog(state, catalog);
         if (!row?.readable || (editing && !row.writable)) throw new Error(row?.reason || 'Adresse nicht lesbar/schreibbar.');
-        const valid = () => { if (generation !== epoch || project.device() !== device) throw new Error('Geräteauswahl geändert oder Auftrag abgebrochen.'); };
+        const symbolRevision = state.symbolRevision;
+        const valid = () => { if (generation !== epoch || project.root !== root || project.device() !== device || symbolRevision !== state.symbolRevision) throw new Error('Geräteauswahl oder Definition geändert oder Auftrag abgebrochen.'); };
         valid(); state.symbolValues ||= {}; delete state.symbolValues[input.key];
-        const value = await session(device).run('Wert lesen', (_, signal) => readSymbol(robotFactory(device), input.key, signal));
+        const value = await session(device).run('Wert lesen', (_, signal) => readSymbol(robotFactory(device), input.key, signal, row.userGroup, new Map(), valid));
         valid(); state.symbolValues[input.key] = {value,at:new Date().toISOString()};
         if (!editing) return input.tab === 'ios' ? 'ios' : 'variables';
         const position = symbolAddress(input.key).position;
@@ -240,11 +255,15 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
         if (name === undefined) return input.tab === 'ios' ? 'ios' : 'variables';
         if (generation !== epoch || project.device() !== device || project.folder(device) !== folder) throw new Error('Geräteauswahl wurde geändert.');
         const result = await require('./name-sync').setAlias(folder, entry.key, name.trim(), { dirty, allowLocalFallback: true });
-        state.symbols = await require('./studio-symbols').readSymbolCatalog(folder);
+        setSymbolCatalog(state, await require('./studio-symbols').readSymbolCatalog(folder));
         void vscode.window.showInformationMessage(entry.address + ' heißt „' + name.trim() + '“. ' + (result.filename ? result.filename + ' lokal aktualisiert.' : 'Lokaler Anzeigename gespeichert; kein passender Platz in einer Namensdatei.'));
         return input.tab === 'ios' ? 'ios' : 'variables';
       }
-      case 'readSymbols': state.symbols = await require('./studio-symbols').readSymbolCatalog(project.folder(device)); return input.tab === 'ios' ? 'ios' : 'variables';
+      case 'readSymbols': {
+        const catalog = await require('./studio-symbols').readSymbolCatalog(project.folder(device));
+        setSymbolCatalog(state, catalog);
+        return input.tab === 'ios' ? 'ios' : 'variables';
+      }
       case 'inspect': state.inspection = await inspectProject(project.folder(device)); state.waits = []; return 'positions';
       case 'projection': {
         state.inspection = await inspectProject(project.folder(device));

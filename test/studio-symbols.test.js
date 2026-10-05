@@ -1,4 +1,5 @@
 'use strict';
+require('./user-input-groups.test');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');

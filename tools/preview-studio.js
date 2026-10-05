@@ -31,6 +31,10 @@ state.engineering.symbols = { warnings: [], rows: [
   { key: 'OT#(1)', address: 'OT#(1)', type: 'OT', name: 'Start', description: '', usages: [] }
 ] };
 state.engineering.symbols.rows.push({key:'IO[2701]',address:'IO[2701]',type:'IO',name:'',description:'',usages:[]});
+if (process.argv.includes('--user-input-groups')) {
+  const { groups } = require('../src/user-input-groups').parseUserInputGroups('//USRGRPIN 1\n///NAME X Position\n369,32,0\n//USRGRPIN 2\n///NAME Handshake\n7,10,0\n//USRGRPIN 3\n///NAME Reserve\n0,0,0');
+  for (const userGroup of groups) state.engineering.symbols.rows.push({key:userGroup.key,address:userGroup.key,type:'IGU',name:userGroup.name,description:'',usages:[],userGroup});
+}
 const demoPositions = {
   P0: { type: 16, figure: 0, tool: 1, user: 1, extended: 0, axes: [12083, -167750, -80408, 8260, -125455, -114529, 0, 0] },
   P1: { type: 16, figure: 0, tool: 2, user: 0, extended: 0, axes: [400000, 712759, 500000, 1747307, -894871, 944607, 0, 0] },
@@ -49,7 +53,7 @@ if (process.argv.includes('--catalog-scroll')) {
     {job:'HANDLING',file:'HANDLING.JBI',line:9}
   ];
 }
-for (const row of state.engineering.symbols.rows) Object.assign(row,require('../src/symbol-values').symbolCapabilities(row.key));
+for (const row of state.engineering.symbols.rows) Object.assign(row,require('../src/symbol-values').symbolCapabilities(row.key,row.userGroup));
 if (process.argv.includes('--writable')) state.devices[0].readOnly=false;
 state.robot={catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};
 const previewGeometry={source:'Synthetische Demo',cubes:[{id:1,name:'Arbeitsraum',header:[2,0,1],frame:'base',min:[-300,-500,0],max:[900,500,1300]},{id:2,name:'Übergabe',header:[3,1,1],frame:'user:1',min:[-200,-200,-200],max:[200,200,200]}],tools:[{id:0,name:'Demogreifer',pose:[0,0,250,0,0,0]}],toolInterference:[{id:0,segments:[{from:[0,0,0],to:[0,0,250],radii:[70,40]}]}],frames:[{id:1,name:'Übergabe',pose:[1000,0,700,0,0,30]}],warnings:[],settings:{tool:0,baseLink:demoModel.links.includes('base')?'base':demoModel.root,flangeLink:demoModel.links.includes('tool0')?'tool0':demoModel.links.at(-1),basePose:[0,0,0,0,0,0],flangePose:[0,0,0,0,0,0]}};
@@ -58,7 +62,7 @@ const previewMeshes=await require('../src/studio-scene').convertStep(fs.readFile
 const mock = `const EXCLUDED = new Set(${JSON.stringify([...require('../src/studio-project').EXCLUDED])}); const defaultDeviceFolder = ${require('../src/studio-project').defaultDeviceFolder.toString()}; let demoScene={models:[]},demoProjectScene={models:[],robots:[{id:'r1',name:'Roboter 1',included:true,position:[0,0,0],rotation:[0,0,0],model:${JSON.stringify(demoModel)}},{id:'r2',name:'Roboter 2',included:false,position:[2000,0,0],rotation:[0,0,0],model:${JSON.stringify(demoModel)}}]}; const demo = ${JSON.stringify(state)}; let demoSymbolKeys=[],demoVisibleTab='files',demoReadCount=0;
 function demoSymbolPolling() { demo.engineering.symbolPolling={enabled:['variables','ios'].includes(demoVisibleTab)&&demo.connection.state==='online',count:demoSymbolKeys.length,intervalMs:1000}; }
 const demoPositions=${JSON.stringify(demoPositions)};
-function demoSymbolValue(key) { return demoPositions[key] || (key.includes('#')?!!((demoReadCount+Number(key.match(/\\d+/)?.[0]||0))%2):demoReadCount+Number(key.match(/\\d+/)?.[0]||0)); }
+function demoSymbolValue(key) { return key==='IGU#(1)' ? 2147483648+demoReadCount : key==='IGU#(2)' ? 341 : demoPositions[key] || (key.includes('#')?!!((demoReadCount+Number(key.match(/\\d+/)?.[0]||0))%2):demoReadCount+Number(key.match(/\\d+/)?.[0]||0)); }
 function readDemoSymbols() {
   demoSymbolPolling(); if(!demo.engineering.symbolPolling.enabled||!demoSymbolKeys.length||document.hidden)return;
   demo.engineering.symbolValues ||= {}; demoReadCount++;

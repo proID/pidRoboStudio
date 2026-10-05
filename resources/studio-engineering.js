@@ -77,7 +77,7 @@
     controls.append(el('h3', tab === 'variables' ? 'Variablen' : 'I/Os'));
     const typeLabel = el('label', 'Typ'), typeSelect = el('select'); typeSelect.id = 'catalogType';
     typeSelect.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
-    for (const type of types) { const option = el('option', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type); option.value = type; typeSelect.append(option); }
+    for (const type of types) { const option = el('option', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type); option.value = type; typeSelect.append(option); }
     typeSelect.value = catalogSelection[tab];
     typeSelect.onchange = () => { catalogSelection[tab] = typeSelect.value; renderCatalog(lastContext); };
     typeLabel.append(typeSelect); controls.append(typeLabel);
@@ -92,6 +92,9 @@
     const rows = catalog?.rows || [];
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (catalogFilter[tab] === 'named' ? !!r.name.trim() : catalogFilter[tab] === 'used' ? !!r.usages.length : catalogFilter[tab] === 'unused' ? !r.usages.length : true));
     panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und Projekterweiterungen' : ' · Lokale Projektadressen'), 'catalog-summary'));
+    const userGroups = tab === 'ios' && catalogSelection[tab] === 'IGU';
+    if (userGroups) panel.append(el('p', 'Definitionen aus der lokalen USRGRPIN.DAT. Livewert: Rohbits als vorzeichenlose Dezimalzahl und Hexwert. Die Startadresse ist das niederwertigste Bit. Mehrere Bytes werden nacheinander gelesen.', 'hint'));
+    if (userGroups && !rows.some(row => row.userGroup)) panel.append(el('p', 'USRGRPIN.DAT in den Datenordner dieses Roboters laden und „Aktualisieren“ wählen.', 'hint'));
     const rowByKey = new Map(filtered.map(row => [row.key, row]));
     if (!rowByKey.has(catalogRowSelection[tab])) catalogRowSelection[tab] = filtered[0]?.key;
     const online = state.connection?.state === 'online';
@@ -154,6 +157,10 @@
         detail.append(el('h4', r.address + ' · Details'));
         const properties = el('dl', undefined, 'symbol-properties');
         for (const [title, value] of [['Name', r.name || '—'], ['Beschreibung', r.description || '—'], ['Zugriff', activeDevice?.readOnly !== false ? 'Nur lesender Roboterzugriff' : r.reason || (r.writable ? 'Lesen und Schreiben' : 'Nur lesbar')]]) properties.append(el('dt', title), el('dd', value));
+        if (r.userGroup) {
+          const g = r.userGroup;
+          for (const [title, value] of [['Quelle', 'USRGRPIN.DAT'], ['Startadresse', g.configured ? 'IN#(' + g.start + ')' : 'Nicht konfiguriert'], ['Länge', g.length === undefined ? '—' : g.length + ' Bit'], ['Status', r.readable ? 'Nur lesbar · Rohwert ohne Vorzeichen' : r.reason]]) properties.append(el('dt', title), el('dd', value));
+        }
         detail.append(properties, r.usages.length ? usageTree(r) : el('p', 'Keine statische Verwendung', 'hint'));
       }
     }
@@ -167,7 +174,7 @@
       if (showDetails) catalogDetailExpanded[tab] = true;
       updateSelection();
     }
-    const wrap = table(['Adresse', 'Name', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
+    const wrap = table(userGroups ? ['Gruppe', 'Name', 'Startadresse', 'Länge', 'Rohwert / Zeitpunkt', 'Beschreibung', 'Verwendungen'] : ['Adresse', 'Name', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
       const address = el('button', r.address, 'symbol-select'); address.setAttribute('aria-label', r.address + ' auswählen');
       address.setAttribute('aria-pressed', String(r.key === catalogRowSelection[tab])); address.onclick = () => selectRow(r.key);
       address.tabIndex = r.key === catalogRowSelection[tab] ? 0 : -1;
@@ -178,11 +185,12 @@
         selectRow(filtered[index].key); const next = selectionButtons.get(filtered[index].key); next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' });
       };
       selectionButtons.set(r.key, address);
-      const valueCell = el('div', r.readable ? 'Nicht gelesen' : 'Nicht unterstützt', 'symbol-value'); valueNodes.set(r.key, valueCell);
+      const valueCell = el('div', r.readable ? 'Nicht gelesen' : userGroups ? r.reason : 'Nicht unterstützt', 'symbol-value'); valueNodes.set(r.key, valueCell);
       const jobs = [...new Set(r.usages.map(usage => usage.job))];
       const usages = r.usages.length ? el('button', jobs.join(', ') + ' (' + r.usages.length + ')', 'symbol-usages') : 'Keine statische Verwendung';
       if (typeof usages !== 'string') { usages.setAttribute('aria-label', 'Verwendungen von ' + r.address + ' anzeigen'); usages.onclick = () => selectRow(r.key, true); }
-      return [address, r.name || '—', valueCell, r.description || '—', usages];
+      const range = userGroups ? [r.userGroup?.configured ? 'IN#(' + r.userGroup.start + ')' : '—', r.userGroup?.length === undefined ? '—' : r.userGroup.length + ' Bit'] : [];
+      return [address, r.name || '—', ...range, valueCell, r.description || '—', usages];
     }));
     [...wrap.querySelector('tbody').rows].forEach((node, index) => {
       const r = filtered[index]; if (!r) return;
@@ -222,6 +230,8 @@
         const at = valid ? timestamp(sample.at) : '', signature = JSON.stringify([display, at, sample?.reason]);
         if (node.dataset.valueSignature === signature) continue;
         node.dataset.valueSignature = signature; node.replaceChildren(position ? positionValue(position) : el('span', display));
+        const group = rowByKey.get(key)?.userGroup;
+        if (valid && group && Number.isInteger(sample.value)) node.append(el('small', '0x' + sample.value.toString(16).toUpperCase().padStart(Math.ceil(group.length / 4), '0')));
         if (at) node.append(el('small', at));
         node.title = valid ? 'Gelesen: ' + new Date(sample.at).toLocaleString() + (position ? '\nRohwert: ' + JSON.stringify(sample.value) : '') : sample?.reason || (sample ? 'Wert veraltet oder Verbindung nicht verfügbar' : '');
       }

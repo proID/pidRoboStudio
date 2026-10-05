@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show user input groups from each robot's local USRGRPIN.DAT under Engineering → I/Os → IGU, with names, start addresses, bit lengths and read-only live decimal/hex raw values up to 32 bits; reject invalid definitions and discard stale or interrupted reads.
+
 - Add **Alle verbinden** to connect all project robots, skip existing connections and report individual failures while retaining the selected robot; switch **Verbinden** to **Trennen** for connected devices.
 - Show per-robot live diagnosis tiles above the full-width 3D viewer and automatically read axes for connected robots while the viewer is visible.
 - Move project robot placement, STEP plant import and model setup into a shared collapsible section below the viewer; keep detailed diagnosis and recording accessible through **Mehr**.

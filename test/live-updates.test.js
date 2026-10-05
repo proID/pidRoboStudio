@@ -178,6 +178,48 @@ test('visible I/O bits share byte reads and tab changes cannot keep variable sub
  const values=f.engine.view(f.device).symbolValues;assert.equal(values['IN#(1)'].value,true);assert.equal(values['IN#(2)'].value,false);assert.equal(values['IN#(8)'].value,true);assert.equal(values['IN#(9)'].value,true);
 });
 
+test('user input groups poll visible ranges, share bytes and invalidate values on definition refresh',async t=>{
+ const f=await visibleSymbolFixture(t),file=path.join(f.project.root,'USRGRPIN.DAT');
+ await fs.writeFile(file,'//USRGRPIN 1\n///NAME Offset\n7,10,0\n//USRGRPIN 2\n///NAME Empty\n0,0,0');
+ await f.engine.handle({action:'readSymbols',tab:'ios'},f.device);f.engine.setCatalogVisible(f.device,true,'ios');
+ f.connect(true);f.keys(['IGU#(1)','IGU#(2)','IN#(8)'],'ios');f.read(async(_,args)=>args.index===1?64:85);
+ await f.poller.tick();
+ assert.deepEqual(f.calls.map(c=>[c.operation,c.index]),[['readIO',1],['readIO',2]]);
+ assert.equal(f.engine.view(f.device).symbolValues['IGU#(1)'].value,341);
+ assert.equal(f.engine.view(f.device).symbolValues['IN#(8)'].value,false);
+ assert.equal(f.engine.view(f.device).symbolValues['IGU#(2)'],undefined);
+ let release;f.advance(1000);f.read(()=>new Promise(resolve=>{release=resolve;}));const pending=f.poller.tick();assert.ok(release);
+ await fs.writeFile(file,'//USRGRPIN 1\n///NAME New range\n17,8,0');
+ await f.engine.handle({action:'readSymbols',tab:'ios'},f.device);release(255);await pending;
+ assert.deepEqual(f.engine.view(f.device).symbolValues,{});
+ f.read(async()=>42);f.keys(['IGU#(1)'],'ios');await f.poller.tick();
+ assert.equal(f.calls.at(-1).index,3);assert.equal(f.engine.view(f.device).symbolValues['IGU#(1)'].value,42);
+ f.advance(1000);f.read(async()=>{throw Error('group timeout');});await f.poller.tick();
+ assert.equal(f.engine.view(f.device).symbolValues['IGU#(1)'].quality,'unknown');
+ assert.equal(f.engine.view(f.device).symbolValues['IGU#(1)'].value,undefined);
+});
+
+test('hiding an input group during a multi-byte read prevents further requests or partial values',async t=>{
+ const f=await visibleSymbolFixture(t);
+ await fs.writeFile(path.join(f.project.root,'USRGRPIN.DAT'),'//USRGRPIN 1\n///NAME Wide\n2,32,0');
+ await f.engine.handle({action:'readSymbols',tab:'ios'},f.device);f.engine.setCatalogVisible(f.device,true,'ios');
+ f.connect(true);f.keys(['IGU#(1)'],'ios');let release;
+ f.read(()=>new Promise(resolve=>{release=resolve;}));const pending=f.poller.tick();assert.ok(release);
+ f.engine.setCatalogVisible(f.device,false,'ios');release(255);await pending;
+ assert.equal(f.calls.length,1);assert.deepEqual(f.engine.view(f.device).symbolValues,{});
+});
+
+test('foreground actions interrupt multi-byte groups between requests without a failure backoff',async t=>{
+ const f=await visibleSymbolFixture(t);
+ await fs.writeFile(path.join(f.project.root,'USRGRPIN.DAT'),'//USRGRPIN 1\n///NAME Wide\n2,32,0');
+ await f.engine.handle({action:'readSymbols',tab:'ios'},f.device);f.engine.setCatalogVisible(f.device,true,'ios');
+ f.connect(true);f.keys(['IGU#(1)'],'ios');
+ f.read(async()=>{f.foreground(true);return 255;});await f.poller.tick();
+ assert.equal(f.calls.length,1);assert.equal(f.engine.view(f.device).symbolValues['IGU#(1)'],undefined);
+ f.foreground(false);f.advance(1000);f.read(async()=>255);await f.poller.tick();
+ assert.equal(f.calls.length,6);assert.equal(f.engine.view(f.device).symbolValues['IGU#(1)'].value,4294967295);
+});
+
 test('visible reads yield between requests for foreground work and rotate slow batches within a bounded time slice',async t=>{
  const f=await visibleSymbolFixture(t);f.connect(true);f.keys(['B0','B1','B2']);
  f.read(async(_,args)=>{f.advance(600);return args.index;});await f.poller.tick();assert.deepEqual(f.calls.map(c=>c.index),[0]);
