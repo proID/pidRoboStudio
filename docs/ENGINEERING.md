@@ -35,7 +35,7 @@ Gewünschte Dateitypen auswählen und **Vergleichen**. **Inhalt** zeigt erkannte
 
 ## Projektarchive und Sicherungen
 
-**Werkzeuge & Hilfe → Projektarchiv exportieren** erzeugt eine neue `.pidarchive`-Datei (Gzip/JSON, Formatversion 1). Enthalten sind Projektkonfiguration, unterstützte Quelltypen, Namenszuordnungen, eigene `.inform-help`-Texte und der aktuelle Basisstand jedes Geräts einschließlich Byteblobs. Jede enthaltene Datei hat eine SHA-256-Prüfsumme. Maximal 128 MiB unkomprimierte Dateidaten und 10.000 Dateien. Ungespeicherte Quelldateien verhindern den Export.
+**Werkzeuge & Hilfe → Projektarchiv exportieren** erzeugt eine neue `.pidarchive`-Datei (Gzip/JSON, Formatversion 1). Der Speicherdialog schlägt den übergeordneten Ordner der Projektwurzel und den Dateinamen `<Projektordner>_YYYYMMTT.pidarchive` mit dem aktuellen lokalen Datum vor. Speicherort und Name lassen sich im Dialog ändern. Enthalten sind Projektkonfiguration, unterstützte Quelltypen, Namenszuordnungen, eigene `.inform-help`-Texte und der aktuelle Basisstand jedes Geräts einschließlich Byteblobs. Jede enthaltene Datei hat eine SHA-256-Prüfsumme. Maximal 128 MiB unkomprimierte Dateidaten und 10.000 Dateien. Ungespeicherte Quelldateien verhindern den Export.
 
 **Archiv öffnen** prüft Pfade, Größen und Prüfsummen vor dem Import in einen neu benannten Unterordner. Existierende Projekte werden nicht überschrieben. Projektformat 1 bleibt kompatibel; ältere Geräte erhalten im Speicher Diagnoseport 10040, leere Watchliste und standardmäßig Schreibschutz. Unbekannte Formatversionen werden abgewiesen. Projektdateien werden nicht allein durch das Öffnen geändert.
 

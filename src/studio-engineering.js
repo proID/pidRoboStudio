@@ -259,7 +259,10 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
       }
       case 'baselineShow': state.baseline = await store.baseline(); if (state.baseline) await textPreview('Basisstand', state.baseline); else throw new Error('Noch kein Basisstand gespeichert.'); return 'compare';
       case 'archiveExport': {
-        const uri = await vscode.window.showSaveDialog({ title: 'Projektarchiv exportieren (neue Datei)', filters: { 'pidRoboStudio-Projekt': ['pidarchive'] } });
+        const date = new Date(now());
+        const stamp = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+        const defaultUri = vscode.Uri.file(path.join(path.dirname(project.root), `${path.basename(project.root)}_${stamp}.pidarchive`));
+        const uri = await vscode.window.showSaveDialog({ title: 'Projektarchiv exportieren (neue Datei)', defaultUri, filters: { 'pidRoboStudio-Projekt': ['pidarchive'] } });
         if (uri) await exportArchive(project, uri.fsPath, dirty, device => new StudioStore(service(device))); return 'files';
       }
       case 'archiveImport': {
