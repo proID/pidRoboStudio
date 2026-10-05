@@ -65,6 +65,7 @@
   }
   document.addEventListener('visibilitychange', () => scheduleViewport(true));
   const expandedUsages = new Set();
+  const valueDrafts = new Map();
   function renderCatalog(context) {
     const { state, tab, root, send } = context;
     const catalog = state.engineering?.symbols;
@@ -108,7 +109,7 @@
     if (!rowByKey.has(catalogRowSelection[tab])) catalogRowSelection[tab] = filtered[0]?.key;
     const online = state.connection?.state === 'online';
     const activeDevice = state.devices.find(d => d.id === state.activeId);
-    const rowNodes = new Map(), selectionButtons = new Map(), valueNodes = new Map();
+    const rowNodes = new Map(), selectionButtons = new Map(), valueNodes = new Map(), valueInputs = new Map();
     const actions = el('div', undefined, 'catalog-actions'), selectionLabel = el('span', undefined, 'catalog-selection');
     const read = el('button', 'Lesen'), rename = el('button', 'Name ändern'), write = el('button', 'Wert ändern'), details = el('button', 'Details');
     read.id = 'catalogRead'; rename.id = 'catalogRename'; write.id = 'catalogWrite'; details.id = 'catalogDetails';
@@ -195,6 +196,29 @@
       };
       selectionButtons.set(r.key, address);
       const valueCell = el('div', r.readable ? 'Nicht gelesen' : userGroups ? r.reason : 'Nicht unterstützt', 'symbol-value'); valueNodes.set(r.key, valueCell);
+      if (tab === 'variables' && ['B', 'I', 'D', 'R', 'S'].includes(r.type) && r.writable) {
+        const input = el('input', undefined, 'symbol-value-input');
+        input.type = 'text'; input.id = 'symbolValue' + r.key;
+        input.setAttribute('aria-label', 'Wert für ' + r.address);
+        input.placeholder = r.readable ? 'Nicht gelesen' : 'Nicht unterstützt';
+        input.readOnly = !!state.busy || !online || activeDevice?.readOnly !== false;
+        input.title = input.readOnly ? 'Schreibzugriff nicht verfügbar' : 'Wert eingeben · Enter: schreiben · Escape: verwerfen';
+        if (r.type !== 'S') input.inputMode = r.type === 'R' ? 'decimal' : 'numeric';
+        input.value = valueDrafts.get(r.key) ?? '';
+        input.classList.toggle('modified', valueDrafts.has(r.key));
+        input.onfocus = () => selectRow(r.key);
+        input.onblur = () => { if (!valueDrafts.has(r.key)) input.value = input.dataset.liveValue || ''; };
+        input.oninput = () => { valueDrafts.set(r.key, input.value); input.classList.add('modified'); };
+        input.onkeydown = event => {
+          if (event.key === 'Escape') {
+            event.preventDefault(); valueDrafts.delete(r.key); input.classList.remove('modified');
+            input.value = input.dataset.liveValue || ''; input.blur();
+          } else if (event.key === 'Enter' && !event.isComposing && !input.readOnly && valueDrafts.has(r.key)) {
+            event.preventDefault(); send('writeSymbolValue', { key: r.key, value: input.value });
+          }
+        };
+        valueInputs.set(r.key, input); valueCell.replaceChildren(input);
+      }
       const jobs = [...new Set(r.usages.map(usage => usage.job))];
       const usages = r.usages.length ? el('button', jobs.join(', ') + ' (' + r.usages.length + ')', 'symbol-usages') : 'Keine statische Verwendung';
       if (typeof usages !== 'string') { usages.setAttribute('aria-label', 'Verwendungen von ' + r.address + ' anzeigen'); usages.onclick = () => selectRow(r.key, true); }
@@ -244,6 +268,7 @@
       const values = nextState.engineering?.symbolValues || {}, nextKeys = new Set(Object.keys(values));
       for (const key of new Set([...knownValues, ...nextKeys])) {
         const node = valueNodes.get(key); if (!node) continue;
+        const input = valueInputs.get(key);
         const sample = values[key], fresh = sample && sample.quality !== 'unknown' && Date.now() - Date.parse(sample.at) <= Math.max(5000, (nextState.engineering?.symbolPolling?.intervalMs || 1000) * 3);
         const valid = fresh && nextState.connection?.state === 'online';
         const position = valid && window.pidPositionValues?.positionDisplay(sample.value, rowByKey.get(key)?.type);
@@ -252,7 +277,16 @@
         const display = valid ? (group ? formatUserGroupValue(sample.value, format) : typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : sample ? 'Unbekannt' : 'Nicht gelesen';
         const at = valid ? timestamp(sample.at) : '', signature = JSON.stringify([display, at, sample?.reason, format]);
         if (node.dataset.valueSignature === signature) continue;
-        node.dataset.valueSignature = signature; node.replaceChildren(position ? positionValue(position) : el('span', display));
+        node.dataset.valueSignature = signature;
+        if (input) {
+          const liveValue = valid ? String(sample.value) : '';
+          input.dataset.liveValue = liveValue;
+          // Keep a draft until the controller has read back exactly that value.
+          if (valid && document.activeElement !== input && valueDrafts.has(key) && valueDrafts.get(key) === liveValue) valueDrafts.delete(key);
+          if (!valueDrafts.has(key) && document.activeElement !== input) input.value = liveValue;
+          input.classList.toggle('modified', valueDrafts.has(key)); input.placeholder = display;
+          for (const child of [...node.children]) if (child !== input) child.remove();
+        } else node.replaceChildren(position ? positionValue(position) : el('span', display));
         if (valid && group && Number.isInteger(sample.value)) node.append(el('small', '0x' + sample.value.toString(16).toUpperCase().padStart(Math.ceil(group.length / 4), '0')));
         if (at) node.append(el('small', at));
         node.title = valid ? 'Gelesen: ' + new Date(sample.at).toLocaleString() + (position ? '\nRohwert: ' + JSON.stringify(sample.value) : '') : sample?.reason || (sample ? 'Wert veraltet oder Verbindung nicht verfügbar' : '');
@@ -423,7 +457,7 @@
     lastContext = context; const { state, tab, send, root, detail } = context, data = state.engineering || {};
     if (!['variables', 'ios'].includes(tab) && catalogView) stopViewport();
     const nextScope = `${state.root}/${state.activeId}`;
-    if (scope !== nextScope) { scope = nextScope; catalogSelection.variables = 'B'; catalogSelection.ios = 'IN'; catalogFilter.variables = catalogFilter.ios = 'all'; catalogRowSelection.variables = catalogRowSelection.ios = undefined; catalogDetailExpanded.variables = catalogDetailExpanded.ios = false; expandedUsages.clear(); watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
+    if (scope !== nextScope) { scope = nextScope; catalogSelection.variables = 'B'; catalogSelection.ios = 'IN'; catalogFilter.variables = catalogFilter.ios = 'all'; catalogRowSelection.variables = catalogRowSelection.ios = undefined; catalogDetailExpanded.variables = catalogDetailExpanded.ios = false; expandedUsages.clear(); valueDrafts.clear(); watchesDraft = undefined; queryDraft = ''; filter = ''; replayIndex = 0; stopReplay(); }
     if (!['diagnostics','robot'].includes(tab)) stopReplay();
     const active = document.activeElement, focus = root.contains(active) && active.id ? { id: active.id, start: active.selectionStart, end: active.selectionEnd } : undefined;
     const button = (label, action, extra = {}, disabled = false) => { const node = el('button', label); node.disabled = !!state.busy || disabled || (action === 'importNames' && state.connection?.state !== 'online'); node.onclick = () => send(action, extra); return node; };

@@ -184,6 +184,7 @@ test('catalog writes cover scalar, string, position and network input values wit
  for(const [key,raw,before,expected] of cases){
   const f=await writeFixture(t),{symbolAddress}=require('../src/symbol-values');f.values.set(symbolAddress(key).index,before);
   const tab=key.startsWith('IO')?'ios':'variables';
+  if(tab === 'variables') f.setConfirm(()=>{assert.fail('Variable writes must not open a confirmation popup');});
   assert.equal(await f.engine.handle({action:'writeSymbolValue',key,value:raw,tab},f.device),tab);
   assert.equal(f.calls.length,3);assert.ok(f.calls[1].operation.startsWith('write'));assert.equal(f.calls[1].options.allowWrite,true);
   assert.deepEqual(f.engine.view(f.device).symbolValues[key].value,expected===undefined?JSON.parse(raw):expected);
@@ -192,8 +193,9 @@ test('catalog writes cover scalar, string, position and network input values wit
   assert.deepEqual(record.entries[0].before,before);assert.equal(record.entries[0].state,'verified');
  }
 });
-test('catalog editing reads current value, validates input and requires confirmation',async t=>{
+test('catalog editing reads current value, validates input and writes without confirmation',async t=>{
  const f=await writeFixture(t);f.values.set(99,7);
+ f.setConfirm(()=>{assert.fail('Variable editing must not open a confirmation popup');});
  f.setInput(options=>{assert.equal(options.value,'7');assert.match(options.validateInput('256'),/Ganzzahl/);assert.equal(options.validateInput('8'),undefined);return '8';});
  await f.engine.handle({action:'editSymbolValue',key:'B99',tab:'variables'},f.device);
  assert.deepEqual(f.calls.map(c=>c.operation),['readB','readB','writeB','readB']);
@@ -219,8 +221,9 @@ test('catalog rejects read-only, unsupported writes, invalid values, cancelled a
  f.device.readOnly=true;await assert.rejects(write('B99'),/lesend/);f.device.readOnly=false;
  for(const key of ['IN#(1)','OT#(1)','IO[2700]','IO[2957]','MREG#(560)'])await assert.rejects(write(key),/freigegeben/);
  await assert.rejects(write('B99','256'),/Ganzzahl/);await assert.rejects(write('P0','{}'));
- f.setConfirm(()=>undefined);await write('B99');assert.equal(f.calls.length,0);
- f.setConfirm(()=>{f.engine.pause();return 'Schreiben';});await assert.rejects(write('B99'),/abgebrochen/);assert.equal(f.calls.length,0);
+ f.setConfirm(()=>undefined);await write('IO[2701]');assert.equal(f.calls.length,0);
+ f.setConfirm(()=>{f.engine.pause();return 'Schreiben';});await assert.rejects(write('IO[2701]'),/abgebrochen/);assert.equal(f.calls.length,0);
+ f.project.device=()=>({...f.device});await assert.rejects(write('B99'),/Geräteauswahl/);assert.equal(f.calls.length,0);
 });
 test('catalog clears displayed values on uncertain writes and does not retry',async t=>{
  const f=await writeFixture(t);f.values.set(99,1);
