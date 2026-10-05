@@ -5,12 +5,28 @@ const {exportArchive,importArchive}=require('../src/studio-store');
 const {StudioProject}=require('../src/studio-project');
 async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-model-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const source=path.join(root,'source'),device=path.join(root,'device');await fs.mkdir(source);await fs.mkdir(device);return {root,source,device};}
 const simple='<robot name="test"><link name="base"/><link name="tool"/><joint name="j" type="revolute"><parent link="base"/><child link="tool"/><axis xyz="0 0 1"/><origin xyz="1 0 0"/><limit lower="-2" upper="2"/></joint></robot>';
+test('project positions keep global names separate from job points, preserve addresses and require confirmed pulse mapping',async t=>{
+  const {device}=await fixture(t),{readRobotPositions,parseVariables}=require('../src/robot-positions');
+  const text='///P\n"PULSE"0,0,0,000000000000000000000000,0,0,100,0,0,0,0,0,0,0\ninvalid\n"RECTAN"0,4,7,000000000000000000000000,0,18,100,200,300,0,0,90,0,0\n///B\n0';
+  const parsed=parseVariables(text);assert.deepEqual(parsed.map(p=>p.id),['P0','P1','P2']);assert.match(parsed[1].reason,/Ungültiger/);assert.equal(parsed[2].frame,'user:7');assert.equal(parsed[2].tool,4);
+  await fs.writeFile(path.join(device,'VAR.DAT'),text);await fs.writeFile(path.join(device,'.inform-symbols.json'),JSON.stringify({globals:{P0:{name:'Home'}}}));
+  await fs.writeFile(path.join(device,'PICK.JBI'),'//JOB\n///NAME PICK\n//POS\n///TOOL 4\n///POSTYPE BASE\n///RECTAN\nP000=100,200,300,0,0,90\n//INST\n///GROUP1 RB1\nEND');
+  const model={...parseUrdf(simple),id:'test',mapping:{group:1,confirmed:true,joints:[{name:'j',offset:0,scales:[.001,0,0,0,0,0,0,0]}]}};
+  const items=await readRobotPositions(device,model);assert.match(items[0].label,/Home.*P0/);assert.equal(items[0].joints.j,.1);assert.equal(items[0].modelId,'test');assert.equal(items.at(-1).label,'PICK · P000');assert.equal(items.at(-1).frame,'base');assert.ok(!items.at(-1).reason);
+  model.mapping.confirmed=false;assert.match((await readRobotPositions(device,model))[0].reason,/Bestätigte Pulszuordnung/);
+});
 test('local Cartesian jog respects rotated base, TCP and User Frames, preserves TCP while rotating and rejects unreachable targets atomically',async()=>{
-  const {jointStep,linearStep,linearValue,jogFrames,jogReference}=await import('../frontend/model-jog.mjs'),{Vector3,Quaternion}=await import('three');
+  const {jointStep,linearStep,linearValue,jogFrames,jogReference,projectPosition,geometryPose}=await import('../frontend/model-jog.mjs'),{Vector3,Quaternion}=await import('three');
   const axes=['1 0 0','0 1 0','0 0 1','1 0 0','0 1 0','0 0 1'];
   const model=parseUrdf('<robot name="cartesian"><link name="base"/>'+axes.map((axis,i)=>`<link name="l${i}"/><joint name="j${i}" type="${i<3?'prismatic':'revolute'}"><parent link="${i?'l'+(i-1):'base'}"/><child link="l${i}"/><axis xyz="${axis}"/><limit lower="-2" upper="2"/></joint>`).join('')+'</robot>');
   const geometry={settings:{baseLink:'base',flangeLink:'l5',basePose:[0,0,0,0,0,90]},tools:[{id:4,pose:[0,0,250,0,0,0]}],frames:[{id:7,pose:[100,200,300,0,0,90]}]},seed={j0:0,j1:0,j2:0,j3:0,j4:0,j5:0.3};
   const initial=structuredClone(seed),tcp=v=>jogFrames(model,v,geometry,4).tcp,pos=m=>new Vector3().setFromMatrixPosition(m),start=tcp(seed);
+  const item={type:'RECTAN',tool:4,frame:'user:7',values:[200,100,0,0,0,-90]},saved=structuredClone(item),expected=jogReference(model,seed,geometry,4,'user:7').reference.clone().multiply(geometryPose(item.values));
+  assert.ok(pos(tcp(projectPosition(model,seed,geometry,item))).distanceTo(pos(expected))<.000002);assert.deepEqual(item,saved);
+  assert.throws(()=>projectPosition(model,seed,geometry,{...item,values:[10000,0,0,0,0,0]}),/nicht erreichbar/);
+  assert.throws(()=>projectPosition(model,seed,geometry,{...item,frame:'user:99'}),/nicht geladen/);
+  assert.throws(()=>projectPosition(model,seed,geometry,{...item,reason:'Ungeklärte Gruppe'}),/Ungeklärte/);
+  assert.throws(()=>projectPosition(model,seed,geometry,{joints:{},modelId:'other'}),/anderes Modell/);
   for(const [frame,expected]of [['base',new Vector3(0,.01,0)],['tcp',new Vector3(.01*Math.cos(.3),.01*Math.sin(.3),0)],['user:7',new Vector3(-.01,0,0)]]){
     const next=linearStep(model,seed,geometry,{toolId:4,frame,axis:0,delta:.01});assert.ok(pos(tcp(next)).sub(pos(start)).distanceTo(expected)<.000002,frame);
     const {reference}=jogReference(model,seed,geometry,4,frame),relative=reference.clone().invert().multiply(start),target=relative.elements[12]+.01;

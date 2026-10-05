@@ -1,7 +1,7 @@
 import {MathUtils,Vector3,Euler} from 'three';
-import {jointStep,linearStep,linearValue,jogReference} from './model-jog.mjs';
+import {jointStep,linearStep,linearValue,jogReference,projectPosition} from './model-jog.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
-export function createJogControls(model,{get,set,geometry,editable,following,connected,mode,lastPose,name}){
+export function createJogControls(model,{get,set,geometry,positions=()=>undefined,editable,following,connected,mode,lastPose,name}){
   const root=el('section');root.className='model-jog';root.setAttribute('aria-label','Modell bewegen · '+name);
   const toolbar=el('div'),header=el('div'),title=el('h3','Modell bewegen'),toggle=el('button'),joint=el('button','Joint'),linear=el('button','Linear'),controls=el('div'),axes=el('div'),message=el('p'),restore=el('button','Letzte Live-Pose');
   toolbar.className='jog-toolbar';restore.title='Auf letzte gültige Live-Pose setzen, Nachführung bleibt pausiert';
@@ -32,6 +32,10 @@ export function createJogControls(model,{get,set,geometry,editable,following,con
   const angle=field('Winkel',[['0.1','0,1°'],['1','1°'],['5','5°']]);angle.select.value='1';
   tool.select.setAttribute('aria-label','Modell-Werkzeug');frame.select.setAttribute('aria-label','Modell-Koordinatenbezug');distance.select.setAttribute('aria-label','Modell-Schrittweite mm');angle.select.setAttribute('aria-label','Modell-Schrittweite Grad');
   const footer=el('div');footer.className='jog-footer';footer.append(restore);toolbar.append(header,controls);root.append(toolbar,axes,footer,message);
+  const positionRow=el('div'),positionLabel=el('label','Position '),positionSelect=el('select'),applyPosition=el('button','Position übernehmen');let positionSignature;
+  positionRow.className='actions jog-positions';positionSelect.setAttribute('aria-label','Projektposition');positionSelect.style.maxWidth='100%';positionSelect.style.minWidth='0';positionLabel.style.minWidth='0';positionLabel.style.flex='1';positionLabel.append(positionSelect);positionRow.append(positionLabel,applyPosition);axes.before(positionRow);
+  positionSelect.onchange=()=>{stop();feedback='';update();};
+  applyPosition.onclick=()=>{stop();if(!editable()||applyPosition.disabled)return;try{const item=positions()?.items?.find(p=>p.key===positionSelect.value),next=projectPosition(model,get(),geometry(),item);rows.forEach(r=>r.dirty=false);set(next);feedback='Position übernommen · '+item.label;}catch(error){feedback=error.message;}update();};
   function makeRows(){stop();axes.replaceChildren();rows=[];const joints=model.joints.filter(j=>j.type!=='fixed'&&!j.mimic),labels=selected==='joint'?joints.map(j=>j.name):['X','Y','Z','Rx','Ry','Rz'];
     labels.forEach((label,index)=>{const cell=el('div'),heading=el('span',selected==='joint'?(label.match(/_([slurbt])$/i)?.[1].toUpperCase()||label):label),value=el('input'),field=el('label'),unit=el('span'),minus=el('button','−'),plus=el('button','+'),distanceAxis=selected==='linear'?index<3:joints[index].type==='prismatic';
       const row={value,minus,plus,joint:joints[index],dirty:false};rows.push(row);value.type='text';value.inputMode='decimal';value.setAttribute('aria-label',label+' Wert '+(distanceAxis?'mm':'Grad'));value.title='Wert eingeben · Enter oder Fokuswechsel übernimmt · Esc verwirft';unit.textContent=distanceAxis?'mm':'°';field.className='jog-value';field.append(value,unit);cell.className='jog-axis';heading.className='jog-axis-label';heading.title=label;cell.append(heading,minus,field,plus);axes.append(cell);
@@ -58,6 +62,10 @@ export function createJogControls(model,{get,set,geometry,editable,following,con
   for(const select of [tool.select,frame.select,distance.select,angle.select])select.onchange=()=>{stop();feedback='';update();};
   function update(){
     const data=geometry(),key=JSON.stringify([data?.tools,data?.frames]);
+    const catalog=positions(),positionKey=JSON.stringify(catalog);if(positionSignature!==positionKey){positionSignature=positionKey;const prior=positionSelect.value;positionSelect.replaceChildren(el('option',catalog?.error?'Positionen nicht lesbar':catalog?catalog.items?.length?'Position auswählen …':'Keine Projektpositionen':'Positionen werden geladen …'));positionSelect.options[0].value='';for(const item of catalog?.items||[]){const option=el('option',item.label);option.value=item.key;positionSelect.append(option);}if([...positionSelect.options].some(o=>o.value===prior))positionSelect.value=prior;}
+    const chosen=catalog?.items?.find(p=>p.key===positionSelect.value);let positionReason=chosen?.reason||catalog?.error||'';
+    if(chosen&&!positionReason&&!chosen.joints)try{jogReference(model,get(),data,chosen.tool,chosen.frame);}catch(error){positionReason=error.message;}
+    applyPosition.disabled=!editable()||!chosen||!!positionReason;positionSelect.disabled=!catalog?.items?.length;applyPosition.title=positionReason||'Gewählte Projektposition im 3D-Modell übernehmen';
     if(signature!==key){stop();rows.forEach(row=>row.dirty=false);signature=key;const prior=tool.select.value;tool.select.replaceChildren();for(const item of data?.tools||[]){const o=el('option','Tool '+item.id+(item.name?' · '+item.name:''));o.value=String(item.id);tool.select.append(o);}if(!tool.select.options.length){const o=el('option','TCP nicht geladen');o.value='';tool.select.append(o);}else tool.select.value=[...tool.select.options].some(o=>o.value===prior)?prior:String(data.settings?.tool!=='auto'&&data.settings?.tool!==undefined?data.settings.tool:lastPose()?.tool??data.tools[0].id);
       const priorFrame=frame.select.value;for(const o of [...frame.select.options].slice(2))o.remove();for(const item of data?.frames||[]){const o=el('option','User Frame '+item.id+(item.name?' · '+item.name:''));o.value='user:'+item.id;frame.select.append(o);}if([...frame.select.options].some(o=>o.value===priorFrame))frame.select.value=priorFrame;
     }
@@ -67,7 +75,7 @@ export function createJogControls(model,{get,set,geometry,editable,following,con
     let coords,reason='';if(selected==='linear')try{const {tcp,reference}=jogReference(model,get(),data,tool.select.value===''?NaN:Number(tool.select.value),frame.select.value);const relative=reference.clone().invert().multiply(tcp),p=new Vector3().setFromMatrixPosition(relative),r=new Euler().setFromRotationMatrix(relative,'ZYX');coords=[...p.toArray().map(n=>n*1000),...[r.x,r.y,r.z].map(MathUtils.radToDeg)];}catch(error){reason=error.message;}
     const values=get();rows.forEach((row,i)=>{const distanceAxis=selected==='linear'?i<3:row.joint.type==='prismatic',v=selected==='linear'?coords?.[i]:(values[row.joint.name]??0)*(distanceAxis?1000:180/Math.PI);row.value.disabled=row.minus.disabled=row.plus.disabled=!editable()||!!reason;if(!row.dirty||document.activeElement!==row.value||row.value.disabled){row.dirty=false;row.value.value=Number.isFinite(v)?v.toFixed(2):'';}});
     if(holding&&!permitted(holding.button))stop();
-    restore.disabled=!editable()||!lastPose();message.textContent=feedback||reason||(selected==='linear'&&frame.select.value==='tcp'?'TCP-Werte sind Versätze zur aktuellen Werkzeugpose.':following()?'Für lokale Schritte „Modell bewegen“ wählen.':'');message.hidden=!message.textContent;
+    restore.disabled=!editable()||!lastPose();message.textContent=feedback||positionReason||reason||(selected==='linear'&&frame.select.value==='tcp'?'TCP-Werte sind Versätze zur aktuellen Werkzeugpose.':following()?'Für lokale Schritte „Modell bewegen“ wählen.':'');message.hidden=!message.textContent;
   }
   makeRows();return {root,update,dispose(){stop();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',visibility);}};
 }

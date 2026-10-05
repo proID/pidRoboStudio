@@ -12,6 +12,24 @@ export function jointStep(model,values,name,delta){
   if(joint.type!=='continuous'&&(value<joint.lower||value>joint.upper))throw new Error(name+': Gelenkgrenze erreicht.');
   return {...values,[name]:value};
 }
+export function projectPosition(model,values,geometry,item){
+  if(!item)throw new Error('Projektposition auswählen.');
+  if(item.reason)throw new Error(item.reason);
+  if(item.joints){
+    if(item.modelId!==model.id)throw new Error('Position für ein anderes Modell geladen.');
+    let next={...values};for(const joint of model.joints.filter(j=>!j.mimic&&j.type!=='fixed')){
+      const target=item.joints[joint.name];if(!Number.isFinite(target))throw new Error('Gelenkwert fehlt.');
+      next=jointStep(model,next,joint.name,target-(next[joint.name]??0));
+    }return next;
+  }
+  if(item.type!=='RECTAN'||!item.frame||item.frame==='tcp')throw new Error('Absoluter Koordinatenbezug erforderlich.');
+  const {reference,flangeLink,toolOffset}=jogReference(model,values,geometry,item.tool,item.frame);
+  const target=reference.clone().multiply(geometryPose(item.values.slice(0,6))).multiply(toolOffset.clone().invert());
+  const p=new Vector3().setFromMatrixPosition(target),r=new Euler().setFromRotationMatrix(target,'ZYX');
+  const solved=inverse(model,flangeLink,[...p.toArray(),r.x,r.y,r.z],values,{positionTolerance:0.000001,rotationTolerance:0.00001});
+  if(!solved.converged)throw new Error('Projektposition nicht erreichbar · Modellpose unverändert.');
+  return solved.values;
+}
 export function jogFrames(model,values,geometry,toolId){
   const frames=forward(model,values),settings=geometry?.settings||{};
   const baseLink=settings.baseLink||(model.links.includes('base')?'base':''),flangeLink=settings.flangeLink||(model.links.includes('tool0')?'tool0':'');

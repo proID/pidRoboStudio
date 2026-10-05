@@ -9,7 +9,7 @@ import {createControllerOverlays} from './controller-overlays.js';
 import {createProjectCubes,robotColor} from './project-cubes.js';
 import {createJogControls} from './jog-controls.js';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-let sceneData={models:[]},projectSceneData,geometryData;
+let sceneData={models:[]},projectSceneData,geometryData,positionsData;
 let context,model,viewer,modelKey,requestKey,formKey,controlForm,liveAt,modelPanel,robotRoot,pulseView,values={},sliders=new Map();
 let scopeRoot,cameraState;
 const poseCache=new Map(),lastPoseCache=new Map();
@@ -57,7 +57,7 @@ function makeViewer(data){
   overlays=createControllerOverlays(robotWorld,robot,data,send,{cubes:false});
   projectCubes=createProjectCubes(scene,send);
   const lastPose=()=>{const last=context.state.robot?.lastPose||lastPoseCache.get(deviceId);return last?.modelId===data.id?last:undefined;};
-  jog=createJogControls(data,{get:()=>values,set:next=>{values=next;liveAt=undefined;update();},geometry:()=>geometryData,editable:()=>!following()&&!context.state.busy,following,connected,mode:manual=>send('robotMode',{id:deviceId,manual}),lastPose,name:context.state.devices.find(d=>d.id===deviceId)?.name||'Roboter'});
+  jog=createJogControls(data,{get:()=>values,set:next=>{values=next;liveAt=undefined;update();},positions:()=>positionsData,geometry:()=>geometryData,editable:()=>!following()&&!context.state.busy,following,connected,mode:manual=>send('robotMode',{id:deviceId,manual}),lastPose,name:context.state.devices.find(d=>d.id===deviceId)?.name||'Roboter'});
   jog.root.hidden=!data.id;
   const empty=new THREE.Group();empty.links={};
   projectModels=createSceneTools(scene,empty,{links:[]},(action,args)=>send(action==='robotSceneUpdate'?'robotProjectSceneUpdate':action,args),fit,{world:true,title:'Anlagenmodell · STEP'});
@@ -117,7 +117,7 @@ function controlPanel(){
   const files=el('details');files.append(el('summary','Dateibefehle und Protokolle'));const name=el('input');name.placeholder='JOBNAME.JBI';name.setAttribute('aria-label','Zu löschender Job');const del=button('Joblöschung vorbereiten …',()=>send('hsesDelete',{name:name.value}));del.dataset.write='true';files.append(hint('Download, Upload, Alles laden und Dateitypvergleich befinden sich im Dateibereich. CMOS-Download benötigt ein bereits eingerichtetes RAMDISK-Backup. Vor einer Joblöschung wird eine lokale Sicherung angelegt.'),name,del,button('CMOS-Backup laden',()=>send('hsesBackup')),button('Steuerprotokolle öffnen',()=>send('hsesAudit')));root.append(files);root.update=()=>{const c=catalog.find(c=>c.id===select.value),readOnly=context.state.devices.find(d=>d.id===context.state.activeId)?.readOnly!==false;run.disabled=!!context.state.busy||context.state.connection?.state!=='online'||(c?.write&&readOnly);del.disabled=!!context.state.busy||readOnly||context.state.connection?.state!=='online';};return root;
 }
 function render(c){context=c;if(!['robot','control','positions'].includes(c.tab))return;const target=c.tab==='positions'?c.root.querySelector('[data-robot-scene]'):c.root;if(!target)return;const device=c.state.devices.find(d=>d.id===c.state.activeId),key=JSON.stringify([c.state.root,c.state.activeId,device?.host,device?.port,device?.monitorPort,device?.profile,device?.folder]);
-  if(modelKey!==key){dispose();if(scopeRoot!==c.state.root){scopeRoot=c.state.root;cameraState=undefined;poseCache.clear();lastPoseCache.clear();projectSceneData=undefined;}model=undefined;sceneData={models:[]};geometryData=undefined;modelKey=key;requestKey=undefined;controlForm=undefined;formKey=undefined;values={};}
+  if(modelKey!==key){dispose();if(scopeRoot!==c.state.root){scopeRoot=c.state.root;cameraState=undefined;poseCache.clear();lastPoseCache.clear();projectSceneData=undefined;}model=undefined;sceneData={models:[]};geometryData=undefined;positionsData=undefined;modelKey=key;requestKey=undefined;controlForm=undefined;formKey=undefined;values={};}
   if(c.tab==='control'){if(!controlForm||formKey!==key){controlForm=controlPanel();formKey=key;}controlForm.update();if(controlForm.parentNode!==c.root)c.root.replaceChildren(controlForm);let result=controlForm.querySelector('.hses-result');if(!result){result=el('pre',undefined,'hses-result');controlForm.append(result);}result.textContent=c.state.robot?.result?JSON.stringify(c.state.robot.result,null,2):'';return;}
   if(!robotRoot){
     robotRoot=el('div');pulseView=livePulses();
@@ -138,7 +138,7 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
   if(viewer?.jog&&jogHost&&viewer.jog.parentNode!==jogHost)jogHost.replaceChildren(viewer.jog);
   if(!requestKey&&!c.state.busy){requestKey=key;send('robotLoad');}
 }
-window.addEventListener('message',event=>{const m=event.data;if(m.type==='robotProjectScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){projectSceneData=m.scene;render(context);return;}if(m.type==='robotGeometry'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){geometryData=m.geometry;const item=projectSceneData?.robots.find(r=>r.id===m.deviceId);if(item)item.geometry=m.geometry;render(context);return;}if(m.type==='robotScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){sceneData=m.scene;render(context);return;}if(m.type==='robotModel'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){dispose();model=m.model;values=savedPose(model);render(context);}});
+window.addEventListener('message',event=>{const m=event.data;if(m.type==='robotPositions'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){positionsData={items:m.positions,error:m.error};render(context);return;}if(m.type==='robotProjectScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){projectSceneData=m.scene;render(context);return;}if(m.type==='robotGeometry'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){geometryData=m.geometry;const item=projectSceneData?.robots.find(r=>r.id===m.deviceId);if(item)item.geometry=m.geometry;render(context);return;}if(m.type==='robotScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){sceneData=m.scene;render(context);return;}if(m.type==='robotModel'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){dispose();model=m.model;values=savedPose(model);render(context);}});
 setInterval(()=>{if(['robot','positions'].includes(context?.tab)){const sample=context.state.robot?.live||{quality:'unknown'};viewer?.live(sample);viewer?.geometry(geometryData,sample);pulseView?.update(sample,context.state.robot?.enabled);}},1000);
 window.addEventListener('beforeunload',dispose);
 window.pidRobot={render,color:id=>robotColor(context?.state.devices.findIndex(d=>d.id===id)??0)};

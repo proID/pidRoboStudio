@@ -23,7 +23,7 @@ async page => {
     document.querySelector('.model-jog [aria-label="joint_1_s plus"]').click();
     assert(joint()==='1.00','Joint step must change the local model');
     assert(previewMessages.length===previousMessages,'Joint step must not emit backend/robot commands');
-    action({action:'select',id:'r2'});await wait();assert(tab==='robot','Robot selection must preserve Live view');
+    action({action:'select',id:'r2'});await wait();assert(tab==='robot','Robot selection must preserve Live view');for(let attempt=0;attempt<10&&!document.querySelector('[aria-label="Projektposition"]')?.textContent.includes('Parken');attempt++)await wait();assert([...document.querySelector('[aria-label="Projektposition"]').options].some(o=>o.textContent.includes('Parken')),'Robot 2 needs its own position names');assert(![...document.querySelector('[aria-label="Projektposition"]').options].some(o=>o.textContent.includes('Home')),'Robot 1 positions must not leak to Robot 2');
     assert(!document.querySelector('[data-device-id="r1"] .model-jog'),'Previous robot must not retain controls targeting another robot');
     action({action:'select',id:'r1'});await wait();assert(joint()==='1.00','Manual pose must survive selection');
     assert(JSON.stringify(swatches())===JSON.stringify(colors),'Colors must stay assigned to their robots');
@@ -64,5 +64,6 @@ async page => {
   await value.fill('42');await value.press('Escape');assert(await number()===12.5,'Escape must discard a draft');
   await value.fill('15.25');await page.waitForTimeout(1100);assert(await value.inputValue()==='15.25','Live refresh must preserve an unfinished draft');await value.press('Tab');assert(await number()===15.25,'Leaving a field must apply the target');
   const current=await plus.boundingBox();await page.mouse.move(current.x+current.width/2,current.y+current.height/2);await page.mouse.down();await page.waitForTimeout(450);await page.evaluate(()=>window.dispatchEvent(new Event('blur')));const blurred=await number();await page.waitForTimeout(250);assert(await number()===blurred,'Window focus loss must cancel repetition');await page.mouse.up();
+  await page.evaluate(()=>{const assert=(ok,msg)=>{if(!ok)throw Error(msg);};const select=document.querySelector('[aria-label="Projektposition"]'),button=[...document.querySelectorAll('.model-jog button')].find(b=>b.textContent==='Position übernehmen'),count=previewMessages.length;assert([...select.options].some(o=>o.textContent.includes('Home')),'Named project position missing');select.value='var:P0';select.dispatchEvent(new Event('change'));button.click();assert(document.querySelector('[aria-label="joint_1_s Wert Grad"]').value==='5.73','Project joint position must be applied');assert(previewMessages.length===count,'Project pose must not send robot commands');select.value='var:P1';select.dispatchEvent(new Event('change'));assert(button.disabled,'Unsupported project position must be disabled');});
   await page.screenshot({path:'output/playwright/model-jog-ui.png',fullPage:true});
 }

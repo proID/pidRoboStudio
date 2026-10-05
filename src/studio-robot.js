@@ -13,6 +13,7 @@ const {YmConnectClient}=require('./ymconnect-client');
 const {angleJoints}=require('./ymconnect-model');
 const {readScene,importStep,updateModel,readProjectScene,updateProjectRobot,addProjectRobots}=require('./studio-scene');
 const geometry=require('./controller-geometry');
+const {readRobotPositions}=require('./robot-positions');
 function createRobotTools({project,vscode,context,session,service,publish,busy,requireOnline,post,poller,poseInterval=()=>500,poseSource=()=> 'auto',angleReaderFactory=root=>new YmConnectClient(root)}) {
   const states=new Map(),imports=new Set();let epoch=0;
   const extensionRoot=context?.extensionUri?.fsPath||path.resolve(__dirname,'..');
@@ -37,6 +38,8 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
     if(project.root!==root||epoch!==generation||project.activeId!==d.id)return;
     s.model=model;s.modelLoaded=true;s.live={quality:'unknown'};
     post({type:'robotModel',deviceId:d.id,root,model,error});await loadProjectScene(d);
+    let positions=[],positionsError;try{positions=await readRobotPositions(project.folder(d),model);}catch(e){positionsError=e.message;}
+    if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotPositions',deviceId:d.id,root,positions,error:positionsError});
   }
   async function live(d,background=false){
     const s=get(d),generation=epoch,deviceGeneration=s.generation,root=project.root,start=Date.now(),intervalMs=pollInterval(poseInterval(),500);
