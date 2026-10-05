@@ -71,7 +71,7 @@ function readDemoSymbols() {
   window.dispatchEvent(new MessageEvent('message',{data:{type:'state',state:structuredClone(demo)}}));
 }
 setInterval(readDemoSymbols,1000);
-window.previewMessages = []; function acquireVsCodeApi() { return { postMessage: message => {
+window.previewMessages = []; function acquireVsCodeApi() { return { getState: () => JSON.parse(sessionStorage.getItem('studioUiState') || '{}'), setState: state => sessionStorage.setItem('studioUiState', JSON.stringify(state)), postMessage: message => {
   window.previewMessages.push(message);
   if(message.action==='robotProjectRobotsAdd')demoProjectScene.robots.forEach(r=>r.included=true);
   if(message.action==='robotProjectRobotUpdate')Object.assign(demoProjectScene.robots.find(r=>r.id===message.id),message.change);

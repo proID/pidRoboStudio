@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Select DInt (signed 32-bit) or DWord (unsigned 32-bit) for each user input group's live display; remember the selection per project and robot while preserving raw hexadecimal values.
+
 - Show user input groups from each robot's local USRGRPIN.DAT under Engineering → I/Os → IGU, with names, start addresses, bit lengths and read-only live decimal/hex raw values up to 32 bits; reject invalid definitions and discard stale or interrupted reads.
 
 - Add **Alle verbinden** to connect all project robots, skip existing connections and report individual failures while retaining the selected robot; switch **Verbinden** to **Trennen** for connected devices.

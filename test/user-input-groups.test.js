@@ -7,8 +7,18 @@ const path = require('node:path');
 const { parseUserInputGroups } = require('../src/user-input-groups');
 const { readSymbolCatalog } = require('../src/studio-symbols');
 const { readSymbol, symbolCapabilities, symbolWrite } = require('../src/symbol-values');
+const { formatUserGroupValue } = require('../resources/studio-engineering');
 const definition = (start, length, number = 1, name = 'Test') => `//USRGRPIN ${number}\r\n///NAME ${name}\r\n${start},${length},0\r\n`;
 const group = (start, length) => parseUserInputGroups(definition(start, length)).groups[0];
+
+test('user group display selects signed DInt or unsigned DWord without changing the raw bits', () => {
+  for (const [raw, signed] of [[0,0],[1,1],[1023,1023],[65535,65535],[2147483647,2147483647],[2147483648,-2147483648],[4294967295,-1]]) {
+    assert.equal(formatUserGroupValue(raw, 'dword'), String(raw));
+    assert.equal(formatUserGroupValue(raw, 'dint'), String(signed));
+    assert.equal(formatUserGroupValue(raw), String(raw));
+  }
+  for (const bad of [undefined,null,NaN,Infinity,-1,4294967296,1.5,'4294967295']) assert.equal(formatUserGroupValue(bad, 'dint'), 'Unbekannt');
+});
 
 test('USRGRPIN preserves numbered slots, names, configuration and empty groups', () => {
   const result = parseUserInputGroups('\uFEFF' + definition(369, 32, 1, 'X Achse') + definition(0, 0, 2, '') + definition(4096, 1, 64));
