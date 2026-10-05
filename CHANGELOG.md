@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve the current tab and 3D camera when selecting another robot. Load saved cubes for every project robot with distinct colors, placement offsets and individual visibility.
+- Add per-robot local model mode with Joint and Linear steps in robot base, TCP and loaded User Frames. Retain manual poses across selection and tab changes, pause only that model's tracking, and resume from fresh live data on request.
+
 - Show user input groups from each robot's local USRGRPIN.DAT under Engineering → I/Os → IGU, with names, start addresses, bit lengths and read-only live decimal/hex raw values up to 32 bits; reject invalid definitions and discard stale or interrupted reads.
 
 - Add **Alle verbinden** to connect all project robots, skip existing connections and report individual failures while retaining the selected robot; switch **Verbinden** to **Trennen** for connected devices.

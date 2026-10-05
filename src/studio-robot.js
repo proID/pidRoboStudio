@@ -17,16 +17,17 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   const states=new Map(),imports=new Set();let epoch=0;
   const extensionRoot=context?.extensionUri?.fsPath||path.resolve(__dirname,'..');
   const ownPoller=!poller;poller ||= new LivePoller({busy});
-  const get=d=>{if(!states.has(d.id))states.set(d.id,{device:d,generation:0,enabled:false,live:{quality:'unknown'},reader:angleReaderFactory(extensionRoot)});return states.get(d.id);};
+  const get=d=>{if(!states.has(d.id))states.set(d.id,{device:d,generation:0,manual:false,enabled:false,live:{quality:'unknown'},reader:angleReaderFactory(extensionRoot)});return states.get(d.id);};
   function pause(device){if(!device){epoch++;for(const controller of imports)controller.abort();}for(const [id,s] of states){if(device&&id!==device.id)continue;s.generation++;s.enabled=false;s.live={quality:'unknown',reason:'Live-Modell angehalten'};s.ymNext=0;s.axisGroup=undefined;void s.reader.dispose();}}
   function setVisible(devices,visible){
     if(!visible){pause();return;}
-    const ids=new Set(devices.filter(d=>session(d).connected).map(d=>d.id));
+    const ids=new Set(devices.filter(d=>session(d).connected&&!get(d).manual).map(d=>d.id));
     for(const [id,s] of states)if(s.enabled&&!ids.has(id))pause(s.device);
     for(const d of devices)if(ids.has(d.id)){const s=get(d);if(!s.enabled){s.enabled=true;s.next=0;}}
   }
   function reset(){pause();states.clear();}
-  function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,enabled:s.enabled,live:s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
+  function setManual(d,manual){const s=get(d);s.manual=manual;if(manual)pause(d);}
+  function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,manual:s.manual,lastPose:s.lastPose,enabled:s.enabled,live:s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
   async function loadProjectScene(d){const root=project.root,generation=epoch,scene=await readProjectScene(project);if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotProjectScene',deviceId:d.id,root,scene});}
   async function loadScene(d){post({type:'robotScene',deviceId:d.id,root:project.root,scene:await readScene(project.folder(d))});}
   async function loadGeometry(d,local=false){post({type:'robotGeometry',deviceId:d.id,root:project.root,geometry:await geometry.readGeometry(project.folder(d),d,local)});}
@@ -74,7 +75,7 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
         else sample.reason ||= 'Pulszuordnung ist noch nicht bestätigt. Live-Pulse sind verfügbar; das 3D-Modell bleibt offline.';
       }
       if(!current())return;
-      s.live=sample;s.lastStart=start;
+      s.live=sample;if(sample.joints)s.lastPose={joints:sample.joints,tool:sample.tool,at:sample.at,modelId:s.model?.id};s.lastStart=start;
     }catch(e){if(!current())return;s.live={quality:'unknown',reason:e.message,intervalMs};s.next=Date.now()+Math.max(2000,intervalMs);}
     publish();
   }
@@ -87,14 +88,20 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
     const s=get(d);
     switch(input.action){
       case 'robotLoad':await load(d);await loadScene(d);await loadGeometry(d);break;
-      case 'robotGeometryLocal':await loadGeometry(d,true);break;
+      case 'robotGeometryLocal':await loadProjectScene(d);await loadGeometry(d,true);break;
       case 'robotGeometryRead':{
         requireOnline(session(d));const generation=epoch;
         const files=await session(d).run('Cube- und Tool-Geometrie lesen',(client,signal)=>geometry.downloadGeometry(client,signal));
         if(generation!==epoch||project.activeId!==d.id)break;
-        await geometry.saveSnapshot(project.folder(d),files,d,new Date().toISOString());await loadGeometry(d);break;
+        await geometry.saveSnapshot(project.folder(d),files,d,new Date().toISOString());await loadGeometry(d);await loadProjectScene(d);break;
       }
-      case 'robotGeometrySettings':await geometry.saveSettings(project.folder(d),input.settings);break;
+      case 'robotGeometrySettings':await geometry.saveSettings(project.folder(d),input.settings);await loadProjectScene(d);await loadGeometry(d);break;
+      case 'robotCubesLoad':await loadProjectScene(d);await loadGeometry(d);break;
+      case 'robotCubeVisibility':{
+        const target=project.device(input.id);if(!target||typeof input.visible!=='boolean')throw new Error('Ungültige Cube-Auswahl.');
+        const data=await geometry.readGeometry(project.folder(target),target);await geometry.saveSettings(project.folder(target),{...data.settings,cubes:input.visible});
+        await loadProjectScene(d);if(target.id===d.id)await loadGeometry(d);break;
+      }
       case 'robotProjectRobotUpdate':await updateProjectRobot(project,input.id,input.change);await loadProjectScene(d);break;
       case 'robotProjectRobotsAdd':await addProjectRobots(project);await loadProjectScene(d);break;
       case 'robotProjectSceneUpdate':await updateModel(project.root,input.id,input.change||{});await loadProjectScene(d);break;
@@ -110,8 +117,8 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
       case 'robotDemo':{pause();const root=path.join(context.extensionUri.fsPath,'resources','demo');await importModel(path.join(root,'robot.urdf'),root,project.folder(d));await load(d);break;}
       case 'robotMapping':pause();await saveMapping(project.folder(d),input.mapping);await load(d);break;
       case 'robotRead':requireOnline(session(d));await live(d);break;
-      case 'robotLive':requireOnline(session(d));s.enabled=true;await live(d);break;
-      case 'robotStop':pause();break;
+      case 'robotLive':requireOnline(session(d));s.manual=false;s.enabled=true;await live(d);break;
+      case 'robotStop':setManual(d,true);break;
       case 'hsesExecute':{
         s.result=undefined;
         requireOnline(session(d));const request=encode(input.operation,input.args,d.profile),record={id:`${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,target:{...d},operation:input.operation,args:input.args,started:new Date().toISOString(),state:'prepared',command:request.command,payload:request.data.toString('hex')};
@@ -145,8 +152,8 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
       case 'hsesBackup':{requireOnline(session(d));const file=await vscode.window.showSaveDialog({title:'Vorhandenes RAMDISK-Backup CMOSBK.BIN laden',filters:{Backup:['BIN']}});if(file){if(file.scheme!=='file')throw new Error('Lokale Datei wählen.');const bytes=await session(d).run('CMOS-Backup lesen',(client,signal)=>client.downloadBackup(signal));await fs.writeFile(file.fsPath,bytes,{flag:'wx'});s.result={operation:'backup',bytes:bytes.length,sha256:hash(bytes),file:file.fsPath};}return 'control';}
       case 'hsesAudit':{const dir=path.join(service(d).storage,'control');await fs.mkdir(dir,{recursive:true});await vscode.commands.executeCommand('revealFileInOS',vscode.Uri.file(dir));return 'control';}
       default:throw new Error('Unbekannte Roboteraktion.');
-    }return input.tab === 'positions' ? 'positions' : 'robot';
+    }return input.action==='robotLoad'?undefined:input.tab === 'positions' ? 'positions' : 'robot';
   }
-  return {handle,view,pause,reset,setVisible,dispose(){pause();removePoll();if(ownPoller)poller.dispose();}};
+  return {handle,view,pause,reset,setVisible,setManual,dispose(){pause();removePoll();if(ownPoller)poller.dispose();}};
 }
 module.exports={createRobotTools};

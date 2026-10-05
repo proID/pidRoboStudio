@@ -112,6 +112,11 @@ test('visible viewer loads each robot mapping and reads connected robots while t
   assert.deepEqual(state.live.joints,{['axis'+i]:i*0.1+state.live.pulses[0]*(i+1)*0.000001});
  }
  assert.equal(studio.view(devices[2]).enabled,false);
+ const last=studio.view(devices[0]).lastPose;assert.deepEqual(last.joints,studio.view(devices[0]).live.joints);
+ studio.setManual(devices[0],true);const stoppedCount=first.requests.length;
+ studio.setVisible(devices,false);studio.setVisible(devices,true);await poller.tick();await poller.tick();
+ assert.equal(first.requests.length,stoppedCount);assert.equal(studio.view(devices[0]).manual,true);assert.equal(studio.view(devices[1]).enabled,true);assert.deepEqual(studio.view(devices[0]).lastPose,last);
+ studio.setManual(devices[0],false);studio.setVisible(devices,true);await poller.tick();await poller.tick();assert.ok(first.requests.length>stoppedCount);
  studio.pause(devices[0]);sessions.get('r0').disconnect();const firstCount=first.requests.length,secondCount=second.requests.length;
  await poller.tick();assert.equal(first.requests.length,firstCount);assert.ok(second.requests.length>secondCount);assert.equal(studio.view(devices[1]).enabled,true);
  studio.setVisible(devices,false);const count=second.requests.length;await poller.tick();assert.equal(second.requests.length,count);assert.equal(studio.view(devices[1]).enabled,false);

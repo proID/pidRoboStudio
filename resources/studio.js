@@ -269,7 +269,8 @@ $('cancelEdit').onclick = () => { $('deviceEditor').hidden = true; render(); };
 window.addEventListener('message', event => {
   if (event.data.type !== 'state') return;
   const next = event.data.state;
-  if (next.activeId !== state.activeId || next.root !== state.root) { selected.clear(); tab = 'files'; showSkipped = false; }
+  if (next.activeId !== state.activeId || next.root !== state.root) { selected.clear(); showSkipped = false; }
+  if (next.root !== state.root) tab = 'files';
   if (next.showTab) { tab = next.showTab === 'diagnostics' && tab !== 'diagnostics' ? 'robot' : next.showTab; selected.clear(); }
   if (next.closeEditor) $('deviceEditor').hidden = true;
   state = next; render();

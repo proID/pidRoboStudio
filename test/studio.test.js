@@ -858,6 +858,16 @@ test('viewer visibility automatically enables connected robots, including a robo
  await h.handle({action:'disconnect',deviceId:otherId});assert.equal(enabled.get(otherId),false);assert.equal(enabled.get(connectedId),true);
 });
 
+test('background model loading never changes the tab, manual mode is scoped and survives selection and disconnect',async t=>{
+ const f=await fixture(t);await f.project.saveDevice({...device,id:'r2',name:'Robot 2',folder:'robots/r2'});const modes=new Map();let loaded=0;
+ const h=await workspaceHarness(t,{folders:[f.root],client:f.client,robotFactory:()=>({view:d=>({manual:modes.get(d?.id)}),reset(){modes.clear();},pause(){},dispose(){},setManual(d,value){modes.set(d.id,value);},async handle(input){if(input.action==='robotLoad')loaded++;return 'robot';}})});
+ await h.show();await h.handle({action:'viewTab',deviceId:h.project.activeId,tab:'positions'});await h.handle({action:'robotLoad',deviceId:h.project.activeId,tab:'positions'});assert.equal(loaded,1);assert.equal(h.states.at(-1).showTab,undefined);
+ await h.handle({action:'connectAll',deviceId:h.project.activeId});await h.handle({action:'robotMode',deviceId:h.project.activeId,id:'r1',manual:true});assert.equal(h.project.activeId,'r1');assert.equal(modes.get('r1'),true);assert.equal(modes.has('r2'),false);
+ await h.handle({action:'select',id:'r2'});assert.equal(h.states.at(-1).showTab,undefined);assert.equal(modes.get('r1'),true);
+ await h.handle({action:'robotMode',deviceId:'r2',id:'r1',manual:false});assert.equal(modes.get('r1'),false);assert.equal(h.project.activeId,'r2');
+ await h.handle({action:'disconnect',deviceId:'r2'});assert.equal(modes.get('r2'),true);await h.handle({action:'robotMode',deviceId:'r2',id:'r2',manual:false});assert.equal(modes.get('r2'),true);
+});
+
 test('diagnosis follows tab/panel visibility, connects on demand and cannot restore an abandoned tab',async t=>{
  const f=await fixture(t);let running=false,reads=0,pendingResolve;
  const h=await workspaceHarness(t,{folders:[f.root],client:f.client,engineeringFactory:({session})=>({view:()=>({enabled:running}),reset(){running=false;},pause(){running=false;},dispose(){},setVisible(d,visible){running=!!visible&&!!d&&session(d).connected;},async handle(input){if(input.action==='monitorRead'){reads++;await new Promise(r=>{pendingResolve=r;});return 'diagnostics';}}})});

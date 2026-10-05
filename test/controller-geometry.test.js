@@ -32,8 +32,8 @@ test('geometry preferences validate transforms and selections, persist per robot
 test('HSES geometry reads use loopback file listing/download only and never overwrite local sources',async t=>{
  const root=await directory(t),sim=await startSimulator({filePort:0,monitorPort:0,fileFixtures:fixtureFiles()});t.after(()=>sim.close());
  const d={id:'r',host:'127.0.0.1',port:sim.filePort,monitorPort:sim.monitorPort,readOnly:true},client=new HsesClient({...d,timeoutMs:100,retries:0}),posts=[];
- const studio=createRobotTools({project:{root,activeId:'r',device:()=>d,folder:()=>root},vscode:{window:{}},context:{},session:()=>({connected:true,run:async(_,fn)=>fn(client,new AbortController().signal)}),service:()=>({storage:root}),post:m=>posts.push(m),publish(){},requireOnline(){},busy:()=>true});t.after(()=>studio.dispose());
- await fs.writeFile(path.join(root,'TOOL.CND'),'local unsaved-source stand-in');await studio.handle({action:'robotGeometryRead'},d);assert.equal(posts.at(-1).type,'robotGeometry');assert.equal(posts.at(-1).geometry.tools[0].pose[2],250);assert.equal(await fs.readFile(path.join(root,'TOOL.CND'),'utf8'),'local unsaved-source stand-in');assert.equal(sim.requests.length,0);
+ const studio=createRobotTools({project:{root,activeId:'r',data:{devices:[d]},device:()=>d,folder:()=>root},vscode:{window:{}},context:{},session:()=>({connected:true,run:async(_,fn)=>fn(client,new AbortController().signal)}),service:()=>({storage:root}),post:m=>posts.push(m),publish(){},requireOnline(){},busy:()=>true});t.after(()=>studio.dispose());
+ await fs.writeFile(path.join(root,'TOOL.CND'),'local unsaved-source stand-in');await studio.handle({action:'robotGeometryRead'},d);assert.equal(posts.at(-1).type,'robotProjectScene');assert.equal(posts.at(-1).scene.robots[0].geometry.tools[0].pose[2],250);assert.equal(posts.find(p=>p.type==='robotGeometry').geometry.tools[0].pose[2],250);assert.equal(await fs.readFile(path.join(root,'TOOL.CND'),'utf8'),'local unsaved-source stand-in');assert.equal(sim.requests.length,0);
  const controller=new AbortController();controller.abort();await assert.rejects(downloadGeometry(client,controller.signal));
  await assert.rejects(downloadGeometry({list:async()=>[]},new AbortController().signal),/Keine/);
 });
@@ -41,6 +41,14 @@ test('late or cancelled geometry reads cannot install a snapshot for a changed d
  const root=await directory(t),d={id:'r',host:'127.0.0.1'},project={root,activeId:'r',device:()=>d,folder:()=>root};let release;
  const studio=createRobotTools({project,vscode:{window:{}},context:{},session:()=>({connected:true,run:()=>new Promise(r=>release=r)}),post(){throw Error('Late post');},publish(){},requireOnline(){},busy:()=>true});t.after(()=>studio.dispose());
  const pending=studio.handle({action:'robotGeometryRead'},d);studio.pause();project.activeId='other';release(fixtureFiles());await pending;await assert.rejects(fs.stat(path.join(root,'.inform-studio/controller-geometry.json')),{code:'ENOENT'});
+});
+
+test('project scene loads each robot geometry independently even when its mesh is hidden',async t=>{
+ const root=await directory(t),{StudioProject}=require('../src/studio-project'),{readProjectScene,updateProjectRobot}=require('../src/studio-scene');
+ const project=new StudioProject();await project.create(root,'Cubes');
+ for(const n of [1,2]){await project.saveDevice({id:'r'+n,name:'Robot '+n,host:'192.0.2.'+n,profile:'yrc1000',folder:'robots/r'+n});for(const [name,bytes]of fixtureFiles())await fs.writeFile(path.join(project.folder(),name),bytes);}
+ project.select('r1');await updateProjectRobot(project,'r2',{included:false});const scene=await readProjectScene(project);
+ assert.equal(scene.robots.length,2);assert.ok(scene.robots.every(r=>r.geometry.cubes.length>0&&r.geometry.tools[0].pose[2]===250));assert.equal(scene.robots[1].included,false);
 });
 
 async function overlays(t,empty=false){
@@ -113,7 +121,7 @@ test('changing an active device endpoint or folder reloads the viewer and discar
  const window={addEventListener:(name,fn)=>listeners[name]=fn};
  vm.runInNewContext(compiled+'\nmakeViewer = createFakeViewer;',{
   require:()=>({}),window,setInterval(){},document:{createElement:tag=>new Element(tag)},
-  createFakeViewer(){const v={root:new Element('div'),actions:new Element('div'),projectTools:new Element('div'),overlayTools:new Element('div'),sceneTools:new Element('div'),dispose(){this.disposed=true;},scene(){},live(){},geometry(data){this.geometryData=data;}};viewers.push(v);return v;}
+  createFakeViewer(){const v={jog:new Element('div'),cubeTools:new Element('div'),root:new Element('div'),actions:new Element('div'),projectTools:new Element('div'),overlayTools:new Element('div'),sceneTools:new Element('div'),dispose(){this.disposed=true;},scene(){},live(){},geometry(data){this.geometryData=data;}};viewers.push(v);return v;}
  });
  const device={id:'r',host:'127.0.0.1',port:10040,monitorPort:10041,profile:'yrc1000',folder:'robots/r'},state={root:'project',activeId:'r',devices:[device],robot:{},busy:false},context={tab:'robot',root:new Element('main'),state,send:action=>messages.push(action)};
  window.pidRobot.render(context);assert.equal(messages.length,1);assert.equal(messages[0],'robotLoad');

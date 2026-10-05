@@ -10,7 +10,7 @@ export function toolHull(segments){
  }
  material.dispose();return root;
 }
-export function createControllerOverlays(scene,robot,model,send){
+export function createControllerOverlays(scene,robot,model,send,options={}){
  const root=el('section');root.className='controller-overlays';
  const controls=el('div');controls.className='actions overlay-switches';
  const info=el('p'),status=el('p'),tool=el('select'),cubeList=el('details'),frames=el('details');info.className=status.className='hint';status.setAttribute('role','status');tool.setAttribute('aria-label','Angezeigtes Werkzeug');
@@ -33,7 +33,7 @@ export function createControllerOverlays(scene,robot,model,send){
  const apply=el('button','Bezüge speichern');apply.onclick=()=>{try{const pose=key=>inputs[key].map(n=>n.value.trim()===''?NaN:Number(n.value)),a=pose('base'),b=pose('flange');if([...a,...b].some(n=>!Number.isFinite(n)||Math.abs(n)>1e7))throw new Error('Alle sechs Bezugswerte gültig ausfüllen.');Object.assign(config,{baseLink:base.value,flangeLink:flange.value,basePose:a,flangePose:b});drawCubes();drawTool(true);saved();}catch(e){status.textContent=e.message;}};frames.append(apply);
  root.append(controls,info,status,cubeList,frames);
  function reference(link,pose){const node=robot.links[link];if(!node)return;scene.updateWorldMatrix(true,true);return scene.matrixWorld.clone().invert().multiply(node.matrixWorld).multiply(poseMatrix(pose||[0,0,0,0,0,0]));}
- function visibility(){cubes.visible=config.cubes!==false;tcp.visible=config.tcp!==false&&!!tcp.userData.valid;hull.visible=config.toolInterference!==false&&!!hull.userData.valid;}
+ function visibility(){cubes.visible=options.cubes!==false&&config.cubes!==false;tcp.visible=config.tcp!==false&&!!tcp.userData.valid;hull.visible=config.toolInterference!==false&&!!hull.userData.valid;}
  function drawCubes(){
   clear(cubes);const basis=reference(config.baseLink,config.basePose),warnings=[];
   for(const c of data?.cubes||[]){if(config.hiddenCubes?.includes(c.id))continue;const frame=config.cubeFrames?.[c.id]??c.frame;const user=(data.frames||[]).find(f=>'user:'+f.id===frame);
