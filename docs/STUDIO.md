@@ -24,7 +24,7 @@ Seit 0.3.0: [Live-Diagnose, Traces, Basisstände, Semantik, Positionen und Proje
 
 ## Start
 
-Windows x64: das aktuelle ZIP aus `dist/` vollständig in einen beschreibbaren Ordner entpacken und **`pidRoboStudio.exe` per Doppelklick starten**. Es öffnet sich kein CMD-Fenster. Für einen Start vom Desktop eine Verknüpfung zur EXE anlegen; die EXE nicht aus dem Programmordner herauskopieren. Editor, INFORM-Erweiterung, Studio und YMConnect-Laufzeit sind enthalten; eine vorhandene VS-Code-Installation ist nicht erforderlich. Einstellungen und Historie liegen in der portablen `data`-Ablage. Beim Start wird Studio geöffnet, ohne automatisch eine Roboterverbindung aufzubauen.
+Windows x64: das aktuelle ZIP aus `dist/` vollständig in einen beschreibbaren Ordner entpacken und **`pidRoboStudio.exe` per Doppelklick starten**. Es öffnet sich kein CMD-Fenster. Auch laufende Fenster und die Taskleiste verwenden das PID-Symbol. Nach einem Update die Anwendung neu starten; eine früher angeheftete VSCodium-Verknüpfung gegebenenfalls lösen und das laufende pidRoboStudio erneut anheften. Für einen Start vom Desktop eine Verknüpfung zur EXE anlegen; die EXE nicht aus dem Programmordner herauskopieren. Editor, INFORM-Erweiterung, Studio und YMConnect-Laufzeit sind enthalten; eine vorhandene VS-Code-Installation ist nicht erforderlich. Einstellungen und Historie liegen in der portablen `data`-Ablage. Beim Start wird Studio geöffnet, ohne automatisch eine Roboterverbindung aufzubauen.
 
 Alternativ `yaskawa-inform-0.5.8.vsix` in VS Code installieren und **INFORM: pidRoboStudio öffnen** ausführen. Das INFORM-Symbol in der Aktivitätsleiste enthält zusätzlich den Gerätebaum und die bestehenden Projekt-/Variablenansichten.
 

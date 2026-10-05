@@ -153,7 +153,7 @@ async function visibleSymbolFixture(t) {
  let clock=Date.now(),connected=false,foreground=false,read=async(_,args)=>args.index+10;const calls=[],runs=[];
  const poller=new LivePoller({autoStart:false,now:()=>clock});t.after(()=>poller.dispose());
  const session={get connected(){return connected;},run:async(label,fn,options)=>{runs.push({label,options});return fn({},new AbortController().signal);}};
- const engine=createEngineering({project,vscode:{window:{}},service:()=>({storage:root}),session:()=>session,poller,publish(){},monitorFactory:()=>({}),foregroundBusy:()=>foreground,now:()=>clock,robotFactory:()=>({execute:async(operation,args,options)=>{calls.push({operation,...args,options});return read(operation,args);}})});t.after(()=>engine.dispose());
+ const engine=createEngineering({project,vscode:{window:{}},service:()=>({storage:root}),session:()=>session,requireOnline:s=>assert.equal(s.connected,true),poller,publish(){},monitorFactory:()=>({}),foregroundBusy:()=>foreground,now:()=>clock,robotFactory:()=>({execute:async(operation,args,options)=>{calls.push({operation,...args,options});return read(operation,args);}})});t.after(()=>engine.dispose());
  await engine.handle({action:'readSymbols',tab:'variables'},device);engine.setCatalogVisible(device,true,'variables');
  return {engine,device,project,poller,calls,runs,advance:ms=>{clock+=ms;},connect:value=>{connected=value;},foreground:value=>{foreground=value;},read:fn=>{read=fn;},keys:(keys,tab='variables')=>engine.setVisibleSymbols(device,{keys,tab})};
 }
@@ -202,6 +202,25 @@ test('user input groups poll visible ranges, share bytes and invalidate values o
  f.advance(1000);f.read(async()=>{throw Error('group timeout');});await f.poller.tick();
  assert.equal(f.engine.view(f.device).symbolValues['IGU#(1)'].quality,'unknown');
  assert.equal(f.engine.view(f.device).symbolValues['IGU#(1)'].value,undefined);
+});
+
+test('output group live and manual reads share output bytes and discard changed definitions',async t=>{
+ const f=await visibleSymbolFixture(t),file=path.join(f.project.root,'USRGRPOT.DAT');
+ await fs.writeFile(file,'//USRGRPOT 1\n///NAME Offset\n7,10,0\n//USRGRPOT 2\n///NAME Empty\n0,0,0');
+ await f.engine.handle({action:'readSymbols',tab:'ios'},f.device);f.engine.setCatalogVisible(f.device,true,'ios');
+ f.connect(true);f.keys(['OGU#(1)','OGU#(2)','OT#(8)'],'ios');f.read(async(_,args)=>args.index===1001?64:85);
+ await f.poller.tick();assert.deepEqual(f.calls.map(c=>[c.operation,c.index]),[['readIO',1001],['readIO',1002]]);
+ assert.equal(f.engine.view(f.device).symbolValues['OGU#(1)'].value,341);assert.equal(f.engine.view(f.device).symbolValues['OGU#(2)'],undefined);
+ let release;f.advance(1000);f.read(()=>new Promise(resolve=>{release=resolve;}));const pending=f.poller.tick();assert.ok(release);
+ await fs.writeFile(file,'//USRGRPOT 1\n///NAME Wide\n2,32,0');
+ await f.engine.handle({action:'readSymbols',tab:'ios'},f.device);release(255);await pending;
+ assert.deepEqual(f.engine.view(f.device).symbolValues,{});
+ f.read(async()=>255);await f.engine.handle({action:'readSymbolValue',key:'OGU#(1)',tab:'ios'},f.device);
+ assert.equal(f.engine.view(f.device).symbolValues['OGU#(1)'].value,4294967295);
+ assert.equal(f.calls.at(-1).index,1005);
+ await fs.writeFile(file,'//USRGRPOT 1\n0,0,0');
+ await assert.rejects(f.engine.handle({action:'readSymbolValue',key:'OGU#(1)',tab:'ios'},f.device));
+ assert.equal(f.engine.view(f.device).symbolValues['OGU#(1)'],undefined);
 });
 
 test('hiding an input group during a multi-byte read prevents further requests or partial values',async t=>{

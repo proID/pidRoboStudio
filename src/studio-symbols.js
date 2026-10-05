@@ -6,7 +6,7 @@ const { decodeNameFile, parseNameFile } = require('./name-file-import');
 const { buildProjectIndex } = require('./project-index');
 const { symbolCapabilities } = require('./symbol-values');
 const { resolveSymbols, standardVariableSpelling } = require('./symbol-map');
-const { parseUserInputGroups } = require('./user-input-groups');
+const { parseUserInputGroups, parseUserOutputGroups } = require('./user-input-groups');
 
 // Standard allocation: YRC1000micro operator manual 181257-1CD, table 3-4.
 // https://www.motoman.com/getmedia/c33e5eac-0118-452e-833c-3efbf7b73a4d/181257-1CD
@@ -18,11 +18,12 @@ async function readSymbolCatalog(folder) {
     entries.set(key, { ...old, name: name.trim(), description, usages: usages || old.usages });
   };
   for (const [name, file] of files) {
-    if (!/\.JBI$|^(VAR|IO|EXIO|IOM)NAME\.DAT$|^USRGRPIN\.DAT$/i.test(name)) continue;
+    if (!/\.JBI$|^(VAR|IO|EXIO|IOM)NAME\.DAT$|^USRGRP(IN|OT|OUT)\.DAT$/i.test(name)) continue;
     const { text } = decodeNameFile(await fs.readFile(file));
     if (/\.JBI$/i.test(name)) jobs.push({ path: file, text });
-    else if (name === 'USRGRPIN.DAT') {
-      const parsed = parseUserInputGroups(text);
+    else if (/^USRGRP(IN|OT|OUT)\.DAT$/i.test(name)) {
+      if (name.toUpperCase() === 'USRGRPOUT.DAT' && files.has('USRGRPOT.DAT')) { warnings.push('USRGRPOUT.DAT ignoriert: USRGRPOT.DAT ist die maßgebliche Ausgangsgruppendatei.'); continue; }
+      const parsed = /(?:OT|OUT)\.DAT$/i.test(name) ? parseUserOutputGroups(text) : parseUserInputGroups(text);
       warnings.push(...parsed.warnings.map(w => name + ': ' + w));
       for (const group of parsed.groups) {
         put(group.key, group.name);

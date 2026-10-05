@@ -2,12 +2,20 @@
 
 ## Unreleased
 
+- Select named local P variables and job positions for the 3D model, apply their saved frame and tool automatically, and recognize storage-file User Frame codes correctly.
+- Toggle **Alle verbinden** with **Alle trennen**, including interrupted connection attempts; keep model feedback in a fixed status line so the plant viewer does not shift.
+
 - Repeat local Joint/Linear steps while plus/minus is held, stop on release or loss of focus, and accept direct joint/Cartesian values with validation and Enter/Escape editing.
 
 - Place compact local jog controls inside the selected robot's diagnosis tile, collapse them while following live data, and keep the plant viewer directly below all robot tiles.
 
 - Preserve the current tab and 3D camera when selecting another robot. Load saved cubes for every project robot with distinct colors, placement offsets and individual visibility.
 - Add per-robot local model mode with Joint and Linear steps in robot base, TCP and loaded User Frames. Retain manual poses across selection and tab changes, pause only that model's tracking, and resume from fresh live data on request.
+- Apply the PID icon to running Windows app windows and taskbar relaunch metadata, including later windows and pinned shortcuts.
+
+- Monitor user output groups from USRGRPOT.DAT under Engineering → I/Os → OGU, with live values, per-group DInt/DWord display and raw hexadecimal values; share output-byte reads while retaining read-only access and definition validation.
+
+- Select DInt (signed 32-bit) or DWord (unsigned 32-bit) for each user input group's live display; remember the selection per project and robot while preserving raw hexadecimal values.
 
 - Show user input groups from each robot's local USRGRPIN.DAT under Engineering → I/Os → IGU, with names, start addresses, bit lengths and read-only live decimal/hex raw values up to 32 bits; reject invalid definitions and discard stale or interrupted reads.
 

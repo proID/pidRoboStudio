@@ -1,6 +1,7 @@
 'use strict';
 const api = acquireVsCodeApi();
 const uiState = api.getState?.() || {};
+const saveUiState = change => { Object.assign(uiState, change); api.setState?.(uiState); };
 let sidebarOpen = uiState.sidebarOpen === true;
 let state = { devices: [], files: [], history: [] };
 let tab = 'files';
@@ -94,9 +95,9 @@ function render() {
   $('advanced').hidden = !advanced; $('fileToolbar').hidden = advanced; $('fileTable').hidden = advanced;
   $('summary').hidden = advanced; $('tableHint').hidden = advanced;
   $('baselineActions').hidden = tab !== 'compare'; $('historyActions').hidden = tab !== 'history';
-  if(tab==='positions')window.pidEngineering?.render({ state, tab, send, root: $('advanced'), detail: $('semanticDetails') });
+  if(tab==='positions')window.pidEngineering?.render({ state, tab, send, uiState, saveUiState, root: $('advanced'), detail: $('semanticDetails') });
   window.pidRobot?.render({ state, tab, send, root: $('advanced'), detail: $('semanticDetails') });
-  if(!['robot','positions'].includes(tab))window.pidEngineering?.render({ state, tab, send, root: $('advanced'), detail: $('semanticDetails') });
+  if(!['robot','positions'].includes(tab))window.pidEngineering?.render({ state, tab, send, uiState, saveUiState, root: $('advanced'), detail: $('semanticDetails') });
   if (tab === 'mcp' && (mcpKey!==JSON.stringify([state.mcp,state.busy,state.activeId,state.root])||!$('advanced').querySelector('[data-mcp-panel]'))) {
     mcpKey=JSON.stringify([state.mcp,state.busy,state.activeId,state.root]);
     const mcp = state.mcp || {}, card = element('section', undefined, 'engineering-card'), actions = element('div', undefined, 'actions');
@@ -254,8 +255,8 @@ document.addEventListener('keydown', event => {
 document.querySelectorAll('[data-action]').forEach(node => node.onclick = () => { closeMenus(); send(node.dataset.action); });
 $('showSkipped').onchange = () => { showSkipped = $('showSkipped').checked; render(); };
 document.querySelectorAll('[data-tab]').forEach(node => node.onclick = () => { closeMenus(); tab = node.dataset.tab; selected.clear(); render(); });
-$('toggleDevices').onclick = () => { sidebarOpen = !sidebarOpen; api.setState?.({ ...uiState, sidebarOpen }); render(); };
-$('closeDevices').onclick = () => { sidebarOpen = false; api.setState?.({ ...uiState, sidebarOpen }); render(); $('toggleDevices').focus(); };
+$('toggleDevices').onclick = () => { sidebarOpen = !sidebarOpen; saveUiState({ sidebarOpen }); render(); };
+$('closeDevices').onclick = () => { sidebarOpen = false; saveUiState({ sidebarOpen }); render(); $('toggleDevices').focus(); };
 function edit(device) {
   const form = $('deviceForm'); form.reset();
   form.dataset.mode = device ? 'edit' : 'create';

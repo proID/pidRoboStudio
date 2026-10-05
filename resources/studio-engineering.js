@@ -1,5 +1,10 @@
 'use strict';
 (() => {
+  function formatUserGroupValue(value, format = 'dword') {
+    if (!Number.isInteger(value) || value < 0 || value > 0xFFFFFFFF) return 'Unbekannt';
+    return String(format === 'dint' && value >= 0x80000000 ? value - 0x100000000 : value);
+  }
+  if (typeof module === 'object' && module.exports) { module.exports = { formatUserGroupValue }; return; }
   const el = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
   const pretty = value => value === undefined ? '—' : typeof value === 'boolean' ? (value ? 'ON' : 'OFF') : String(value);
   const timestamp = value => value ? new Date(value).toLocaleTimeString() : '—';
@@ -77,7 +82,7 @@
     controls.append(el('h3', tab === 'variables' ? 'Variablen' : 'I/Os'));
     const typeLabel = el('label', 'Typ'), typeSelect = el('select'); typeSelect.id = 'catalogType';
     typeSelect.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
-    for (const type of types) { const option = el('option', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type); option.value = type; typeSelect.append(option); }
+    for (const type of types) { const option = el('option', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type === 'OGU' ? 'OGU · User Output Groups' : type); option.value = type; typeSelect.append(option); }
     typeSelect.value = catalogSelection[tab];
     typeSelect.onchange = () => { catalogSelection[tab] = typeSelect.value; renderCatalog(lastContext); };
     typeLabel.append(typeSelect); controls.append(typeLabel);
@@ -92,10 +97,14 @@
     const rows = catalog?.rows || [];
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (catalogFilter[tab] === 'named' ? !!r.name.trim() : catalogFilter[tab] === 'used' ? !!r.usages.length : catalogFilter[tab] === 'unused' ? !r.usages.length : true));
     panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und Projekterweiterungen' : ' · Lokale Projektadressen'), 'catalog-summary'));
-    const userGroups = tab === 'ios' && catalogSelection[tab] === 'IGU';
-    if (userGroups) panel.append(el('p', 'Definitionen aus der lokalen USRGRPIN.DAT. Livewert: Rohbits als vorzeichenlose Dezimalzahl und Hexwert. Die Startadresse ist das niederwertigste Bit. Mehrere Bytes werden nacheinander gelesen.', 'hint'));
-    if (userGroups && !rows.some(row => row.userGroup)) panel.append(el('p', 'USRGRPIN.DAT in den Datenordner dieses Roboters laden und „Aktualisieren“ wählen.', 'hint'));
+    const userGroups = tab === 'ios' && ['IGU', 'OGU'].includes(catalogSelection[tab]);
+    const groupSource = catalogSelection[tab] === 'OGU' ? 'USRGRPOT.DAT' : 'USRGRPIN.DAT';
+    const groupSignal = catalogSelection[tab] === 'OGU' ? 'OT' : 'IN';
+    if (userGroups) panel.append(el('p', 'Definitionen aus der lokalen '+groupSource+'. Anzeige je Gruppe: DInt (32 Bit mit Vorzeichen) oder DWord (32 Bit ohne Vorzeichen), zusätzlich als Hexwert. Kürzere Gruppen werden mit Nullen auf 32 Bit aufgefüllt. Die Startadresse ist das niederwertigste Bit. Mehrere Bytes werden nacheinander gelesen.', 'hint'));
+    if (userGroups && !rows.some(row => row.type === catalogSelection[tab] && row.userGroup)) panel.append(el('p', groupSource+' in den Datenordner dieses Roboters laden und „Aktualisieren“ wählen.', 'hint'));
     const rowByKey = new Map(filtered.map(row => [row.key, row]));
+    const formatKey = key => JSON.stringify([state.root, state.activeId, key]);
+    const groupFormat = key => context.uiState?.userGroupFormats?.[formatKey(key)] === 'dint' ? 'dint' : 'dword';
     if (!rowByKey.has(catalogRowSelection[tab])) catalogRowSelection[tab] = filtered[0]?.key;
     const online = state.connection?.state === 'online';
     const activeDevice = state.devices.find(d => d.id === state.activeId);
@@ -159,7 +168,7 @@
         for (const [title, value] of [['Name', r.name || '—'], ['Beschreibung', r.description || '—'], ['Zugriff', activeDevice?.readOnly !== false ? 'Nur lesender Roboterzugriff' : r.reason || (r.writable ? 'Lesen und Schreiben' : 'Nur lesbar')]]) properties.append(el('dt', title), el('dd', value));
         if (r.userGroup) {
           const g = r.userGroup;
-          for (const [title, value] of [['Quelle', 'USRGRPIN.DAT'], ['Startadresse', g.configured ? 'IN#(' + g.start + ')' : 'Nicht konfiguriert'], ['Länge', g.length === undefined ? '—' : g.length + ' Bit'], ['Status', r.readable ? 'Nur lesbar · Rohwert ohne Vorzeichen' : r.reason]]) properties.append(el('dt', title), el('dd', value));
+          for (const [title, value] of [['Quelle', groupSource], ['Startadresse', g.configured ? groupSignal+'#(' + g.start + ')' : 'Nicht konfiguriert'], ['Länge', g.length === undefined ? '—' : g.length + ' Bit'], ['Anzeige', groupFormat(r.key) === 'dint' ? 'DInt · 32 Bit mit Vorzeichen' : 'DWord · 32 Bit ohne Vorzeichen'], ['Status', r.readable ? 'Nur lesbar · Rohbits' : r.reason]]) properties.append(el('dt', title), el('dd', value));
         }
         detail.append(properties, r.usages.length ? usageTree(r) : el('p', 'Keine statische Verwendung', 'hint'));
       }
@@ -174,7 +183,7 @@
       if (showDetails) catalogDetailExpanded[tab] = true;
       updateSelection();
     }
-    const wrap = table(userGroups ? ['Gruppe', 'Name', 'Startadresse', 'Länge', 'Rohwert / Zeitpunkt', 'Beschreibung', 'Verwendungen'] : ['Adresse', 'Name', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
+    const wrap = table(userGroups ? ['Gruppe', 'Name', 'Startadresse', 'Länge', 'Anzeige', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'] : ['Adresse', 'Name', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
       const address = el('button', r.address, 'symbol-select'); address.setAttribute('aria-label', r.address + ' auswählen');
       address.setAttribute('aria-pressed', String(r.key === catalogRowSelection[tab])); address.onclick = () => selectRow(r.key);
       address.tabIndex = r.key === catalogRowSelection[tab] ? 0 : -1;
@@ -189,7 +198,19 @@
       const jobs = [...new Set(r.usages.map(usage => usage.job))];
       const usages = r.usages.length ? el('button', jobs.join(', ') + ' (' + r.usages.length + ')', 'symbol-usages') : 'Keine statische Verwendung';
       if (typeof usages !== 'string') { usages.setAttribute('aria-label', 'Verwendungen von ' + r.address + ' anzeigen'); usages.onclick = () => selectRow(r.key, true); }
-      const range = userGroups ? [r.userGroup?.configured ? 'IN#(' + r.userGroup.start + ')' : '—', r.userGroup?.length === undefined ? '—' : r.userGroup.length + ' Bit'] : [];
+      const range = userGroups ? [r.userGroup?.configured ? groupSignal+'#(' + r.userGroup.start + ')' : '—', r.userGroup?.length === undefined ? '—' : r.userGroup.length + ' Bit'] : [];
+      if (userGroups) {
+        const format = el('select', undefined, 'symbol-format'); format.id = 'groupFormat' + r.key.match(/\d+/)[0];
+        format.setAttribute('aria-label', 'Anzeige für ' + r.address);
+        format.title = 'DInt: 32 Bit mit Vorzeichen · DWord: 32 Bit ohne Vorzeichen';
+        for (const [value, title] of [['dword', 'DWord'], ['dint', 'DInt']]) { const option = el('option', title); option.value = value; format.append(option); }
+        format.value = groupFormat(r.key); format.disabled = !r.readable;
+        format.onchange = () => {
+          context.saveUiState({ userGroupFormats: { ...context.uiState.userGroupFormats, [formatKey(r.key)]: format.value } });
+          selectRow(r.key); catalogView.updateValues(lastContext.state);
+        };
+        range.push(format);
+      }
       return [address, r.name || '—', ...range, valueCell, r.description || '—', usages];
     }));
     [...wrap.querySelector('tbody').rows].forEach((node, index) => {
@@ -226,11 +247,12 @@
         const sample = values[key], fresh = sample && sample.quality !== 'unknown' && Date.now() - Date.parse(sample.at) <= Math.max(5000, (nextState.engineering?.symbolPolling?.intervalMs || 1000) * 3);
         const valid = fresh && nextState.connection?.state === 'online';
         const position = valid && window.pidPositionValues?.positionDisplay(sample.value, rowByKey.get(key)?.type);
-        const display = valid ? (typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : sample ? 'Unbekannt' : 'Nicht gelesen';
-        const at = valid ? timestamp(sample.at) : '', signature = JSON.stringify([display, at, sample?.reason]);
+        const group = rowByKey.get(key)?.userGroup;
+        const format = group ? groupFormat(key) : undefined;
+        const display = valid ? (group ? formatUserGroupValue(sample.value, format) : typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : sample ? 'Unbekannt' : 'Nicht gelesen';
+        const at = valid ? timestamp(sample.at) : '', signature = JSON.stringify([display, at, sample?.reason, format]);
         if (node.dataset.valueSignature === signature) continue;
         node.dataset.valueSignature = signature; node.replaceChildren(position ? positionValue(position) : el('span', display));
-        const group = rowByKey.get(key)?.userGroup;
         if (valid && group && Number.isInteger(sample.value)) node.append(el('small', '0x' + sample.value.toString(16).toUpperCase().padStart(Math.ceil(group.length / 4), '0')));
         if (at) node.append(el('small', at));
         node.title = valid ? 'Gelesen: ' + new Date(sample.at).toLocaleString() + (position ? '\nRohwert: ' + JSON.stringify(sample.value) : '') : sample?.reason || (sample ? 'Wert veraltet oder Verbindung nicht verfügbar' : '');
