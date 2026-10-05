@@ -8,6 +8,8 @@
 
 - Suggest the parent directory and `<project-folder>_YYYYMMDD.pidarchive` with today's local date when exporting a project archive.
 
+- Start the portable Windows app through pidRoboStudio.exe with the PIDVISION icon and no console window; preserve project arguments and show actionable startup errors.
+
 - Export and reopen project archives containing large documents or model files without a call-stack overflow; retain archive encoding, checksum and size validation.
 
 - Connect all ladder entrance paths directly to the left power rail, including nested groups and counter inputs, while retaining gated branches after series contacts.

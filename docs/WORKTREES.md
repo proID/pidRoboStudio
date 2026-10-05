@@ -15,6 +15,8 @@ Voraussetzungen: Git, Node.js und npm. Für einen neuen Windows-Native-Build zus
 
 `node_modules`, `tmp`, `dist`, Logs und native Build-Zwischendateien bleiben unversioniert und je Worktree getrennt. Produktive Roboterprojekte und deren Sicherungen gehören nicht in dieses Quellrepository.
 
+Der Windows-Starter wird mit den Visual Studio C++ Build Tools kompiliert und bindet die C++-Laufzeit statisch ein. `npm run build:launcher` baut nur `native/launcher/bin/win32-x64/pidRoboStudio.exe`; `npm run build:native` baut zusätzlich den YMConnect-Helper. `npm run test:launcher` prüft den Starter mit einem lokalen Ersatzprozess. Die Paketerstellung baut den Starter neu und legt ihn neben `VSCodium.exe` ab. Auf dem Ziel-PC benötigt der Starter keine zusätzliche Laufzeitinstallation.
+
 Nützliche Befehle: `npm test`, `npm run build:assets`, `npm run build:native`, `node tools/preview-studio.js`, `npm run studio:build`. Der UI-Preview verwendet Port 4179; nur eine Instanz gleichzeitig starten.
 
 Die Erweiterungs-ID `local.yaskawa-inform` und bestehende Projektdateinamen bleiben aus Kompatibilitätsgründen erhalten.
