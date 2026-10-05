@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Monitor user output groups from USRGRPOUT.DAT under Engineering → I/Os → OGU, with live values, per-group DInt/DWord display and raw hexadecimal values; share output-byte reads while retaining read-only access and definition validation.
+
 - Select DInt (signed 32-bit) or DWord (unsigned 32-bit) for each user input group's live display; remember the selection per project and robot while preserving raw hexadecimal values.
 
 - Show user input groups from each robot's local USRGRPIN.DAT under Engineering → I/Os → IGU, with names, start addresses, bit lengths and read-only live decimal/hex raw values up to 32 bits; reject invalid definitions and discard stale or interrupted reads.

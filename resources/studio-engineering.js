@@ -82,7 +82,7 @@
     controls.append(el('h3', tab === 'variables' ? 'Variablen' : 'I/Os'));
     const typeLabel = el('label', 'Typ'), typeSelect = el('select'); typeSelect.id = 'catalogType';
     typeSelect.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
-    for (const type of types) { const option = el('option', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type); option.value = type; typeSelect.append(option); }
+    for (const type of types) { const option = el('option', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type === 'OGU' ? 'OGU · User Output Groups' : type); option.value = type; typeSelect.append(option); }
     typeSelect.value = catalogSelection[tab];
     typeSelect.onchange = () => { catalogSelection[tab] = typeSelect.value; renderCatalog(lastContext); };
     typeLabel.append(typeSelect); controls.append(typeLabel);
@@ -97,9 +97,11 @@
     const rows = catalog?.rows || [];
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (catalogFilter[tab] === 'named' ? !!r.name.trim() : catalogFilter[tab] === 'used' ? !!r.usages.length : catalogFilter[tab] === 'unused' ? !r.usages.length : true));
     panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und Projekterweiterungen' : ' · Lokale Projektadressen'), 'catalog-summary'));
-    const userGroups = tab === 'ios' && catalogSelection[tab] === 'IGU';
-    if (userGroups) panel.append(el('p', 'Definitionen aus der lokalen USRGRPIN.DAT. Anzeige je Gruppe: DInt (32 Bit mit Vorzeichen) oder DWord (32 Bit ohne Vorzeichen), zusätzlich als Hexwert. Kürzere Gruppen werden mit Nullen auf 32 Bit aufgefüllt. Die Startadresse ist das niederwertigste Bit. Mehrere Bytes werden nacheinander gelesen.', 'hint'));
-    if (userGroups && !rows.some(row => row.userGroup)) panel.append(el('p', 'USRGRPIN.DAT in den Datenordner dieses Roboters laden und „Aktualisieren“ wählen.', 'hint'));
+    const userGroups = tab === 'ios' && ['IGU', 'OGU'].includes(catalogSelection[tab]);
+    const groupSource = catalogSelection[tab] === 'OGU' ? 'USRGRPOUT.DAT' : 'USRGRPIN.DAT';
+    const groupSignal = catalogSelection[tab] === 'OGU' ? 'OT' : 'IN';
+    if (userGroups) panel.append(el('p', 'Definitionen aus der lokalen '+groupSource+'. Anzeige je Gruppe: DInt (32 Bit mit Vorzeichen) oder DWord (32 Bit ohne Vorzeichen), zusätzlich als Hexwert. Kürzere Gruppen werden mit Nullen auf 32 Bit aufgefüllt. Die Startadresse ist das niederwertigste Bit. Mehrere Bytes werden nacheinander gelesen.', 'hint'));
+    if (userGroups && !rows.some(row => row.type === catalogSelection[tab] && row.userGroup)) panel.append(el('p', groupSource+' in den Datenordner dieses Roboters laden und „Aktualisieren“ wählen.', 'hint'));
     const rowByKey = new Map(filtered.map(row => [row.key, row]));
     const formatKey = key => JSON.stringify([state.root, state.activeId, key]);
     const groupFormat = key => context.uiState?.userGroupFormats?.[formatKey(key)] === 'dint' ? 'dint' : 'dword';
@@ -166,7 +168,7 @@
         for (const [title, value] of [['Name', r.name || '—'], ['Beschreibung', r.description || '—'], ['Zugriff', activeDevice?.readOnly !== false ? 'Nur lesender Roboterzugriff' : r.reason || (r.writable ? 'Lesen und Schreiben' : 'Nur lesbar')]]) properties.append(el('dt', title), el('dd', value));
         if (r.userGroup) {
           const g = r.userGroup;
-          for (const [title, value] of [['Quelle', 'USRGRPIN.DAT'], ['Startadresse', g.configured ? 'IN#(' + g.start + ')' : 'Nicht konfiguriert'], ['Länge', g.length === undefined ? '—' : g.length + ' Bit'], ['Anzeige', groupFormat(r.key) === 'dint' ? 'DInt · 32 Bit mit Vorzeichen' : 'DWord · 32 Bit ohne Vorzeichen'], ['Status', r.readable ? 'Nur lesbar · Rohbits' : r.reason]]) properties.append(el('dt', title), el('dd', value));
+          for (const [title, value] of [['Quelle', groupSource], ['Startadresse', g.configured ? groupSignal+'#(' + g.start + ')' : 'Nicht konfiguriert'], ['Länge', g.length === undefined ? '—' : g.length + ' Bit'], ['Anzeige', groupFormat(r.key) === 'dint' ? 'DInt · 32 Bit mit Vorzeichen' : 'DWord · 32 Bit ohne Vorzeichen'], ['Status', r.readable ? 'Nur lesbar · Rohbits' : r.reason]]) properties.append(el('dt', title), el('dd', value));
         }
         detail.append(properties, r.usages.length ? usageTree(r) : el('p', 'Keine statische Verwendung', 'hint'));
       }
@@ -196,7 +198,7 @@
       const jobs = [...new Set(r.usages.map(usage => usage.job))];
       const usages = r.usages.length ? el('button', jobs.join(', ') + ' (' + r.usages.length + ')', 'symbol-usages') : 'Keine statische Verwendung';
       if (typeof usages !== 'string') { usages.setAttribute('aria-label', 'Verwendungen von ' + r.address + ' anzeigen'); usages.onclick = () => selectRow(r.key, true); }
-      const range = userGroups ? [r.userGroup?.configured ? 'IN#(' + r.userGroup.start + ')' : '—', r.userGroup?.length === undefined ? '—' : r.userGroup.length + ' Bit'] : [];
+      const range = userGroups ? [r.userGroup?.configured ? groupSignal+'#(' + r.userGroup.start + ')' : '—', r.userGroup?.length === undefined ? '—' : r.userGroup.length + ' Bit'] : [];
       if (userGroups) {
         const format = el('select', undefined, 'symbol-format'); format.id = 'groupFormat' + r.key.match(/\d+/)[0];
         format.setAttribute('aria-label', 'Anzeige für ' + r.address);

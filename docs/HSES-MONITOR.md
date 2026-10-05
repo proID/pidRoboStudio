@@ -27,7 +27,9 @@ Quellen für die eigenständige Implementierung:
 
 Physisch geprüft wurden Status, Job, Systeminformation, B/I sowie einzelne IN/OT-Bits am freigegebenen YRC1000micro. Der finale Antwortblock wurde anhand des tatsächlichen Headers verifiziert. Die übrigen Decoder und Fehlerfälle sind mit lokalen UDP-Fixtures getestet. Die Verfügbarkeit einzelner Felder und Adressbereiche hängt vom Controller und dessen Konfiguration ab.
 
-## User Input Groups aus USRGRPIN.DAT
+## User Input/Output Groups aus USRGRPIN.DAT und USRGRPOUT.DAT
+
+Die gleiche Anzeige steht für **User Output Groups** unter **Engineering → I/Os → OGU · User Output Groups** bereit. Deren lokale `USRGRPOUT.DAT` enthält `//USRGRPOUT n`, Namen und `Start,Länge,Zusatzfeld`. Startadressen beziehen sich auf `OT#(1)`–`OT#(4096)` und werden auf HSES-Ausgangsbytes 1001–1512 abgebildet. Die DInt-/DWord-Auswahl wird für Ein- und Ausgangsgruppen unabhängig gespeichert. Auch Ausgangsgruppen sind in dieser Ansicht ausschließlich lesbar; Definitionen, ungültige Bereiche und unterbrochene Abfragen werden wie bei Eingangsgruppen behandelt.
 
 Unter **Engineering → I/Os → IGU · User Input Groups** liest der Symbolkatalog die lokale `USRGRPIN.DAT` des ausgewählten Roboters, auch aus dessen `Data/DAT`-Unterordner. Nach dem Laden oder Ändern der Datei **Aktualisieren** wählen. Bei verbundenem Roboter werden die sichtbaren, konfigurierten Gruppen automatisch gelesen; **Lesen** fragt die ausgewählte Gruppe einmal ab.
 
@@ -35,4 +37,4 @@ Unterstützt wird das in vorhandenen Controllerexporten bestätigte Format `//US
 
 Startadresse und Länge (1–32 Bit) bestimmen die HSES-Bytes. Das Bit an der Startadresse ist das niederwertigste Bit. Auch nicht bytebündige Bereiche werden vollständig gelesen (maximal fünf Bytes); überlappende Gruppen und Einzelbits teilen sich die Byteabfragen eines Abfragezyklus. In der Spalte **Anzeige** lässt sich je Gruppe **DWord** (ohne Vorzeichen, 0 bis 4294967295; Standard) oder **DInt** (32-Bit-Zweierkomplement, −2147483648 bis 2147483647) wählen. So wird `0xFFFFFFFF` als DWord zu `4294967295` und als DInt zu `-1`. Kürzere Gruppen werden mit Nullen auf 32 Bit aufgefüllt; das Vorzeichen ist immer Bit 31. Der Hexwert zeigt weiterhin die unveränderten Rohbits. Die Auswahl wird im lokalen Studio-Ansichtszustand pro Projekt, Roboter und Gruppe gespeichert und gilt auch für weitere Livewerte. Das dritte Dateifeld wird erhalten, aber nicht als Vorzeichen-, BCD- oder Paritätsregel interpretiert. Die Anzeige bildet somit keine parametrierte INFORM-Auswertung nach.
 
-Mehrere Byteabfragen sind kein atomarer Controller-Snapshot. Bei Abbruch oder Fehler wird kein Teilwert angezeigt. Die Gruppen sind ausschließlich lesbar. Ein Aktualisieren der Definitionen verwirft alte Werte und laufende Antworten. Die Watchliste unter Diagnose bleibt auf ihre bisherigen Adresstypen beschränkt; IGU-Livewerte stehen in der I/O-Ansicht bereit.
+Mehrere Byteabfragen sind kein atomarer Controller-Snapshot. Bei Abbruch oder Fehler wird kein Teilwert angezeigt. Die Gruppen sind ausschließlich lesbar. Ein Aktualisieren der Definitionen verwirft alte Werte und laufende Antworten. Die Watchliste unter Diagnose bleibt auf ihre bisherigen Adresstypen beschränkt; IGU-/OGU-Livewerte stehen in der I/O-Ansicht bereit.
