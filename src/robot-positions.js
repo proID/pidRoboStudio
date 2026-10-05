@@ -9,6 +9,8 @@ const {pulseJoints}=require('./robot-model');
 // VAR.DAT stores P addresses by record order, including invalid records.
 // Preserve controller coordinates in mm/degrees; never treat tool-relative
 // records as absolute targets or infer a pulse calibration.
+// Storage-file frame codes differ from HSES: 16 = base, 19 = user.
+// https://knowledge.motoman.com/hc/en-us/articles/4408441927319-Information-in-UFRAME-CND
 function parseVariables(text){
   const result=[];let section='',index=0;
   for(const raw of text.split(/\r\n|\n|\r/)){
@@ -16,7 +18,7 @@ function parseVariables(text){
     if(section!=='///P'||!line)continue;
     const id='P'+index++,match=/^"(RECTAN|PULSE)"(.*)$/.exec(line);
     const fields=match?.[2].split(',').map(v=>v.trim()),numbers=fields?.map(v=>v===''?NaN:Number(v));
-    const item={id,key:'var:'+id,label:id,type:match?.[1],values:numbers?.slice(6,14),tool:numbers?.[1],frame:numbers?.[5]===16?'base':numbers?.[5]===18?'user:'+numbers[2]:undefined,group:1};
+    const item={id,key:'var:'+id,label:id,type:match?.[1],values:numbers?.slice(6,14),tool:numbers?.[1],frame:numbers?.[5]===16?'base':numbers?.[5]===19?'user:'+numbers[2]:undefined,group:1};
     if(!match||fields.length!==14||numbers.some((n,i)=>i!==3&&!Number.isFinite(n))||!/^[01]+$/.test(fields[3]))item.reason='Ungültiger VAR.DAT-Positionsdatensatz.';
     else if(numbers[0]!==0)item.reason='Robotergruppe dieses VAR.DAT-Datensatzes nicht unterstützt.';
     result.push(item);

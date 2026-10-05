@@ -27,7 +27,7 @@ export function createJogControls(model,{get,set,geometry,positions=()=>undefine
     button.oncontextmenu=event=>event.preventDefault();
   }
   const field=(label,entries)=>{const row=el('label',label+' '),select=el('select');for(const [value,text]of entries){const o=el('option',text);o.value=value;select.append(o);}row.append(select);controls.append(row);return {row,select};};
-  const tool=field('Werkzeug',[]),frame=field('Bezug',[['base','Roboterbasis'],['tcp','TCP']]);
+  const tool=field('Werkzeug',[]),frame=field('Bezug',[['base','Welt / Controller-Basis'],['tcp','TCP']]);
   const distance=field('Weg',[['0.1','0,1 mm'],['1','1 mm'],['10','10 mm'],['100','100 mm']]);distance.select.value='10';
   const angle=field('Winkel',[['0.1','0,1°'],['1','1°'],['5','5°']]);angle.select.value='1';
   tool.select.setAttribute('aria-label','Modell-Werkzeug');frame.select.setAttribute('aria-label','Modell-Koordinatenbezug');distance.select.setAttribute('aria-label','Modell-Schrittweite mm');angle.select.setAttribute('aria-label','Modell-Schrittweite Grad');
@@ -35,7 +35,7 @@ export function createJogControls(model,{get,set,geometry,positions=()=>undefine
   const positionRow=el('div'),positionLabel=el('label','Position '),positionSelect=el('select'),applyPosition=el('button','Position übernehmen');let positionSignature;
   positionRow.className='actions jog-positions';positionSelect.setAttribute('aria-label','Projektposition');positionSelect.style.maxWidth='100%';positionSelect.style.minWidth='0';positionLabel.style.minWidth='0';positionLabel.style.flex='1';positionLabel.append(positionSelect);positionRow.append(positionLabel,applyPosition);axes.before(positionRow);
   positionSelect.onchange=()=>{stop();feedback='';update();};
-  applyPosition.onclick=()=>{stop();if(!editable()||applyPosition.disabled)return;try{const item=positions()?.items?.find(p=>p.key===positionSelect.value),next=projectPosition(model,get(),geometry(),item);rows.forEach(r=>r.dirty=false);set(next);feedback='Position übernommen · '+item.label;}catch(error){feedback=error.message;}update();};
+  applyPosition.onclick=()=>{stop();if(!editable()||applyPosition.disabled)return;try{const item=positions()?.items?.find(p=>p.key===positionSelect.value),next=projectPosition(model,get(),geometry(),item);rows.forEach(r=>r.dirty=false);if(!item.joints){frame.select.value=item.frame;tool.select.value=String(item.tool);}set(next);feedback='Position übernommen · '+item.label;}catch(error){feedback=error.message;}update();};
   function makeRows(){stop();axes.replaceChildren();rows=[];const joints=model.joints.filter(j=>j.type!=='fixed'&&!j.mimic),labels=selected==='joint'?joints.map(j=>j.name):['X','Y','Z','Rx','Ry','Rz'];
     labels.forEach((label,index)=>{const cell=el('div'),heading=el('span',selected==='joint'?(label.match(/_([slurbt])$/i)?.[1].toUpperCase()||label):label),value=el('input'),field=el('label'),unit=el('span'),minus=el('button','−'),plus=el('button','+'),distanceAxis=selected==='linear'?index<3:joints[index].type==='prismatic';
       const row={value,minus,plus,joint:joints[index],dirty:false};rows.push(row);value.type='text';value.inputMode='decimal';value.setAttribute('aria-label',label+' Wert '+(distanceAxis?'mm':'Grad'));value.title='Wert eingeben · Enter oder Fokuswechsel übernimmt · Esc verwirft';unit.textContent=distanceAxis?'mm':'°';field.className='jog-value';field.append(value,unit);cell.className='jog-axis';heading.className='jog-axis-label';heading.title=label;cell.append(heading,minus,field,plus);axes.append(cell);

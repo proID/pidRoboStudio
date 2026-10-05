@@ -7,8 +7,8 @@ async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid
 const simple='<robot name="test"><link name="base"/><link name="tool"/><joint name="j" type="revolute"><parent link="base"/><child link="tool"/><axis xyz="0 0 1"/><origin xyz="1 0 0"/><limit lower="-2" upper="2"/></joint></robot>';
 test('project positions keep global names separate from job points, preserve addresses and require confirmed pulse mapping',async t=>{
   const {device}=await fixture(t),{readRobotPositions,parseVariables}=require('../src/robot-positions');
-  const text='///P\n"PULSE"0,0,0,000000000000000000000000,0,0,100,0,0,0,0,0,0,0\ninvalid\n"RECTAN"0,4,7,000000000000000000000000,0,18,100,200,300,0,0,90,0,0\n///B\n0';
-  const parsed=parseVariables(text);assert.deepEqual(parsed.map(p=>p.id),['P0','P1','P2']);assert.match(parsed[1].reason,/Ungültiger/);assert.equal(parsed[2].frame,'user:7');assert.equal(parsed[2].tool,4);
+  const text='///P\n"PULSE"0,0,0,000000000000000000000000,0,0,100,0,0,0,0,0,0,0\ninvalid\n"RECTAN"0,4,7,000000000000000000000000,0,19,100,200,300,0,0,90,0,0\n///B\n0';
+  const parsed=parseVariables(text);assert.deepEqual(parsed.map(p=>p.id),['P0','P1','P2']);assert.match(parsed[1].reason,/Ungültiger/);assert.equal(parsed[2].frame,'user:7');assert.equal(parsed[2].tool,4);assert.equal(parseVariables(text.replace(',0,19,',',0,16,'))[2].frame,'base');assert.equal(parseVariables(text.replace(',0,19,',',0,18,'))[2].frame,undefined);
   await fs.writeFile(path.join(device,'VAR.DAT'),text);await fs.writeFile(path.join(device,'.inform-symbols.json'),JSON.stringify({globals:{P0:{name:'Home'}}}));
   await fs.writeFile(path.join(device,'PICK.JBI'),'//JOB\n///NAME PICK\n//POS\n///TOOL 4\n///POSTYPE BASE\n///RECTAN\nP000=100,200,300,0,0,90\n//INST\n///GROUP1 RB1\nEND');
   const model={...parseUrdf(simple),id:'test',mapping:{group:1,confirmed:true,joints:[{name:'j',offset:0,scales:[.001,0,0,0,0,0,0,0]}]}};
