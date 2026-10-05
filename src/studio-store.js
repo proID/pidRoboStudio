@@ -99,7 +99,8 @@ function validateArchive(value) {
   for (const file of value.files) {
     if (typeof file.path !== 'string' || !file.path || file.path.includes('\\') || file.path.split('/').some(part => !part || part === '.' || part === '..' || /[<>:"|?*\x00-\x1f]/.test(part) || /[ .]$/.test(part) || /^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)/i.test(part))) throw new Error('Unsicherer Archivpfad.');
     if (seen.has(file.path.toLowerCase())) throw new Error('Doppelte Archivdatei.'); seen.add(file.path.toLowerCase());
-    if (typeof file.bytes !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.bytes)) throw new Error('Ungültige Archivdaten.');
+    // Avoid repeated groups: V8's regexp stack overflows on multi-megabyte file data.
+    if (typeof file.bytes !== 'string' || file.bytes.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.bytes)) throw new Error('Ungültige Archivdaten.');
     const bytes = Buffer.from(file.bytes, 'base64'); size += bytes.length;
     if (size > limit || hash(bytes) !== file.hash) throw new Error('Archiv-Prüfsumme oder Größenlimit verletzt.');
   }

@@ -70,6 +70,31 @@ test('project archives roundtrip hashes and defaults, reject corruption, travers
   await assert.rejects(importArchive(archive, destination), /exist/i); await assert.rejects(exportArchive(project, path.join(root, 'dirty.pidarchive'), () => true), /Ungespeicherte/);
   for (const file of [{ path: '../escape', bytes: '', hash: hash(Buffer.alloc(0)) }, { path: 'C:/escape', bytes: '', hash: hash(Buffer.alloc(0)) }, { path: 'a', bytes: 'YQ==', hash: 'wrong' }]) assert.throws(() => validateArchive({ format: 'pidRoboStudio', version: 1, files: [file] }));
 });
+test('project archives export and import a large binary document without a stack overflow', async t => {
+  const { root, project } = await fixture(t);
+  const bytes = Buffer.alloc(8 * 1024 * 1024);
+  for (let index = 0; index < bytes.length; index++) bytes[index] = index % 256;
+  const relative = path.join(path.relative(project.root, project.documentationFolder()), 'large-manual.pdf');
+  await fs.writeFile(path.join(project.root, relative), bytes);
+  const archive = path.join(root, 'large.pidarchive'), destination = path.join(root, 'restored-large');
+  await exportArchive(project, archive);
+  await importArchive(archive, destination);
+  assert.deepEqual(await fs.readFile(path.join(destination, relative)), bytes);
+});
+
+test('archive base64 validation accepts all padding forms and rejects malformed encodings', () => {
+  const manifest = Buffer.from(JSON.stringify({ version: 1, name: 'Archive', devices: [] }));
+  const validate = bytes => validateArchive({ format: 'pidRoboStudio', version: 1, files: [
+    { path: 'proinform.project.json', bytes: manifest.toString('base64'), hash: hash(manifest) },
+    { path: 'Doku/data.bin', bytes, hash: hash(Buffer.from(typeof bytes === 'string' ? bytes : '', 'base64')) }
+  ] });
+  for (const bytes of ['', 'YQ==', 'YWI=', 'YWJj', 'AA+/', 'YWJjZA==']) assert.doesNotThrow(() => validate(bytes), bytes);
+  for (const bytes of [undefined, null, 42, {}, 'A', 'YQ', 'YWI', 'YQ=', 'YWJj=', 'YQ===', '====', 'AA=A', 'Y=Q=', 'YQ==AAAA', '-w==', '_w==', 'YW Jj', 'YWJj\n', 'YWJj\r\n', 'YWJj!', 'YWJj\u0000']) {
+    assert.throws(() => validate(bytes), /Ungültige Archivdaten/, JSON.stringify(bytes));
+  }
+  const largeInvalid = Buffer.alloc(8 * 1024 * 1024).toString('base64').slice(0, -4) + 'AAA!';
+  assert.throws(() => validate(largeInvalid), /Ungültige Archivdaten/);
+});
 test('trace preserves changes and gaps and refuses invalid replay values', async t => {
   const { root, project } = await fixture(t), trace = new SignalTrace(path.join(root, 'traces'), project.device()); await trace.start(['IN#(1)']);
   const sample = (time, value) => ({ at: new Date(time).toISOString(), quality: 'good', values: [{ key: 'IN#(1)', value, quality: 'good' }] });

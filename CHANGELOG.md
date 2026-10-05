@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Export and reopen project archives containing large documents or model files without a call-stack overflow; retain archive encoding, checksum and size validation.
+
 - Connect all ladder entrance paths directly to the left power rail, including nested groups and counter inputs, while retaining gated branches after series contacts.
 
 - Draw consecutive parallel ladder paths on shared branch buses while retaining instruction order, selection and original LST bytes.
