@@ -6,11 +6,12 @@ function parallelBranches(node) {
   // function inputs intact, and keep the original leaves for instruction selection.
   return node.children.flatMap(child => child.kind === 'parallel' ? parallelBranches(child) : [child]);
 }
-function dimensions(node) {
+function dimensions(node, fromRail = false) {
   if (!node.children) return { w: CONTACT_WIDTH, h: ROW };
-  const children = (node.kind === 'parallel' ? parallelBranches(node) : node.children).map(dimensions);
+  const children = (node.kind === 'parallel' ? parallelBranches(node) : node.children)
+    .map((child, i) => dimensions(child, fromRail && (node.kind !== 'series' || i === 0)));
   if (node.kind === 'series') return { w: children.reduce((sum, m) => sum + m.w, 0), h: Math.max(...children.map(m => m.h)) };
-  if (node.kind === 'parallel') return { w: Math.max(...children.map(m => m.w)) + 48, h: children.reduce((sum, m) => sum + m.h, 0) };
+  if (node.kind === 'parallel') return { w: Math.max(...children.map(m => m.w)) + (fromRail ? 24 : 48), h: children.reduce((sum, m) => sum + m.h, 0) };
   return { w: Math.max(...children.map(m => m.w)) + FUNCTION_WIDTH, h: children.reduce((sum, m) => sum + m.h, 0) };
 }
 function drawNetwork(n, canvas, number, { zoom, signals, selectedId, selectedIndex, select }) {
@@ -22,7 +23,7 @@ function drawNetwork(n, canvas, number, { zoom, signals, selectedId, selectedInd
     error.className = 'unsupported'; error.textContent = n.error; raw.textContent = n.raw; canvas.append(error, raw); return;
   }
   const grouped = n.graph.input.kind === 'group';
-  const size = grouped ? { w: 0, h: ROW } : dimensions(n.graph.input), width = Math.max(320, size.w + 244), height = size.h + 40;
+  const size = grouped ? { w: 0, h: ROW } : dimensions(n.graph.input, true), width = Math.max(320, size.w + 244), height = size.h + 40;
   // The viewport never scales an individual network. Only the shared zoom does.
   const scale = zoom;
   const svg = (tag, attrs = {}, value) => {
@@ -75,20 +76,32 @@ function drawNetwork(n, canvas, number, { zoom, signals, selectedId, selectedInd
     text(center, mid - 29, address);
     if (name) text(center, mid + 39, name.length > 21 ? name.slice(0, 20) + '…' : name, 'signal-name');
   }
-  function draw(node, x, y) {
-    const m = dimensions(node), rowY = y + BASELINE;
-    if (!node.children) { symbol(node, x, y); return; }
+  function draw(node, x, y, fromRail = false) {
+    const m = dimensions(node, fromRail), rowY = y + BASELINE;
+    if (!node.children) {
+      if (fromRail) line(25, rowY, x, rowY);
+      symbol(node, x, y); return;
+    }
     if (node.kind === 'series') {
-      let nextX = x; for (const child of node.children) { draw(child, nextX, y); nextX += dimensions(child).w; } return;
+      let nextX = x;
+      for (const [i, child] of node.children.entries()) {
+        const childFromRail = fromRail && i === 0;
+        draw(child, nextX, y, childFromRail); nextX += dimensions(child, childFromRail).w;
+      }
+      return;
     }
     if (node.kind === 'parallel') {
+      // A branch at the network entrance is fed directly by the power rail.
+      // Only branches after a series condition need their own left junction.
+      const inputX = fromRail ? x : x + 24;
       let nextY = y; const centers = [];
       for (const child of parallelBranches(node)) {
-        const d = dimensions(child), cy = nextY + BASELINE; centers.push(cy);
-        draw(child, x + 24, nextY); line(x + 24 + d.w, cy, x + m.w - 24, cy); nextY += d.h;
+        const d = dimensions(child, fromRail), cy = nextY + BASELINE; centers.push(cy);
+        draw(child, inputX, nextY, fromRail); line(inputX + d.w, cy, x + m.w - 24, cy); nextY += d.h;
       }
-      line(x, rowY, x + 24, rowY); line(x + m.w - 24, rowY, x + m.w, rowY);
-      for (const cx of [x + 24, x + m.w - 24]) {
+      if (!fromRail) line(x, rowY, inputX, rowY);
+      line(x + m.w - 24, rowY, x + m.w, rowY);
+      for (const cx of fromRail ? [x + m.w - 24] : [inputX, x + m.w - 24]) {
         line(cx, centers[0], cx, centers.at(-1));
         for (const cy of centers) drawing.append(svg('circle', { cx, cy, r: 3, class: 'junction' }));
       }
@@ -97,11 +110,9 @@ function drawNetwork(n, canvas, number, { zoom, signals, selectedId, selectedInd
     // CNT has two independent expressions. R never becomes an OR branch of C.
     const inputWidth = m.w - FUNCTION_WIDTH, boxX = x + inputWidth + 12;
     let nextY = y;
-    if (node.op === 'CNT') line(x - 13, y + 14, x - 13, y + m.h - 14, 'rail');
     for (const [i, child] of node.children.entries()) {
-      const d = dimensions(child), cy = nextY + BASELINE;
-      if (node.op === 'CNT') line(x - 13, cy, x, cy);
-      draw(child, x, nextY);
+      const d = dimensions(child, fromRail), cy = nextY + BASELINE;
+      draw(child, x, nextY, fromRail);
       const portY = node.op === 'CNT' ? y + BASELINE + i * ROW : cy;
       // Keep CNT's two ports and block height fixed even with a branched C input.
       // Route R in the free gap after the input circuits, outside their branch buses.
@@ -119,8 +130,7 @@ function drawNetwork(n, canvas, number, { zoom, signals, selectedId, selectedInd
     line(25, rowY, 64, rowY);
     block(n.graph.output, 64, y, { title: 'GRP', rows: { above: [{ label: 'S', value: n.graph.input.args[0] }], below: [{ label: 'D', value: n.graph.output.args[0] }] }, groupedInput: n.graph.input });
   } else {
-    if (n.graph.input.op !== 'CNT') line(25, rowY, 38, rowY);
-    draw(n.graph.input, 38, y); symbol(n.graph.output, 38 + size.w, y);
+    draw(n.graph.input, 38, y, true); symbol(n.graph.output, 38 + size.w, y);
     // Arithmetic, transfer, compare and pulse blocks terminate a network.
     // Their D/S2 data operand must not be drawn as a Boolean output terminal.
     if (n.graph.output.kind === 'coil') { line(width - 25, 19, width - 25, height - 19, 'rail'); line(38 + size.w + CONTACT_WIDTH, rowY, width - 25, rowY); }

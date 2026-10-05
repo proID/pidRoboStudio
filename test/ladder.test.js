@@ -6,7 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const l = require('../src/ladder');
 const reference = require('../src/ladder-reference');
-const { dimensions } = require('../frontend/ladder-drawing');
+const { dimensions, drawNetwork } = require('../frontend/ladder-drawing');
 const { LadderDocument, sidecarPath, isLadderDirty } = require('../src/ladder-document');
 const header = '/CIOPRG YBS\r\n//NAME STANDARD\r\n//ATTR SC\r\n//CIOAP GENERAL\r\n//$M\r\n0,0,0\r\n//KEY 0\r\nPART 1\r\nSTR #80011\r\nOUT #70025\r\nPART 2\r\n';
 const footer = 'END\r\n//ALARM1\r\nAlarm \x82\xa0\r\n\r\n//MESSAGE1\r\nVendor notes\r\n';
@@ -72,6 +72,38 @@ test('consecutive parallel paths share bus width without changing source or cros
   assert.deepEqual(dimensions(mixed.graph.input), { w: 440, h: 396 }, 'AND keeps the inner parallel group scoped to its series path');
   const timer = user(model('STR #70210\nOR #70211\nTMR M010,1\nOR #70212\nOUT #70220'))[0];
   assert.deepEqual(dimensions(timer.graph.input), { w: 464, h: 396 }, 'timer input branches remain before the timer');
+});
+
+test('network entrance paths connect to the left rail while branches after a contact stay gated', () => {
+  // Record actual SVG output without a browser so wiring regressions are covered.
+  function render(body) {
+    const m = model(body), n = user(m)[0], selections = [], original = global.document;
+    const create = tag => ({ tag, attrs: {}, children: [], setAttribute(key, value) { this.attrs[key] = value; }, append(...children) { this.children.push(...children); } });
+    const canvas = { scrollLeft: 0, contains: () => false, replaceChildren() {}, append(drawing) { this.drawing = drawing; } };
+    try {
+      global.document = { activeElement: null, createElementNS: (_, tag) => create(tag) };
+      drawNetwork(n, canvas, 1, { zoom: 1, signals: {}, selectedId: n.id, select: (_, index) => selections.push(index) });
+    } finally {
+      if (original === undefined) delete global.document; else global.document = original;
+    }
+    assert.deepEqual(l.serialize(m), sample(body));
+    return { nodes: canvas.drawing.children, selections };
+  }
+  const starts = nodes => nodes.filter(n => n.tag === 'line' && n.attrs.class === 'wire' && n.attrs.x1 === 25 && n.attrs.y1 === n.attrs.y2);
+  const example = render('STR-NOT #70310\nOR #70311\nAND-NOT #70312\nSTR #70313\nAND #70312\nOR-STR\nOUT #70400');
+  assert.deepEqual(starts(example.nodes).map(n => [n.attrs.x2, n.attrs.y1]), [[38, 82], [38, 214], [38, 346]], 'all three paths start directly at the rail');
+  const contacts = example.nodes.filter(n => n.tag === 'g' && [0, 1, 3].includes(n.attrs['data-index']));
+  assert.equal(new Set(contacts.map(n => n.children[0].attrs.x)).size, 1, 'first contacts align regardless of grouping depth');
+  for (const contact of contacts) contact.onclick();
+  assert.deepEqual(example.selections, [0, 1, 3], 'selection retains the original instruction indices');
+  assert.ok(!example.nodes.some(n => n.tag === 'line' && n.attrs.class === 'wire' && n.attrs.x1 === n.attrs.x2 && n.attrs.x1 < 124), 'no extra entrance bus before the contacts');
+
+  const gated = render('STR #70310\nSTR #70311\nOR #70312\nAND-STR\nOUT #70400');
+  assert.deepEqual(starts(gated.nodes).map(n => n.attrs.y1), [82], 'the lower path must not bypass its preceding contact');
+  assert.ok(gated.nodes.some(n => n.tag === 'line' && n.attrs.x1 === 234 && n.attrs.x2 === 234 && n.attrs.y1 === 82 && n.attrs.y2 === 214));
+  const counter = render('STR #70310\nOR #70311\nSTR #70312\nCNT M010,3\nOUT #70400');
+  assert.deepEqual(starts(counter.nodes).map(n => n.attrs.y1), [82, 214, 346], 'count branches and the independent reset input share the real power rail');
+  assert.equal(counter.nodes.filter(n => n.tag === 'line' && n.attrs.class === 'rail' && n.attrs.x1 === 25).length, 1, 'only one left power rail');
 });
 
 test('manual instruction families preserve source bytes and distinguish timed logic from terminal blocks', () => {

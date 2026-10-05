@@ -28,6 +28,8 @@ async function main() {
     'STR #20026', 'PLF #70113',
     'STR #20027', 'BMOV M100,5,M150',
     ...Array.from({ length: 8 }, (_, i) => `${i ? 'OR' : 'STR'} #7021${i}`), 'OUT #70220',
+    'STR-NOT #70310', 'OR #70311', 'AND-NOT #70312', 'STR #70313', 'AND #70312', 'OR-STR', 'OUT #70400',
+    'STR #70310', 'STR #70311', 'OR #70312', 'AND-STR', 'OUT #70401',
     'END', '//ALARM1', '', '//MESSAGE1', '', 'Synthetic offline preview', ''].join('\r\n'));
   await fs.unlink(file + '.comments.json').catch(error => { if (error.code !== 'ENOENT') throw error; });
   const doc = await LadderDocument.open({ fsPath: file });

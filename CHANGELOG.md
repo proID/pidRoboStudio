@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connect all ladder entrance paths directly to the left power rail, including nested groups and counter inputs, while retaining gated branches after series contacts.
+
 - Draw consecutive parallel ladder paths on shared branch buses while retaining instruction order, selection and original LST bytes.
 
 - Share the RoboStudio palette with the Ladder editor and keep symbols at a uniform zoom across networks and viewport sizes; grow network space around fixed-size blocks.
