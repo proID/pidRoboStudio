@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ladder = require('./ladder');
+const { readLadderSymbols, displaySignals } = require('./ladder-symbols');
 const { ensureDirectory } = require('./studio-project');
 const active = new Map();
 const key = file => path.resolve(file).toLowerCase();
@@ -26,7 +27,7 @@ class LadderDocument {
     this.expectedSource = digest(original); this.expectedComments = digest(comments);
     active.set(key(this.file), this);
   }
-  static async open(uri, backup) {
+  static async open(uri, backup, symbolRoot) {
     const original = await readRegular(uri.fsPath), comments = await readRegular(sidecarPath(uri.fsPath), true);
     const model = ladder.attachMetadata(ladder.parse(original), comments ? JSON.parse(comments.toString('utf8').replace(/^\uFEFF/, '')) : undefined);
     const document = new LadderDocument(uri, original, comments, model);
@@ -36,7 +37,14 @@ class LadderDocument {
       document.model = ladder.attachMetadata(ladder.parse(Buffer.from(saved.content, 'base64')), saved.metadata);
       document.expectedSource = saved.expectedSource; document.expectedComments = saved.expectedComments;
     }
+    document.symbolRoot = symbolRoot || path.dirname(uri.fsPath);
+    await document.reloadSymbols();
     return document;
+  }
+  async reloadSymbols() {
+    const generation = this.symbolGeneration = (this.symbolGeneration || 0) + 1;
+    const loaded = await readLadderSymbols(this.file, this.symbolRoot);
+    if (generation === this.symbolGeneration) this.symbolData = loaded;
   }
   snapshot() { return JSON.stringify({ content: ladder.serialize(this.model).toString('base64'), metadata: ladder.metadataFor(this.model) }); }
   restore(snapshot) {
@@ -58,7 +66,7 @@ class LadderDocument {
       const item = part.kind === 'network' ? [{ ...part, line, editable: part.part === 2 && !part.error && !this.model.diagnostics.length }] : [];
       line += (part.raw.match(/\r\n|\n|\r/g) || []).length; return item;
     });
-    return { filename: path.basename(this.file), sidecar: path.basename(sidecarPath(this.file)), revision: this.revision, dirty: this.dirty, saving: this.saving, networks: items, signals: this.model.signals, diagnostics: ladder.diagnostics(this.model), statistics: ladder.programStatistics(this.model), orphans: this.model.orphans || [], structureValid: !this.model.diagnostics.length };
+    return { filename: path.basename(this.file), sidecar: path.basename(sidecarPath(this.file)), revision: this.revision, dirty: this.dirty, saving: this.saving, networks: items, signals: this.model.signals, symbolSignals: this.symbolData?.signals || {}, displaySignals: displaySignals(this.model.signals, this.symbolData?.signals || {}), symbolFile: this.symbolData?.symbolFile, diagnostics: [...ladder.diagnostics(this.model), ...(this.symbolData?.warnings || []).map(message => ({ severity: 'warning', message }))], statistics: ladder.programStatistics(this.model), orphans: this.model.orphans || [], structureValid: !this.model.diagnostics.length };
   }
   async assertUnchanged(dirty = () => false) {
     if (dirty(this.file) || dirty(sidecarPath(this.file))) throw new Error('LST oder Kommentare sind in einem Texteditor ungespeichert.');

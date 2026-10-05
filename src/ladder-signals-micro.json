@@ -46,28 +46,58 @@
     },
     {
       "addresses": [
-        "#40040",
+        "#40040"
+      ],
+      "name": "TEACH MODE SELECT",
+      "page": 41
+    },
+    {
+      "addresses": [
         "#40041"
       ],
-      "name": "Selection of Modes",
+      "name": "PLAY MODE SELECT",
       "page": 41
     },
     {
       "addresses": [
-        "#40042",
-        "#40056",
+        "#40042"
+      ],
+      "name": "CMD REMOTE SELECT",
+      "page": 41
+    },
+    {
+      "addresses": [
+        "#40056"
+      ],
+      "name": "PROHIBIT PP OPERATION",
+      "page": 41
+    },
+    {
+      "addresses": [
         "#40057"
       ],
-      "name": "Selection of Operating Modes",
-      "page": 41
+      "name": "PROHIBIT I/O",
+      "page": 42
     },
     {
       "addresses": [
-        "#40050",
-        "#40051",
+        "#40050"
+      ],
+      "name": "STEP CYCLE SELECT",
+      "page": 42
+    },
+    {
+      "addresses": [
+        "#40051"
+      ],
+      "name": "1 CYCLE SELECT",
+      "page": 42
+    },
+    {
+      "addresses": [
         "#40052"
       ],
-      "name": "Selection of Cycles",
+      "name": "CONTINUOUS CYCLE SELECT",
       "page": 42
     },
     {
@@ -373,20 +403,38 @@
     },
     {
       "addresses": [
-        "#50050",
-        "#50051",
-        "#50052"
+        "#50050"
       ],
-      "name": "CYCLE SETTING",
-      "page": 73
+      "name": "STEP CYCLE SET",
+      "page": 52
     },
     {
       "addresses": [
-        "#50053",
+        "#50051"
+      ],
+      "name": "1 CYCLE SET",
+      "page": 52
+    },
+    {
+      "addresses": [
+        "#50052"
+      ],
+      "name": "CONTINUOUS CYCLE SET",
+      "page": 52
+    },
+    {
+      "addresses": [
+        "#50053"
+      ],
+      "name": "TEACH MODE SET",
+      "page": 52
+    },
+    {
+      "addresses": [
         "#50054"
       ],
-      "name": "MODE SETTING",
-      "page": 73
+      "name": "PLAY MODE SET",
+      "page": 52
     },
     {
       "addresses": [

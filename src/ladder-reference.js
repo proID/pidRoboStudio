@@ -121,6 +121,20 @@ const ranges = [
   [80010, 85127, 'Interner Steuerungsstatus', false, '6'],
   [87010, 87207, 'Pseudo-Eingang · Parametereinstellung', false, '7']
 ];
+// Chapter 2.1.1: a channel has eight relays; digits 8 and 9 are unused.
+// Chapter 13.2 (PDF p. 171): OUT#0002 is logical relay #10011.
+// Chapters 4.1/4.4 also list SIN#/SOUT#. No physical routing is inferred.
+function sequentialIO(address) {
+  if (!/^#[0145]\d{3}[0-7]$/.test(address)) return undefined;
+  const channel = Number(address.slice(2, 5)), bit = Number(address.at(-1));
+  const block = address[1], maxChannel = block === '4' ? 256 : 512;
+  if (channel < 1 || channel > maxChannel) return undefined;
+  const number = (channel - 1) * 8 + bit + 1;
+  return ({ 0: 'IN#', 1: 'OUT#', 4: 'SIN#', 5: 'SOUT#' })[block] + String(number).padStart(block === '4' || block === '5' ? 3 : 4, '0');
+}
+function signalName(address, signals = {}) {
+  return signals[address]?.title?.trim() || addressInfo(address)?.name || sequentialIO(address) || '';
+}
 function addressInfo(address) {
   address = normalizeAddress(address);
   if (/^M\d{3}$/.test(address)) {
@@ -132,13 +146,15 @@ function addressInfo(address) {
   if (!/^W?#\d{4}[0-7]$/.test(address)) return undefined;
   const n = Number(address.replace(/^W?#/, '')), range = ranges.find(([min, max]) => n >= min && n <= max);
   if (!range) return { category: 'Außerhalb der dokumentierten micro-Bereiche', detail: 'Die LST wird unverändert gelesen. Adressbereich anhand des konkreten Controllers prüfen.', section: '2' };
+  const jobAddress = sequentialIO(address);
   let detail = `Bereich #${String(range[0]).padStart(5, '0')}–#${range[1]}. Kanal mit 8 Bits; W# umfasst zwei aufeinanderfolgende Kanäle.`;
+  if (jobAddress) detail += ` Sequenzielle I/O-Nummer: ${jobAddress} (4, 13.2). Die physische Zuordnung erfolgt durch die Ladder-Logik (3).`;
   if (n >= 10010 && n <= 15127) detail += ' Einschalten: S2C235; Moduswechsel: S4C064–079 / S4C1164–1179.';
   if (n >= 60010 && n <= 60647) detail += ' Einschalten: S4C569–572 (0 halten, 1 löschen).';
   if (n >= 70010 && n <= 79997) detail += ' Einschalten: S4C080–095 (0 löschen, 1 halten).';
   if (FLAGS[address]) detail += ' Wird von Rechenanweisungen beeinflusst und zu Scanbeginn gelöscht (12.3).';
   const documented = !address.startsWith('W') && documentedSignals.get(address);
   if (documented) detail += ` Handbuch${documented.addresses.length > 1 ? '-Signalgruppe' : 'bezeichnung'}: ${documented.name}. Zuordnung abhängig von Anwendung, Softwarestand und Optionen.`;
-  return { category: FLAGS[address] || range[2], writable: range[3], width: address.startsWith('W') ? 16 : undefined, detail, name: documented?.name, page: documented?.page, section: range[4] };
+  return { category: FLAGS[address] || range[2], writable: range[3], width: address.startsWith('W') ? 16 : undefined, detail, name: FLAGS[address] || documented?.name, jobAddress, page: documented?.page, section: range[4] };
 }
-module.exports = { MANUAL, instructions, STATEFUL, FLAGS, instructionHelp, blockRows, accesses, normalizeAddress, addressInfo };
+module.exports = { MANUAL, instructions, STATEFUL, FLAGS, instructionHelp, blockRows, accesses, normalizeAddress, sequentialIO, signalName, addressInfo };

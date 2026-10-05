@@ -388,3 +388,125 @@ test('Save As writes an independent pair and refuses occupied sidecars', async t
   const occupied = path.join(f.root, 'OCCUPIED.LST'); await fs.writeFile(sidecarPath(occupied), 'owned');
   await assert.rejects(f.doc.saveAs(occupied), /existiert/); await assert.rejects(fs.stat(occupied), { code: 'ENOENT' });
 });
+
+
+test('sequential I/O numbers follow eight-bit channels, with separate GP and specific blocks', () => {
+  for (const [address, expected] of [['#00010', 'IN#0001'], ['#00017', 'IN#0008'], ['#00020', 'IN#0009'], ['#05127', 'IN#4096'], ['#10011', 'OUT#0002'], ['#15127', 'OUT#4096'], ['#40044', 'SIN#029'], ['#42567', 'SIN#2048'], ['#50010', 'SOUT#001'], ['#55127', 'SOUT#4096']]) {
+    assert.equal(reference.sequentialIO(address), expected);
+    assert.equal(reference.addressInfo(address).jobAddress, expected);
+  }
+  for (const address of ['#00000', '#00018', '#05130', '#42570', 'W#10010', '#20010', '#27010', '#30010', '#37010', '#70010', 'M010']) assert.equal(reference.sequentialIO(address), undefined, address);
+  assert.equal(reference.signalName('#40040'), 'TEACH MODE SELECT');
+  assert.equal(reference.signalName('#40041'), 'PLAY MODE SELECT');
+  assert.equal(reference.signalName('#40056'), 'PROHIBIT PP OPERATION');
+  assert.equal(reference.signalName('#40051'), '1 CYCLE SELECT');
+  assert.equal(reference.signalName('#50054'), 'PLAY MODE SET');
+  assert.equal(reference.signalName('#40044'), 'EXTERNAL START');
+  assert.equal(reference.signalName('#10011'), 'OUT#0002');
+  assert.equal(reference.signalName('#51400'), 'Carry · Übertrag');
+  assert.equal(reference.signalName('#40044', { '#40044': { title: 'Anlagenstart' } }), 'Anlagenstart');
+  assert.equal(reference.signalName('#40044', { '#40044': { title: '  ', comment: 'Keep fallback' } }), 'EXTERNAL START');
+  assert.equal(reference.signalName('#70010'), '');
+});
+
+test('drawing shows manual names, sequential numbers, custom overrides and full operand tooltips without changing source', () => {
+  const original = global.document;
+  const create = tag => ({ tag, attrs: {}, children: [], setAttribute(key, value) { this.attrs[key] = value; }, append(...children) { this.children.push(...children); } });
+  const render = (body, signals = {}) => {
+    const m = model(body), n = user(m)[0];
+    const canvas = { scrollLeft: 0, contains: () => false, replaceChildren() {}, append(drawing) { this.drawing = drawing; } };
+    drawNetwork(n, canvas, 1, { zoom: 1, signals, select() {} });
+    assert.deepEqual(l.serialize(m), sample(body));
+    return canvas.drawing.children;
+  };
+  try {
+    global.document = { activeElement: null, createElementNS: (_, tag) => create(tag) };
+    const nodes = render('STR #10011\nOUT #40044');
+    const labels = nodes.filter(n => n.tag === 'text').map(n => n.textContent);
+    assert.ok(labels.includes('#10011')); assert.ok(labels.includes('OUT#0002'));
+    assert.ok(labels.includes('#40044')); assert.ok(labels.includes('SIN#029')); assert.ok(labels.includes('EXTERNAL START'));
+    const gp = render('STR #20014\nOUT #00014');
+    const gpNumber = gp.find(n => n.tag === 'text' && n.textContent === 'IN#0005');
+    const gpLogical = gp.find(n => n.tag === 'text' && n.textContent === '#00014');
+    assert.ok(gpNumber.attrs.y < gpLogical.attrs.y, 'sequential number is above the logical address');
+    assert.equal(gp.filter(n => n.tag === 'text' && n.textContent === 'IN#0005').length, 1, 'number is not repeated as a name below the coil');
+    const namedGP = render('STR #20014\nOUT #00014', { '#00014': { title: 'Freigabe Band' } });
+    assert.ok(namedGP.find(n => n.tag === 'text' && n.textContent === 'Freigabe Band').attrs.y > gpLogical.attrs.y, 'signal name is below the coil');
+    assert.ok(namedGP.find(n => n.tag === 'text' && n.textContent === 'IN#0005').attrs.y < gpLogical.attrs.y);
+    const custom = render('STR #10011\nOUT #40044', { '#40044': { title: 'Anlagenstart', comment: 'Vom Bedienpult' } });
+    assert.ok(custom.some(n => n.tag === 'text' && n.textContent === 'Anlagenstart'));
+    const title = custom.find(n => n.tag === 'g' && n.attrs['data-index'] === 1).children.find(n => n.tag === 'title').textContent;
+    assert.match(title, /Anlagenstart/); assert.match(title, /Handbuch: EXTERNAL START/); assert.match(title, /Vom Bedienpult/);
+    const pulse = render('STR #10011\nPLS #40044');
+    assert.match(pulse.find(n => n.tag === 'g' && n.attrs['data-index'] === 1).children.find(n => n.tag === 'title').textContent, /EXTERNAL START/);
+  } finally {
+    if (original === undefined) delete global.document; else global.document = original;
+  }
+});
+
+
+test('INFORM names map sequential GP/external signals and registers without assigning group names to bits', () => {
+  const { logicalSignal } = require('../src/ladder-symbols');
+  for (let n = 1; n <= 4096; n++) {
+    assert.equal(reference.sequentialIO(logicalSignal('IN#(' + n + ')')), 'IN#' + String(n).padStart(4, '0'));
+    assert.equal(reference.sequentialIO(logicalSignal('OT#(' + n + ')')), 'OUT#' + String(n).padStart(4, '0'));
+  }
+  assert.equal(logicalSignal('IN#(17)'), '#00030');
+  assert.equal(logicalSignal('EXIN#(17)'), '#20030');
+  assert.equal(logicalSignal('EXOUT#(1024)'), '#31287');
+  assert.equal(logicalSignal('MREG#(10)'), 'M010');
+  for (const key of ['IN#(0)', 'IN#(4097)', 'EXIN#(1025)', 'MREG#(1000)', 'IG#(1)', 'OG#(1)', 'IGU#(1)']) assert.equal(logicalSignal(key), undefined, key);
+});
+
+test('Ladder reads scoped INFORM names, preserves source/metadata and refreshes aliases without becoming dirty', async t => {
+  const f = await fixture(t), folder = path.join(f.root, 'robot'), nested = path.join(folder, 'LST');
+  await fs.mkdir(nested, { recursive: true });
+  const file = path.join(nested, 'CIOPRG.LST'), symbols = path.join(folder, '.inform-symbols.json');
+  const bytes = sample('STR #00030\nOUT #10014'); await fs.writeFile(file, bytes);
+  const data = { signals: { 'in#(0017)': { name: 'Start Band', description: 'Vom Bedienpult' }, 'OT#(5)': 'Band läuft', 'EXIN#(1)': 'Sensor', 'MREG#(10)': 'Wartezeit', 'IG#(1)': 'Byte group' } };
+  await fs.writeFile(symbols, '\uFEFF' + JSON.stringify(data));
+  const doc = await LadderDocument.open({ fsPath: file }, undefined, folder); t.after(() => doc.dispose());
+  assert.equal(doc.view().displaySignals['#00030'].title, 'Start Band');
+  assert.equal(doc.view().displaySignals['#10014'].title, 'Band läuft');
+  assert.equal(doc.view().displaySignals['#20010'].title, 'Sensor');
+  assert.equal(doc.view().displaySignals.M010.title, 'Wartezeit');
+  assert.equal(doc.view().displaySignals['#00010'], undefined, 'group names do not label a single relay');
+  assert.equal(doc.view().displaySignals['#00030'].comment, 'Vom Bedienpult');
+  assert.deepEqual(doc.model.signals, {}); assert.ok(!doc.dirty);
+  const before = await fs.readFile(symbols);
+  doc.edit({ type: 'signal', address: '#00030', title: 'Eigener Name', comment: '' }, doc.revision);
+  assert.equal(doc.view().displaySignals['#00030'].title, 'Eigener Name');
+  await doc.save();
+  assert.deepEqual(await fs.readFile(file), bytes); assert.deepEqual(await fs.readFile(symbols), before);
+  const metadata = JSON.parse(await fs.readFile(sidecarPath(file), 'utf8'));
+  assert.deepEqual(Object.keys(metadata.signals), ['#00030'], 'imported names are never persisted as local overrides');
+  data.signals['OT#(5)'] = 'Neuer Ausgangsname'; await fs.writeFile(symbols, JSON.stringify(data)); await doc.reloadSymbols();
+  assert.equal(doc.view().displaySignals['#10014'].title, 'Neuer Ausgangsname'); assert.ok(!doc.dirty);
+  await fs.writeFile(symbols, '{broken'); await doc.reloadSymbols();
+  assert.equal(doc.view().displaySignals['#10014'], undefined); assert.match(doc.view().diagnostics.at(-1).message, /inform-symbols/); assert.ok(doc.view().structureValid); assert.ok(!doc.dirty);
+  await fs.unlink(symbols); await fs.writeFile(path.join(f.root, '.inform-symbols.json'), JSON.stringify(data)); await doc.reloadSymbols();
+  assert.equal(doc.view().symbolFile, undefined, 'a robot never borrows names from above its data root');
+});
+
+test('Ladder host resolves the workspace name file and republishes changed and deleted symbols', async t => {
+  const f = await fixture(t), messages = [], callbacks = {}; let receive;
+  const disposable = { dispose() {} };
+  const vscode = {
+    EventEmitter: class { event = () => disposable; dispose() {} },
+    Uri: { joinPath: (_, name) => ({ toString: () => name }) },
+    workspace: { textDocuments: [], isTrusted: true, getWorkspaceFolder: () => ({ uri: { fsPath: f.root } }), createFileSystemWatcher: () => ({ ...disposable, onDidCreate(fn) { callbacks.create = fn; return disposable; }, onDidChange(fn) { callbacks.change = fn; return disposable; }, onDidDelete(fn) { callbacks.delete = fn; return disposable; } }) },
+    commands: { registerCommand: () => disposable }, window: { registerCustomEditorProvider: () => disposable }
+  };
+  const provider = require('../src/ladder-editor').registerLadderEditor({ subscriptions: [], extensionUri: {} }, vscode);
+  const nested = path.join(f.root, 'LST'); await fs.mkdir(nested); const file = path.join(nested, 'CIOPRG.LST'); await fs.writeFile(file, sample('STR #00030\nOUT #10014'));
+  const uri = { scheme: 'file', fsPath: file, toString: () => file }, symbols = path.join(f.root, '.inform-symbols.json');
+  const doc = await provider.openCustomDocument(uri, {}); t.after(() => doc.dispose());
+  const panel = { webview: { asWebviewUri: u => u, cspSource: 'test', postMessage: m => messages.push(m), onDidReceiveMessage: fn => { receive = fn; return disposable; } }, onDidDispose() {} };
+  await provider.resolveCustomEditor(doc, panel); await receive({ action: 'ready' });
+  await fs.writeFile(symbols, JSON.stringify({ signals: { 'IN#(17)': 'Start Band' } })); await callbacks.create();
+  assert.equal(messages.at(-1).state.displaySignals['#00030'].title, 'Start Band');
+  await fs.writeFile(symbols, JSON.stringify({ signals: { 'IN#(17)': 'Start Anlage' } })); await callbacks.change();
+  assert.equal(messages.at(-1).state.displaySignals['#00030'].title, 'Start Anlage');
+  await fs.unlink(symbols); await callbacks.delete(); assert.equal(messages.at(-1).state.displaySignals['#00030'], undefined);
+  assert.ok(!doc.dirty);
+});

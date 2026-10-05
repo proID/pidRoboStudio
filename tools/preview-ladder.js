@@ -5,6 +5,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { LadderDocument } = require('../src/ladder-document');
 const { networks } = require('../src/ladder');
+const { LadderOnline } = require('../src/ladder-online');
+const { startSimulator } = require('./studio-simulator');
 const { ladderHtml } = require('../src/ladder-view');
 async function main() {
   const port = Number(process.env.LADDER_PREVIEW_PORT || 4174);
@@ -39,21 +41,28 @@ async function main() {
   for (const [address, title] of [['#20010', 'Start'], ['#20011', 'Stop'], ['#20012', 'Automatik bereit'], ['#70010', 'Bandfreigabe'], ['#70011', 'Verzögert bereit']]) doc.edit({ type: 'signal', address, title, comment: '' }, doc.revision);
   for (const [index, title] of [[6, 'Kurze Einschaltverzögerung · 150 ms'], [7, 'Teilezahl erhöhen'], [8, '32-Bit-Ergebnis in M130 / M131'], [9, 'Bits einer Konstante invertieren'], [10, 'Rezeptwert vergleichen'], [11, 'Vergleichsflag auswerten'], [12, 'Steigende Flanke · ein Scan'], [13, 'Fallende Flanke · ein Scan'], [14, 'Fünf Bytes nach M150–M152']]) doc.edit({ type: 'notes', networkId: networks(doc.model).filter(n => n.part === 2)[index].id, title, comment: '' }, doc.revision);
   await doc.save(); const undo = [], redo = [];
-  const mock = `window.acquireVsCodeApi=()=>({postMessage:async(input)=>{const response=await fetch('/action',{method:'POST',body:JSON.stringify(input)});window.postMessage(await response.json(),'*')}});`;
+  const simulator = await startSimulator({ filePort: 0, monitorPort: 0 });
+  const live = new LadderOnline({ document: doc, target: () => ({ key: 'loopback', connected: true, label: 'Loopback-Simulator', device: { host: '127.0.0.1', monitorPort: simulator.monitorPort }, run: fn => fn(new AbortController().signal) }) });
+  const mock = `window.acquireVsCodeApi=()=>({postMessage:async(input)=>{const response=await fetch('/action',{method:'POST',body:JSON.stringify(input)});window.postMessage(await response.json(),'*')}});setInterval(async()=>{window.postMessage({type:'online',online:await(await fetch('/online')).json()},'*')},500);`;
   const server = http.createServer(async (req, res) => {
     try {
+      if (req.url === '/online') { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(live.view())); return; }
       if (req.url === '/action' && req.method === 'POST') {
         let body = ''; for await (const chunk of req) { body += chunk; if (body.length > 100000) throw new Error('Request too large'); }
         let message, requestId;
         try {
           const input = JSON.parse(body);
           requestId = input.requestId;
+          if (input.action === 'visibleNetworks') live.setNetworks(input.ids);
+          if (input.action === 'onlineStart') live.start();
+          if (input.action === 'onlineStop') live.stop();
+          if (live.enabled && ['edit','undo','redo'].includes(input.action)) throw new Error('Zum Bearbeiten Online anhalten.');
           if (input.action === 'edit') { undo.push(doc.edit(input.operation, input.revision)); redo.length = 0; message = 'Änderung übernommen'; }
           if (input.action === 'undo' && undo.length) { const change = undo.pop(); redo.push(change); doc.restore(change.before); }
           if (input.action === 'redo' && redo.length) { const change = redo.pop(); undo.push(change); doc.restore(change.after); }
           if (input.action === 'save') { await doc.save(); message = 'Gespeichert · synthetisches Testprojekt'; }
         } catch (error) { message = error.message; }
-        res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ type: 'state', state: doc.view(), trusted: true, message, requestId })); return;
+        res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ type: 'state', state: { ...doc.view(), online: live.view() }, trusted: true, message, requestId })); return;
       }
       if (req.url === '/') {
         let html = ladderHtml({ nonce: 'preview', script: '/ladder-editor.js', style: '/ladder-editor.css', cspSource: "'self'" });
@@ -64,6 +73,7 @@ async function main() {
       res.setHeader('Content-Type', req.url.endsWith('.css') ? 'text/css' : 'text/javascript'); res.end(await fs.readFile(path.join(__dirname, '..', 'resources', req.url.slice(1))));
     } catch (error) { res.writeHead(500); res.end(error.message); }
   });
+  process.on('SIGTERM', () => { live.dispose(); simulator.close(); server.close(); });
   server.listen(port, '127.0.0.1', () => console.log('Synthetic KOP preview: http://127.0.0.1:' + port));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

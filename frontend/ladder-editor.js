@@ -7,6 +7,7 @@ let state, selectedId, selectedIndex, part = 2, pending = false, zoom = 1;
 let notesKey, signalKey, notesDirty = false, signalDirty = false;
 let operandKey;
 let requestId = 0, waitingId;
+let visibleTimer, staleTimer, lastVisibleIds;
 const queue = [];
 const networkCards = new Map();
 const contactOps = new Set(['STR', 'STR-NOT', 'AND', 'AND-NOT', 'OR', 'OR-NOT']);
@@ -44,6 +45,8 @@ function loadSignal() {
   const address = $('signalAddress').value;
   const info = reference.addressInfo(address);
   $('signalInfo').textContent = info ? `${info.category}. ${info.detail} Referenz YRC1000micro, ${info.section}.` : '';
+  $('signalTitle').placeholder = reference.signalName(address, state.symbolSignals);
+  $('signalComment').placeholder = state.symbolSignals?.[address]?.comment || '';
   if (signalKey === address) return;
   commitSignal(); signalKey = address;
   $('signalTitle').value = state.signals[address]?.title || ''; $('signalComment').value = state.signals[address]?.comment || '';
@@ -84,9 +87,10 @@ function renderNetworkStack(items, list) {
     comment.textContent = n.comment || ''; comment.hidden = !n.comment;
     // Keep existing cards mounted so selection and edits do not reset the viewport.
     if (stack.children[position] !== card) stack.insertBefore(card, stack.children[position] || null);
-    const signature = JSON.stringify([n.raw, n.error, ordinal, n.id === selectedId ? selectedIndex : null, zoom,
-      n.instructions.map(i => i.args.map(address => state.signals[address]))]);
-    if (entry.signature !== signature) { drawNetwork(n, canvas, ordinal, { zoom, signals: state.signals, selectedId, selectedIndex, select: (id, index) => selectNetwork(id, { jump: false, index }) }); entry.signature = signature; }
+    const signature = JSON.stringify([n.raw, n.error, ordinal, n.id === selectedId ? selectedIndex : null, zoom, state.online?.enabled, state.online?.status === 'live' && state.online?.validUntil > Date.now(),
+      n.instructions.map(i => i.args.map(a => state.online?.values?.[a])),
+      n.instructions.map(i => i.args.map(address => (state.displaySignals || state.signals)[address]))]);
+    if (entry.signature !== signature) { drawNetwork(n, canvas, ordinal, { zoom, signals: state.displaySignals || state.signals, online: state.online, selectedId, selectedIndex, select: (id, index) => selectNetwork(id, { jump: false, index }) }); entry.signature = signature; }
   }
   stack.scrollTop = anchor?.isConnected ? anchor.offsetTop - anchorOffset : scroll;
 }
@@ -120,14 +124,26 @@ function operandFields(containerId, rawId, item, disabled = false) {
 function render({ filterChanged = false } = {}) {
   if (!state) return;
   const list = state.networks.filter(n => n.part === part), query = $('search').value.trim().toLocaleLowerCase();
-  const filtered = list.filter(n => !query || [n.raw, n.title, n.comment, ...n.instructions.flatMap(i => i.args.map(a => (state.signals[a]?.title || '') + ' ' + (state.signals[a]?.comment || '') + ' ' + (reference.addressInfo(a)?.name || '')))].join(' ').toLocaleLowerCase().includes(query));
+  const filtered = list.filter(n => !query || [n.raw, n.title, n.comment, ...n.instructions.flatMap(i => i.args.map(a => ((state.displaySignals || state.signals)[a]?.title || '') + ' ' + ((state.displaySignals || state.signals)[a]?.comment || '') + ' ' + (reference.signalName(a) + ' ' + (reference.sequentialIO(a) || ''))))].join(' ').toLocaleLowerCase().includes(query));
   // A comment edit can stop matching the search; keep its inspector attached to
   // that network until the user navigates or changes the search themselves.
   if (!list.some(n => n.id === selectedId) || (filterChanged && !filtered.some(n => n.id === selectedId))) { selectedId = filtered[0]?.id; selectedIndex = undefined; }
-  const n = network(), writable = state.trusted !== false && n?.editable;
+  const n = network(), writable = state.trusted !== false && n?.editable && !state.online?.enabled;
+  const online = state.online;
+  const fresh = online?.status === 'live' && online.validUntil > Date.now();
+  $('onlineToggle').textContent = online?.enabled ? 'Online anhalten' : 'Online';
+  $('onlineToggle').setAttribute('aria-pressed', !!online?.enabled);
+  $('onlineToggle').disabled = !online?.enabled && (state.trusted === false || !online?.available);
+  const statuses = { waiting: 'Werte werden gelesen', paused: 'Angehalten', error: 'Verbindungsfehler', stale: 'Werte veraltet' };
+  $('onlineStatus').textContent = online?.enabled ? (fresh ? 'Live' : statuses[online.status] || 'Werte veraltet') + ' · ' + online.target : 'Offline';
+  $('onlineStatus').title = online?.error || online?.target || 'Roboter zuerst in Studio verbinden';
+  $('onlineLegend').textContent = online?.enabled ? 'Nur Lesen · Grün: geschlossen / EIN · 0/1: Bitwert · ?: unbekannt' : 'Offline · Kein Roboterzugriff';
+  clearTimeout(staleTimer);
+  if (fresh) staleTimer = setTimeout(() => render(), Math.max(1, online.validUntil - Date.now() + 5));
   $('filename').textContent = state.filename; $('sidecar').textContent = state.sidecar;
   $('dirty').textContent = state.dirty || notesDirty || signalDirty ? 'Ungespeichert' : 'Gespeichert'; $('dirty').classList.toggle('modified', state.dirty);
-  $('save').disabled = state.trusted === false || state.saving;
+  $('save').disabled = state.trusted === false || state.saving || !!online?.enabled;
+  $('undo').disabled = $('redo').disabled = !!online?.enabled;
   $('userPart').setAttribute('aria-pressed', part === 2); $('systemPart').setAttribute('aria-pressed', part === 1);
   const scroll = $('networkList').scrollTop;
   $('networkList').replaceChildren(...filtered.map(item => {
@@ -142,12 +158,12 @@ function render({ filterChanged = false } = {}) {
   $('networkNumber').textContent = n ? `${part === 1 ? 'SYSTEM' : 'ANWENDER'} · NETZWERK ${list.indexOf(n) + 1} · ZEILE ${n.line}` : 'NETZWERK';
   $('networkTitle').textContent = n?.title || n?.graph?.output.args.at(-1) || 'Netzwerk auswählen';
   $('editHint').textContent = part === 1 ? 'Systemlogik · schreibgeschützt · Kommentare möglich' : n?.error ? 'Nicht unterstützte Logik · Original bleibt erhalten' : 'Baustein auswählen · Eigenschaften rechts bearbeiten';
-  $('newNetwork').disabled = !state.structureValid || state.trusted === false;
+  $('newNetwork').disabled = !state.structureValid || state.trusted === false || !!online?.enabled;
   ['moveUp', 'moveDown', 'deleteNetwork'].forEach(id => $(id).disabled = !writable);
   $('addBlock').disabled = !writable || n?.graph?.input.kind === 'group';
   $('moveUp').disabled ||= list.indexOf(n) === 0; $('moveDown').disabled ||= list.indexOf(n) === list.length - 1;
   if (notesKey !== n?.id || (!notesDirty && !pending && !queue.some(op => op.type === 'notes') && !['title', 'comment'].includes(document.activeElement?.id))) { notesKey = n?.id; $('title').value = n?.title || ''; $('comment').value = n?.comment || ''; }
-  for (const control of $('notesForm').elements) control.disabled = !n || state.trusted === false;
+  for (const control of $('notesForm').elements) control.disabled = !n || state.trusted === false || !!online?.enabled;
   const item = n?.instructions[selectedIndex]; $('noElement').hidden = !!item; $('elementForm').hidden = !item;
   $('elementType').textContent = item?.op || '';
   if (item) {
@@ -166,7 +182,7 @@ function render({ filterChanged = false } = {}) {
     const oldAddress = $('signalAddress').value;
     $('signalAddress').replaceChildren(...addresses.map(a => { const option = el('option', a); option.value = a; return option; }));
     if (addresses.includes(oldAddress)) $('signalAddress').value = oldAddress;
-    for (const control of $('signalForm').elements) control.disabled = !addresses.length || state.trusted === false;
+    for (const control of $('signalForm').elements) control.disabled = !addresses.length || state.trusted === false || !!online?.enabled;
     loadSignal();
     if (!signalDirty && !pending && !queue.some(op => op.type === 'signal') && !['signalTitle', 'signalComment'].includes(document.activeElement?.id)) {
       $('signalTitle').value = state.signals[signalKey]?.title || ''; $('signalComment').value = state.signals[signalKey]?.comment || '';
@@ -185,8 +201,25 @@ function render({ filterChanged = false } = {}) {
     for (const entry of state.orphans) box.append(el('p', [entry.title, entry.comment].filter(Boolean).join(' · ') || entry.id)); $('diagnostics').append(box);
   }
   renderNetworkStack(filtered, list);
+  scheduleVisibleNetworks();
 }
 
+function scheduleVisibleNetworks() {
+  clearTimeout(visibleTimer);
+  visibleTimer = setTimeout(() => {
+    if (!state) return;
+    const stack = $('canvas'), viewport = stack.getBoundingClientRect();
+    const ids = [...stack.children].filter(card => {
+      const rect = card.getBoundingClientRect();
+      return card.dataset.networkId && rect.bottom > viewport.top && rect.top < viewport.bottom && state.networks.find(n => n.id === card.dataset.networkId)?.graph;
+    }).slice(0, 16).map(card => card.dataset.networkId);
+    const signature = JSON.stringify(ids);
+    if (signature !== lastVisibleIds) { lastVisibleIds = signature; api.postMessage({ action: 'visibleNetworks', ids }); }
+  }, 100);
+}
+$('canvas').addEventListener('scroll', scheduleVisibleNetworks);
+window.addEventListener('resize', scheduleVisibleNetworks);
+$('onlineToggle').onclick = () => { commitDrafts(); queue.push({ action: state.online?.enabled ? 'onlineStop' : 'onlineStart' }); pump(); };
 $('search').oninput = () => { commitDrafts(); render({ filterChanged: true }); $('canvas').scrollTop = 0; };
 for (const [id, number] of [['userPart', 2], ['systemPart', 1]]) $(id).onclick = () => { commitDrafts(); part = number; selectedId = undefined; selectedIndex = undefined; render(); $('canvas').scrollTop = 0; };
 $('zoom').onchange = () => { zoom = Number($('zoom').value); render(); };
@@ -226,6 +259,7 @@ document.addEventListener('keydown', event => {
   if (!['INPUT', 'TEXTAREA'].includes(event.target.tagName) && ['z', 'y'].includes(event.key.toLowerCase())) { event.preventDefault(); send(event.key.toLowerCase() === 'y' || event.shiftKey ? 'redo' : 'undo'); }
 });
 window.addEventListener('message', event => {
+  if (event.data.type === 'online') { if (state) { state.online = event.data.online; render(); } return; }
   if (event.data.type !== 'state') return;
   const previous = state; state = { ...event.data.state, trusted: event.data.trusted };
   const inserted = previous && state.networks.find(n => !previous.networks.some(old => old.id === n.id));

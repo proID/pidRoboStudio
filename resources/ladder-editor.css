@@ -31,3 +31,16 @@ main{overflow:hidden}
 .reference-guide summary span{color:var(--muted);font-weight:400}
 .reference-guide p{font-size:11px;color:var(--muted);line-height:1.6;margin:0 14px 10px}
 .reference-guide>a{display:block;margin:0 14px 12px}
+
+/* Live signal values are read-only. Unknown and expired values stay neutral. */
+.symbol-line.live-on,.coil.live-on{stroke:var(--vscode-testing-iconPassed,#43c987);stroke-width:3}
+.symbol-line.live-off,.coil.live-off{stroke:var(--muted)}
+.symbol-line.live-unknown,.coil.live-unknown{stroke:var(--muted);stroke-dasharray:3 3}
+.live-bit{font:10px Consolas,monospace;fill:var(--muted)}
+.live-bit.live-on{fill:var(--vscode-testing-iconPassed,#43c987)}
+#onlineToggle[aria-pressed=true]{border-color:var(--vscode-testing-iconPassed,#43c987);color:var(--vscode-testing-iconPassed,#43c987)}
+#onlineStatus{max-width:300px;overflow:hidden;text-overflow:ellipsis}
+
+.wire.live-on,.rail.live-on{stroke:var(--vscode-testing-iconPassed,#43c987)}
+.wire.live-unknown{stroke-dasharray:3 3}
+.junction.live-on{fill:var(--vscode-testing-iconPassed,#43c987)}

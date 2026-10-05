@@ -530,6 +530,21 @@ function registerStudio(context, vscode) {
     return restoreView;
   })().catch(error => { if (error.code !== 'ENOENT') log.appendLine(error.message); return false; });
   initialize.then(restoreView => { if (restoreView || vscode.workspace.getConfiguration('inform').get('studio.openOnStartup', false)) return show(); }).catch(error => log.appendLine(error.message));
+  return {
+    ladderTarget(uri) {
+      const device = uri?.scheme === 'file' && project.deviceFor(uri.fsPath);
+      if (!device) return undefined;
+      const current = sessions.get(device.id), root = project.root;
+      const key = JSON.stringify([root, device.id, device.host, device.port, device.monitorPort, device.profile]);
+      const connected = !!current?.connected && current.device.host === device.host && current.device.monitorPort === device.monitorPort && vscode.workspace.isTrusted && !vscode.env.remoteName;
+      return { key, device, connected, label: device.name + ' · ' + device.host, busy: working || [...sessions.values()].some(s => s.busy),
+        run(operation) {
+          if (!connected || project.root !== root || project.deviceFor(uri.fsPath) !== device || !vscode.workspace.isTrusted || vscode.env.remoteName || !current.connected) throw new Error('Roboterverbindung oder Zuordnung geändert.');
+          return current.run('Ladder-Livewerte lesen', (_, signal) => operation(signal), { background: true });
+        }
+      };
+    }
+  };
 }
 
 module.exports = { registerStudio };
