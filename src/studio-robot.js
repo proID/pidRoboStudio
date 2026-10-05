@@ -19,7 +19,7 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   const extensionRoot=context?.extensionUri?.fsPath||path.resolve(__dirname,'..');
   const ownPoller=!poller;poller ||= new LivePoller({busy});
   const get=d=>{if(!states.has(d.id))states.set(d.id,{device:d,generation:0,manual:false,enabled:false,live:{quality:'unknown'},reader:angleReaderFactory(extensionRoot)});return states.get(d.id);};
-  function pause(device){if(!device){epoch++;for(const controller of imports)controller.abort();}for(const [id,s] of states){if(device&&id!==device.id)continue;s.generation++;s.enabled=false;s.live={quality:'unknown',reason:'Live-Modell angehalten'};s.ymNext=0;s.axisGroup=undefined;void s.reader.dispose();}}
+  function pause(device){if(!device){epoch++;for(const controller of imports)controller.abort();}for(const [id,s] of states){if(device&&id!==device.id)continue;s.generation++;s.enabled=false;if(!(s.manual&&s.live?.quality==='paused'))s.live={quality:'unknown',reason:'Live-Modell angehalten'};s.ymNext=0;s.axisGroup=undefined;void s.reader.dispose();}}
   function setVisible(devices,visible){
     if(!visible){pause();return;}
     const ids=new Set(devices.filter(d=>session(d).connected&&!get(d).manual).map(d=>d.id));
@@ -27,8 +27,8 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
     for(const d of devices)if(ids.has(d.id)){const s=get(d);if(!s.enabled){s.enabled=true;s.next=0;}}
   }
   function reset(){pause();states.clear();}
-  function setManual(d,manual){const s=get(d);s.manual=manual;if(manual)pause(d);}
-  function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,manual:s.manual,lastPose:s.lastPose,enabled:s.enabled,live:s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
+  function setManual(d,manual){const s=get(d),sample=s.live;s.manual=manual;if(manual){pause(d);if(['good','paused'].includes(sample?.quality))s.live={...sample,quality:'paused',reason:'Messwerte angehalten · Modellpose lokal bearbeitbar'};}}
+  function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,manual:s.manual,lastPose:s.lastPose,enabled:s.enabled,live:s.live?.quality==='good'&&s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
   async function loadProjectScene(d){const root=project.root,generation=epoch,scene=await readProjectScene(project);if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotProjectScene',deviceId:d.id,root,scene});}
   async function loadScene(d){post({type:'robotScene',deviceId:d.id,root:project.root,scene:await readScene(project.folder(d))});}
   async function loadGeometry(d,local=false){post({type:'robotGeometry',deviceId:d.id,root:project.root,geometry:await geometry.readGeometry(project.folder(d),d,local)});}
@@ -36,7 +36,8 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
     const s=get(d),root=project.root,generation=epoch;let model,error;
     try{model=await readModel(project.folder(d));}catch(e){error=e.message;}
     if(project.root!==root||epoch!==generation||project.activeId!==d.id)return;
-    s.model=model;s.modelLoaded=true;s.live={quality:'unknown'};
+    const keepPaused=s.manual&&s.live?.quality==='paused'&&s.model?.id===model?.id;
+    s.model=model;s.modelLoaded=true;if(!keepPaused)s.live={quality:'unknown'};
     post({type:'robotModel',deviceId:d.id,root,model,error});await loadProjectScene(d);
     let positions=[],positionsError;try{positions=await readRobotPositions(project.folder(d),model);}catch(e){positionsError=e.message;}
     if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotPositions',deviceId:d.id,root,positions,error:positionsError});

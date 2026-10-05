@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the last axis values and automatic tool/TCP display when switching to local model mode; label the retained sample as paused and resume tracking only from fresh reads.
+
 - Select named local P variables and job positions for the 3D model, apply their saved frame and tool automatically, and recognize storage-file User Frame codes correctly.
 - Toggle **Alle verbinden** with **Alle trennen**, including interrupted connection attempts; keep model feedback in a fixed status line so the plant viewer does not shift.
 

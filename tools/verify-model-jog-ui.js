@@ -42,7 +42,7 @@ async page => {
     action({action:'robotCubesLoad'});await wait();document.querySelector('[data-jog-mode="joint"]').click();
     document.querySelector('[data-robot-follow="r1"]').click();await wait();
     assert(document.querySelector('.model-jog').parentNode.hidden,'Live following must collapse the jog section');
-    demo.robot.live={quality:'good',at:new Date().toISOString(),joints:{joint_1_s:.2},tool:0};emit();
+    demo.robot.live={quality:'good',at:new Date().toISOString(),joints:{joint_1_s:.2},tool:0,axisCount:6,pulses:[1,2,3,4,5,6],degrees:[10,20,30,40,50,60]};emit();const automatic=structuredClone(demoProjectScene.robots[0].geometry);automatic.settings.tool='auto';window.dispatchEvent(new MessageEvent('message',{data:{type:'robotGeometry',deviceId:'r1',root:state.root,geometry:automatic}}));
     assert(joint()==='11.46','Live following must resume from fresh data');
     document.querySelector('[data-robot-manual="r1"]').click();await wait();
     demo.robot.live={...demo.robot.live,at:new Date().toISOString(),joints:{joint_1_s:.4}};emit();

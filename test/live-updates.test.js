@@ -37,7 +37,7 @@ test('live pulses do not require any model and transient failures recover withou
  const studio=createRobotTools({project:{activeId:'r',device:()=>d},vscode:{window:{}},session:()=>session,publish:()=>{},busy:()=>false,requireOnline:()=>{},poller});t.after(()=>studio.dispose());
  const run=session.run.bind(session);session.run=async()=>{throw Error('Test timeout');};await studio.handle({action:'robotLive'},d);assert.equal(studio.view(d).enabled,true);assert.equal(studio.view(d).live.quality,'unknown');
  session.run=run;await poller.tick();assert.equal(studio.view(d).live.quality,'good');assert.equal(studio.view(d).live.joints,undefined);assert.match(studio.view(d).live.reason,/Kein URDF/);
- await studio.handle({action:'robotStop'},d);const count=sim.requests.length;await poller.tick();assert.equal(sim.requests.length,count);assert.equal(studio.view(d).live.quality,'unknown');
+ await studio.handle({action:'robotStop'},d);const count=sim.requests.length;await poller.tick();assert.equal(sim.requests.length,count);assert.equal(studio.view(d).live.quality,'paused');assert.ok(studio.view(d).live.pulses.length);
 });
 test('live pulse reading works before URDF calibration and never guesses joint angles',async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-live-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const sim=await startSimulator({filePort:0,monitorPort:0});t.after(()=>sim.close());const d={id:'r',name:'Test',host:'127.0.0.1',port:sim.filePort,monitorPort:sim.monitorPort,profile:'yrc1000micro',readOnly:true};
@@ -105,7 +105,8 @@ test('visible viewer loads each robot mapping and reads connected robots while t
   await importModel(urdf,folder,folder);await saveMapping(folder,{confirmed:true,group:1,joints:[{name:'axis'+i,scales:[(i+1)*0.000001,0,0,0,0,0,0,0],offset:i*0.1}]});
  }
  const poller=new LivePoller({autoStart:false,now:()=>Number.MAX_SAFE_INTEGER});t.after(()=>poller.dispose());
- const studio=createRobotTools({project:{root,activeId:'r2',data:{devices},device:()=>devices[2],folder:d=>path.join(root,d.id)},vscode:{window:{}},session:d=>sessions.get(d.id),publish(){},poller,poseSource:()=> 'hses'});t.after(()=>studio.dispose());
+ const project={root,activeId:'r2',data:{devices},device:()=>devices[2],folder:d=>path.join(root,d.id)};
+ const studio=createRobotTools({project,vscode:{window:{}},session:d=>sessions.get(d.id),publish(){},post(){},poller,poseSource:()=> 'hses'});t.after(()=>studio.dispose());
  studio.setVisible(devices,true);await poller.tick();await poller.tick();
  for(const [i,d] of devices.slice(0,2).entries()){
   const state=studio.view(d);assert.equal(state.enabled,true);assert.equal(state.live.quality,'good');assert.equal(state.live.modelQuality,'good');assert.equal(state.model.name,d.id);
@@ -113,9 +114,11 @@ test('visible viewer loads each robot mapping and reads connected robots while t
  }
  assert.equal(studio.view(devices[2]).enabled,false);
  const last=studio.view(devices[0]).lastPose;assert.deepEqual(last.joints,studio.view(devices[0]).live.joints);
- studio.setManual(devices[0],true);const stoppedCount=first.requests.length;
+ const snapshot=structuredClone(studio.view(devices[0]).live);studio.setManual(devices[0],true);const stoppedCount=first.requests.length;
+ assert.deepEqual(studio.view(devices[0]).live,{...snapshot,quality:'paused',reason:'Messwerte angehalten · Modellpose lokal bearbeitbar'});studio.setManual(devices[0],true);assert.equal(studio.view(devices[0]).live.tool,snapshot.tool);
+ project.activeId='r0';await studio.handle({action:'robotLoad'},devices[0]);assert.equal(studio.view(devices[0]).live.quality,'paused');assert.equal(studio.view(devices[0]).live.tool,snapshot.tool);project.activeId='r2';
  studio.setVisible(devices,false);studio.setVisible(devices,true);await poller.tick();await poller.tick();
- assert.equal(first.requests.length,stoppedCount);assert.equal(studio.view(devices[0]).manual,true);assert.equal(studio.view(devices[1]).enabled,true);assert.deepEqual(studio.view(devices[0]).lastPose,last);
+ assert.equal(studio.view(devices[0]).live.quality,'paused');assert.deepEqual(studio.view(devices[0]).live.pulses,snapshot.pulses);assert.equal(first.requests.length,stoppedCount);assert.equal(studio.view(devices[0]).manual,true);assert.equal(studio.view(devices[1]).enabled,true);assert.deepEqual(studio.view(devices[0]).lastPose,last);
  studio.setManual(devices[0],false);studio.setVisible(devices,true);await poller.tick();await poller.tick();assert.ok(first.requests.length>stoppedCount);
  studio.pause(devices[0]);sessions.get('r0').disconnect();const firstCount=first.requests.length,secondCount=second.requests.length;
  await poller.tick();assert.equal(first.requests.length,firstCount);assert.ok(second.requests.length>secondCount);assert.equal(studio.view(devices[1]).enabled,true);

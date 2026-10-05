@@ -43,7 +43,7 @@ export function createControllerOverlays(scene,robot,model,send,options={}){
   status.textContent=warnings.join(' · ');visibility();
  }
  function drawTool(force=false){
-  const fresh=live.quality==='good'&&Date.now()-Date.parse(live.at)<Math.max(5000,(live.intervalMs||500)*3),selected=config.tool==='auto'?(fresh?live.tool:undefined):config.tool;
+  const fresh=live.quality==='paused'||live.quality==='good'&&Date.now()-Date.parse(live.at)<Math.max(5000,(live.intervalMs||500)*3),selected=config.tool==='auto'?(fresh?live.tool:undefined):config.tool;
   const id=Number.isInteger(selected)?selected:undefined,poseAvailable=config.tool!=='auto'||(fresh&&!!live.joints);
   if(force||id!==toolId){clear(hull);toolId=id;const definition=data?.toolInterference?.find(t=>t.id===id);if(definition)hull.add(toolHull(definition.segments));}
   const matrix=reference(config.flangeLink,config.flangePose),definition=data?.tools?.find(t=>t.id===id);
@@ -52,7 +52,7 @@ export function createControllerOverlays(scene,robot,model,send,options={}){
   if(matrix){hull.matrix.copy(matrix);hull.matrixAutoUpdate=false;if(definition){tcp.matrix.copy(matrix).multiply(poseMatrix(definition.pose));tcp.matrixAutoUpdate=false;}}
   visibility();
   const count=cubes.children.length,total=data?.cubes?.length||0;
-  info.textContent=(data?data.source+(data.at?' · '+new Date(data.at).toLocaleString():''):'Noch keine Controllergeometrie geladen')+' · '+count+'/'+total+' Cube-Zonen · '+(id===undefined?'Werkzeug für Offline-Ansicht auswählen':'Tool '+id+(definition?' · TCP verfügbar':' · TCP fehlt')+(config.tool==='auto'?(poseAvailable?' · Live-Pose':' · Live-Pose nicht zugeordnet'):' · Modellpose'))+(!matrix?' · Werkzeugbezug fehlt':'')+(data?.warnings?.length?' · '+data.warnings.join(' · '):'');
+  info.textContent=(data?data.source+(data.at?' · '+new Date(data.at).toLocaleString():''):'Noch keine Controllergeometrie geladen')+' · '+count+'/'+total+' Cube-Zonen · '+(id===undefined?'Werkzeug für Offline-Ansicht auswählen':'Tool '+id+(definition?' · TCP verfügbar':' · TCP fehlt')+(config.tool==='auto'?(poseAvailable?live.quality==='paused'?' · Modellpose · Messwerte angehalten':' · Live-Pose':' · Live-Pose nicht zugeordnet'):' · Modellpose'))+(!matrix?' · Werkzeugbezug fehlt':'')+(data?.warnings?.length?' · '+data.warnings.join(' · '):'');
  }
  function rebuild(){
   tool.replaceChildren();const auto=el('option','Automatisch: Live-Werkzeug');auto.value='auto';tool.append(auto);
