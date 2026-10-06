@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add compact Joint / World / User Frame position readouts to each Live-Diagnose robot tile and move fit/cube-loading controls below the 3D viewer.
+
 - Gespeicherte Joint-Positionen lassen sich bei verbundenem Roboter über YMConnect ohne manuelle Pulszuordnung ins lokale 3D-Modell übernehmen.
 
 - Show sequential I/O numbers above logical Ladder addresses and signal names below them, including names from the robot's .inform-symbols.json and the Yaskawa manual.

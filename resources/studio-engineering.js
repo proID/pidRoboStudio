@@ -318,9 +318,10 @@
         const timing=el('p',undefined,'hint'),error=el('p',undefined,'error'),modes=el('div',undefined,'actions robot-pose-modes'),follow=el('button','Live folgen'),manual=el('button','Modell bewegen'),swatch=el('span',undefined,'robot-color');
         follow.dataset.robotFollow=item.id;manual.dataset.robotManual=item.id;
         follow.onclick=()=>lastContext.send('robotMode',{id:item.id,manual:false});manual.onclick=()=>lastContext.send('robotMode',{id:item.id,manual:true});
+        const positionHost=el('div');positionHost.className='robot-position-host';
         const jogHost=el('div');jogHost.className='robot-jog-host';
-        modes.append(el('span','3D-Pose'),follow,manual);header.append(swatch,name,connection);root.append(header,metrics,timing,modes,jogHost,error);
-        card={root,name,connection,values,timing,error,follow,manual,swatch,jogHost};liveCards.set(item.id,card);
+        modes.append(el('span','3D-Pose'),follow,manual);header.append(swatch,name,connection);root.append(header,metrics,timing,positionHost,modes,jogHost,error);
+        card={root,name,connection,values,timing,error,follow,manual,swatch,jogHost,positionHost};liveCards.set(item.id,card);
       }
       if(card.root.parentNode!==host)host.append(card.root);
       const connected=item.connection?.connected??item.connection?.state==='online',data=item.engineering||{},sample=data.sample||{};
@@ -505,5 +506,5 @@
     staticNode=root.firstChild;
     if (focus) { const node = document.getElementById(focus.id); if (node) { node.focus({ preventScroll: true }); if (typeof node.setSelectionRange === 'function' && focus.start !== null) node.setSelectionRange(focus.start, focus.end); } }
   }
-  window.pidEngineering = { render, jogHost: id => liveCards.get(id)?.jogHost, expireValues: () => { if (catalogView && lastContext) catalogView.updateValues(lastContext.state); } };
+  window.pidEngineering = { render, positionHost: id => liveCards.get(id)?.positionHost, jogHost: id => liveCards.get(id)?.jogHost, expireValues: () => { if (catalogView && lastContext) catalogView.updateValues(lastContext.state); } };
 })();

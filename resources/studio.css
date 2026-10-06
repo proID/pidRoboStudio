@@ -281,3 +281,15 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 .symbol-value-input{width:150px;max-width:100%;font-variant-numeric:tabular-nums}
 .symbol-value-input.modified{border-color:var(--accent)}
 .symbol-value-input[readonly]{cursor:default}
+
+.live-position { margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
+.live-position-toolbar { display:flex; align-items:center; gap:6px; min-width:0; height:28px; }
+.live-position-toolbar>span { font-size:11px; }
+.live-position-toolbar select { min-width:0; max-width:120px; padding:3px 5px; font-size:11px; }
+.live-position-toolbar select:last-child { flex:1; max-width:100%; }
+.live-position-values { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px 10px; margin:6px 0 0; }
+.live-position-values>div { display:flex; align-items:baseline; gap:5px; min-width:0; }
+.live-position-values dt { color:var(--muted); font-size:11px; }
+.live-position-values dd { margin:0; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.live-position-note { margin:4px 0 0; height:16px; line-height:16px; font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.project-scene>.robot-viewport { margin-bottom:8px; }

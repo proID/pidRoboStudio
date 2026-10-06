@@ -7,11 +7,14 @@ import {forward,inverse} from './kinematics.mjs';
 import {createSceneTools} from './scene-view.js';
 import {createControllerOverlays} from './controller-overlays.js';
 import {createProjectCubes,robotColor} from './project-cubes.js';
+import {createLivePosition} from './live-position.mjs';
 import {createJogControls} from './jog-controls.js';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let sceneData={models:[]},projectSceneData,geometryData,positionsData;
 let context,model,viewer,modelKey,requestKey,formKey,controlForm,liveAt,modelPanel,robotRoot,pulseView,values={},sliders=new Map();
-let scopeRoot,cameraState;
+let scopeRoot,cameraState;const livePositions=new Map();let livePositionScope;
+function updateLivePositions(){if(context?.tab!=='robot')return;if(livePositionScope!==context.state.root){livePositions.clear();livePositionScope=context.state.root;}const items=context.state.liveDevices||[{id:context.state.activeId,robot:context.state.robot}];const ids=new Set();for(const item of items){const host=window.pidEngineering?.positionHost?.(item.id);if(!host)continue;ids.add(item.id);let display=livePositions.get(item.id);if(!display){display=createLivePosition();livePositions.set(item.id,display);}if(display.root.parentNode!==host)host.replaceChildren(display.root);const data=projectSceneData?.robots.find(r=>r.id===item.id);const robot=item.id===context.state.activeId?context.state.robot:item.robot;const matches=data?.model?.id===robot?.model?.id;display.update(robot?.live,matches?data?.model:undefined,item.id===context.state.activeId?geometryData||data?.geometry:data?.geometry);}for(const id of livePositions.keys())if(!ids.has(id))livePositions.delete(id);}
+
 let conversionSequence=0;const conversions=new Map();
 function convertPosition(item){const requestId=++conversionSequence;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{conversions.delete(requestId);reject(new Error('Positionsumrechnung: Zeitüberschreitung.'));},15000);conversions.set(requestId,{resolve,reject,timer});send('robotPositionConvert',{key:item.key,requestId});});}
 const poseCache=new Map(),lastPoseCache=new Map();
@@ -94,7 +97,7 @@ function scenePanel(){
   viewer=makeViewer(data);
   const setup=fold('Robotermodell einrichten',robotAction('HC20-Modell wählen','robotPreset'),robotAction('URDF importieren','robotImport'),fold('Weitere Modelloptionen',robotAction('Demo-Modell','robotDemo')));
   const projectSettings=fold('Roboter im Projekt & Anlagenmodell',robotAction('STEP-Anlagenmodell hinzufügen','robotProjectSceneImport'),viewer.projectTools,setup);
-  panel.append(viewer.actions,viewer.cubeTools,viewer.root,projectSettings,
+  panel.append(viewer.root,viewer.actions,viewer.cubeTools,projectSettings,
     fold('Controllergeometrie · '+(context.state.devices.find(d=>d.id===context.state.activeId)?.name||'Roboter'),viewer.overlayTools),
     fold('Geometrie und Zielpunkte des ausgewählten Roboters',viewer.sceneTools,button('STEP am Roboter hinzufügen',()=>send('robotSceneImport'))));
   if(model){
@@ -134,13 +137,13 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
   viewer?.scene(sceneData,c.state.engineering?.projection);
   robotRoot.querySelectorAll('[data-robot-action]').forEach(b=>{if(b.dataset.liveToggle){b.dataset.robotAction=c.state.robot?.enabled?'robotStop':'robotLive';b.textContent=c.state.robot?.enabled?'Live anhalten':'Live-Achsen lesen';b.onclick=()=>send(b.dataset.robotAction);}const action=b.dataset.robotAction;b.disabled=action==='robotStop'?!c.state.robot?.enabled:!!c.state.busy||(['robotRead','robotLive','robotGeometryRead'].includes(action)&&c.state.connection?.state!=='online');});
   const sample=c.state.robot?.live||{quality:'unknown'};pulseView.update(sample,c.state.robot?.enabled);viewer?.live(sample);viewer?.geometry(geometryData,sample);
-  if(c.tab==='robot')window.pidEngineering?.render(c);
+  if(c.tab==='robot'){window.pidEngineering?.render(c);updateLivePositions();}
   const fallback=robotRoot.querySelector('[data-robot-jog-fallback]');fallback.hidden=c.tab==='robot';
   const jogHost=c.tab==='robot'?window.pidEngineering?.jogHost?.(c.state.activeId):fallback;
   if(viewer?.jog&&jogHost&&viewer.jog.parentNode!==jogHost)jogHost.replaceChildren(viewer.jog);
   if(!requestKey&&!c.state.busy){requestKey=key;send('robotLoad');}
 }
 window.addEventListener('message',event=>{const m=event.data;if(m.type==='robotPositionConverted'){const pending=conversions.get(m.requestId);if(pending){clearTimeout(pending.timer);conversions.delete(m.requestId);if(m.deviceId!==context?.state.activeId||m.root!==context?.state.root)pending.reject(new Error('Geräteauswahl geändert.'));else if(m.error)pending.reject(new Error(m.error));else pending.resolve(m.item);}return;}if(m.type==='robotPositions'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){positionsData={items:m.positions,error:m.error};render(context);return;}if(m.type==='robotProjectScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){projectSceneData=m.scene;render(context);return;}if(m.type==='robotGeometry'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){geometryData=m.geometry;const item=projectSceneData?.robots.find(r=>r.id===m.deviceId);if(item)item.geometry=m.geometry;render(context);return;}if(m.type==='robotScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){sceneData=m.scene;render(context);return;}if(m.type==='robotModel'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){dispose();model=m.model;values=savedPose(model);render(context);}});
-setInterval(()=>{if(['robot','positions'].includes(context?.tab)){const sample=context.state.robot?.live||{quality:'unknown'};viewer?.live(sample);viewer?.geometry(geometryData,sample);pulseView?.update(sample,context.state.robot?.enabled);}},1000);
+setInterval(()=>{if(['robot','positions'].includes(context?.tab)){const sample=context.state.robot?.live||{quality:'unknown'};viewer?.live(sample);viewer?.geometry(geometryData,sample);pulseView?.update(sample,context.state.robot?.enabled);updateLivePositions();}},1000);
 window.addEventListener('beforeunload',dispose);
 window.pidRobot={render,color:id=>robotColor(context?.state.devices.findIndex(d=>d.id===id)??0)};

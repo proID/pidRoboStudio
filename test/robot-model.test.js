@@ -72,3 +72,17 @@ test('forward kinematics uses URDF ZYX and mimic; inverse returns converged and 
   const coupled=parseUrdf('<robot name="coupled"><link name="a"/><link name="b"/><link name="c"/><joint name="driver" type="prismatic"><parent link="a"/><child link="b"/><axis xyz="1 0 0"/><limit lower="0" upper="2"/></joint><joint name="follower" type="prismatic"><parent link="b"/><child link="c"/><axis xyz="0 1 0"/><limit lower="0" upper="3"/><mimic joint="driver" multiplier="2" offset="0.1"/></joint></robot>');
   const pose=forward(coupled,{driver:0.5}).get('c');assert.equal(pose.elements[12],0.5);assert.equal(pose.elements[13],1.1);
 });
+
+ test('compact live coordinates use controller basis, active TCP and rotated User Frame and reject expired samples',async()=>{
+ const {livePosition}=await import('../frontend/live-position.mjs');
+ const model=parseUrdf('<robot name="pose"><link name="base"/><link name="tool0"/><joint name="j" type="prismatic"><parent link="base"/><child link="tool0"/><axis xyz="1 0 0"/><limit lower="-2" upper="2"/></joint></robot>');
+ const geometry={settings:{baseLink:'base',flangeLink:'tool0'},tools:[{id:2,pose:[0,0,100,0,0,0]}],frames:[{id:7,pose:[100,0,0,0,0,90]}]},sample={quality:'good',at:new Date().toISOString(),tool:2,joints:{j:.4},degrees:[1,2,3,4,5,6],axisNames:['S','L','U','R','B','T']};
+ assert.deepEqual(livePosition(sample,model,geometry).values,[1,2,3,4,5,6]);
+ assert.deepEqual(livePosition(sample,model,geometry,'world').values.slice(0,3),[400,0,100]);
+ const user=livePosition(sample,model,geometry,'user',7);assert.ok(Math.abs(user.values[0])<1e-9);assert.ok(Math.abs(user.values[1]+300)<1e-9);assert.ok(Math.abs(user.values[5]+90)<1e-9);
+ assert.throws(()=>livePosition(sample,model,geometry,'user',8),/User Frame/);
+ assert.throws(()=>livePosition({...sample,tool:undefined},model,geometry,'world'),/Werkzeug/);
+ assert.throws(()=>livePosition({...sample,at:'2000-01-01'},model,geometry),/aktuellen/);
+ assert.throws(()=>livePosition({...sample,quality:'unknown'},model,geometry),/aktuellen/);
+ assert.match(livePosition({...sample,quality:'paused',at:'2000-01-01'},model,geometry,'world').note,/Angehalten/);
+ });
