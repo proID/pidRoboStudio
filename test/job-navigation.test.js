@@ -18,8 +18,8 @@ function fixture() {
     const fsPath = `/${robot}/${name}.JBI`, uri = { fsPath, scheme: 'file', toString: () => fsPath };
     const doc = { uri, languageId: 'yaskawa-inform', version: 1, text, isDirty: false,
       lineAt: () => ({ text: doc.text }),
-      getWordRangeAtPosition: pos => {
-        const match = [...doc.text.matchAll(/[A-Za-z_$][A-Za-z0-9_$#:-]*/g)].find(m => m.index <= pos.character && m.index + m[0].length > pos.character);
+      getWordRangeAtPosition: (pos, pattern = /[A-Za-z_$][A-Za-z0-9_$#:-]*/g) => {
+        const match = [...doc.text.matchAll(new RegExp(pattern.source, 'g'))].find(m => m.index <= pos.character && m.index + m[0].length > pos.character);
         return match && new Range(pos.line, match.index, pos.line, match.index + match[0].length);
       }
     };
@@ -78,9 +78,10 @@ test('recognizes static CALLs, including conditions, but not comments, strings o
   assert.equal(callAt(f.add('MAIN', 'CALL JOB:NEXT IF B000=1'), { line: 0, character: 18 }), undefined);
 });
 
-test('mouse word selection opens CALL or JOB:NAME; clicks, keyboard, partial and multiple selections do not', async () => {
-  for (const selection of [new Range(4, 0, 4, 4), new Range(4, 5, 4, 13)]) {
+test('double-click sequence opens CALL, JOB:NAME or the job name; ordinary selections do not', async () => {
+  for (const selection of [new Range(4, 0, 4, 4), new Range(4, 5, 4, 13), new Range(4, 9, 4, 13)]) {
     const f = fixture(); f.activate(f.add('MAIN')); f.add('NEXT');
+    await f.mouse(new Range(4, selection.start.character + 1, 4, selection.start.character + 1));
     await f.mouse(selection);
     assert.match(f.vscode.window.activeTextEditor.document.uri.fsPath, /NEXT.JBI$/);
     assert.equal(f.contexts.get('inform.jobNavigation.canGoBack'), true);
@@ -91,6 +92,30 @@ test('mouse word selection opens CALL or JOB:NAME; clicks, keyboard, partial and
   await f.mouse(new Range(4, 5, 4, 13), 3);
   await f.mouse(new Range(4, 5, 4, 13), 2, [new Range(5, 0, 5, 0)]);
   assert.equal(f.shown.length, 0);
+});
+
+test('word-sized drags in either direction and interrupted clicks never navigate', async () => {
+  for (const anchor of [5, 13]) {
+    const f = fixture(); const main = f.add('MAIN'); f.activate(main); f.add('NEXT');
+    await f.mouse(new Range(4, anchor, 4, anchor));
+    await f.mouse(new Range(4, 5, 4, 13));
+    assert.equal(f.shown.length, 0);
+  }
+  for (const interrupt of ['keyboard', 'command', 'drag', 'edit', 'editor', 'timeout']) {
+    const f = fixture(); const main = f.add('MAIN'); f.activate(main); f.add('NEXT');
+    await f.mouse(new Range(4, 10, 4, 10));
+    if (interrupt === 'keyboard') await f.mouse(new Range(4, 10, 4, 10), 1);
+    if (interrupt === 'command') await f.mouse(new Range(4, 10, 4, 10), 3);
+    if (interrupt === 'drag') await f.mouse(new Range(4, 8, 4, 12));
+    if (interrupt === 'edit') main.version++;
+    if (interrupt === 'editor') { f.activate(f.add('OTHER')); f.activate(main); }
+    const originalNow = Date.now;
+    try {
+      if (interrupt === 'timeout') { const now = originalNow(); Date.now = () => now + 1000; }
+      await f.mouse(new Range(4, 5, 4, 13));
+    } finally { Date.now = originalNow; }
+    assert.equal(f.shown.length, 0, interrupt);
+  }
 });
 
 test('eight nested calls return in order to the selection and viewport, preserving dirty buffers', async () => {

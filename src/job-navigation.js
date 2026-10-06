@@ -14,6 +14,7 @@ function callAt(document, position) {
 function registerJobNavigation(context, vscode, scope = studioScope) {
   const history = [];
   let busy = false;
+  let mouseCaret;
   const key = uri => scope.keyFor(vscode, uri);
   const sameUri = (a, b) => a?.toString() === b?.toString();
   function canGoBack(editor = vscode.window.activeTextEditor) {
@@ -70,19 +71,33 @@ function registerJobNavigation(context, vscode, scope = studioScope) {
   context.subscriptions.push(
     vscode.commands.registerCommand('inform.openCalledJob', () => openCall()),
     vscode.commands.registerCommand('inform.jobNavigation.back', back),
-    vscode.window.onDidChangeActiveTextEditor(update),
+    vscode.window.onDidChangeActiveTextEditor(() => { mouseCaret = undefined; update(); }),
     vscode.window.onDidChangeTextEditorSelection(event => {
       update();
+      const previous = mouseCaret;
+      mouseCaret = undefined;
       if (event.kind !== vscode.TextEditorSelectionChangeKind.Mouse || event.selections.length !== 1) return;
       const selection = event.selections[0], editor = event.textEditor;
-      if (selection.isEmpty || selection.start.line !== selection.end.line) return;
+      if (editor !== vscode.window.activeTextEditor) return;
+      if (selection.isEmpty) {
+        mouseCaret = { editor, position: selection.active, version: editor.document.version, at: Date.now() };
+        return;
+      }
+      if (!previous || previous.editor !== editor || previous.version !== editor.document.version || Date.now() - previous.at > 500) return;
+      if (selection.start.line !== selection.end.line || previous.position.line !== selection.start.line) return;
+      // A double-click expands an interior caret to a word. A drag retains its
+      // anchor at a selection boundary, even when it selects exactly one word.
+      if (previous.position.character <= selection.start.character || previous.position.character >= selection.end.character) return;
       const call = callAt(editor.document, selection.start);
       if (!call || selection.end.character > call.end) return;
-      // VS Code exposes mouse word selections, not a double-click event. Use the
-      // language's word range (JOB:NAME is one word) and ignore ordinary clicks,
-      // keyboard selections, partial words and whole-line selections.
-      const word = editor.document.getWordRangeAtPosition(selection.start);
-      if (word?.isEqual(selection)) void openCall(editor);
+      // Mouse word selection also uses editor.wordSeparators; it can select
+      // NAME alone although the INFORM language word range is JOB:NAME.
+      const words = [
+        editor.document.getWordRangeAtPosition(previous.position),
+        editor.document.getWordRangeAtPosition(previous.position, /[A-Za-z0-9_$-]+/),
+        editor.document.getWordRangeAtPosition(previous.position, /[A-Za-z0-9_$]+/)
+      ];
+      if (words.some(word => word?.isEqual(selection))) void openCall(editor);
     })
   );
   update();
