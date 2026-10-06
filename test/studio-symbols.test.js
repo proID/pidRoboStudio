@@ -55,7 +55,7 @@ test('catalog combines unnamed slots, usages and aliases without mixing devices'
  assert.equal(rows.get('OT#(2)').usages[0].access,'write'); assert.equal(rows.get('P0').name,'Home');
  const second = await fs.mkdtemp(path.join(os.tmpdir(),'pid-symbols-other-'));t.after(()=>fs.rm(second,{recursive:true,force:true}));
  const emptyRows = (await readSymbolCatalog(second)).rows;
- assert.equal(emptyRows.length, 2440); assert.ok(emptyRows.every(r => r.name === '' && r.usages.length === 0));
+ assert.equal(emptyRows.length, 11540); assert.ok(emptyRows.every(r => r.name === '' && r.usages.length === 0));
  for (const type of ['B','I','D','R','S']) assert.ok(emptyRows.some(r => r.key === type + '99'));
  for (const type of ['P','BP','EX']) assert.ok(emptyRows.some(r => r.key === type + '127'));
  assert.equal(rows.get('B99').name, ''); assert.equal(rows.get('S99').name, '');
@@ -95,23 +95,43 @@ test('Studio rename persists a selected address, cancels cleanly and rejects a c
  assert.equal(await fs.readFile(path.join(root,'.inform-symbols.json'),'utf8'),before);
 });
 
-test('additional IO categories cover read-only HSES byte ranges', async t => {
+test('additional IO categories expose separate read-only CIO bits', async t => {
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-io-categories-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const rows=(await readSymbolCatalog(root)).rows;
- for(const [type,count,first,last] of [['SPECIFIC',768,4001,5512],['PSEUDO',20,8701,8720],['CONTROL',512,8001,8512]]) {
+ for(const [type,count,first,last] of [['SPECIFIC',6144,4001,5512],['PSEUDO',160,8701,8720],['CONTROL',4096,8001,8512]]) {
   const group=rows.filter(r=>r.type===type);assert.equal(group.length,count);
-  assert.equal(group[0].key,'IO['+first+']');assert.equal(group.at(-1).key,'IO['+last+']');
+  assert.equal(group[0].key,'#'+first+'0');assert.equal(group.at(-1).key,'#'+last+'7');
   assert.ok(group.every(r=>r.readable&&!r.writable&&r.name===''&&r.usages.length===0));
  }
- assert.equal(rows.find(r=>r.key==='IO[4001]').description,'Specific Input');
- assert.equal(rows.find(r=>r.key==='IO[5001]').description,'Specific Output');
- assert.ok(!rows.some(r=>['IO[4257]','IO[5513]','IO[8513]','IO[8721]'].includes(r.key)));
+ assert.equal(rows.find(r=>r.key==='#40010').description,'Specific Input');
+ assert.equal(rows.find(r=>r.key==='#50010').description,'Specific Output');
+ assert.ok(!rows.some(r=>['#42570','#55130','#85130','#87210'].includes(r.key)));
  const {readSymbol,symbolWrite}=require('../src/symbol-values');
  for(const index of [4001,4256,5001,5512,8001,8512,8701,8720]) {
-  const key='IO['+index+']',calls=[];
-  assert.equal(await readSymbol({execute:async(op,args)=>{calls.push([op,args]);return 165;}},key),165);
-  assert.deepEqual(calls,[['readIO',{index}]]);assert.throws(()=>symbolWrite(key,'1'),/Bereich/);
+  const key='#'+index+'7',calls=[];
+  assert.equal(await readSymbol({execute:async(op,args)=>{calls.push([op,args]);return 165;}},key),true);
+  assert.deepEqual(calls,[['readIO',{index}]]);assert.throws(()=>symbolWrite(key,'1'),/lesbar/);
  }
  const ui=await fs.readFile(path.join(__dirname,'../resources/studio-engineering.js'),'utf8');
- for(const label of ['Specific IOs (Bytes)','Pseudo Inputs (Bytes)','Control Status (Bytes)'])assert.ok(ui.includes(label));
+ for(const label of ['Specific IOs','Pseudo Inputs','Control Status'])assert.ok(ui.includes(label));
+});
+
+test('CIO bits share byte reads and local names survive catalog reload', async t => {
+ const {symbolAddress,readSymbol}=require('../src/symbol-values');
+ const {isSignal}=require('../src/symbol-map');
+ assert.deepEqual(symbolAddress('#40017'),{key:'#40017',kind:'IO',index:4001,bit:7});
+ for(const key of ['#40018','#40019','#4001','#400100']) {
+  assert.throws(()=>symbolAddress(key));assert.equal(isSignal(key),false);
+ }
+ const cache=new Map(),calls=[],robot={execute:async(op,args)=>{calls.push([op,args]);return 165;}};
+ for(let bit=0;bit<8;bit++)assert.equal(await readSymbol(robot,'#4001'+bit,undefined,undefined,cache),!!(165&(1<<bit)));
+ assert.deepEqual(calls,[['readIO',{index:4001}]]);
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-io-bit-names-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ await require('../src/name-sync').setAlias(root,'#40010','Start',{allowLocalFallback:true});
+ const catalog=await readSymbolCatalog(root),row=catalog.rows.find(r=>r.key==='#40010');
+ assert.equal(row.name,'Start');assert.equal(row.type,'SPECIFIC');assert.equal(row.bit,0);assert.equal(row.address,'#40010');
+ assert.deepEqual(catalog.warnings,[]);
+ const schema=require('../schemas/inform-symbols.schema.json');
+ assert.ok(new RegExp(schema.definitions.signalMap.propertyNames.pattern).test('#40010'));
+ assert.ok(!new RegExp(schema.definitions.signalMap.propertyNames.pattern).test('#40018'));
 });

@@ -83,7 +83,7 @@
     controls.append(el('h3', tab === 'variables' ? 'Variablen' : 'I/Os'));
     const typeLabel = el('label', 'Typ'), typeSelect = el('select'); typeSelect.id = 'catalogType';
     typeSelect.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
-    for (const type of types) { const option = el('option', type === 'SPECIFIC' ? 'Specific IOs (Bytes)' : type === 'PSEUDO' ? 'Pseudo Inputs (Bytes)' : type === 'CONTROL' ? 'Control Status (Bytes)' : type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type === 'OGU' ? 'OGU · User Output Groups' : type); option.value = type; typeSelect.append(option); }
+    for (const type of types) { const option = el('option', type === 'SPECIFIC' ? 'Specific IOs' : type === 'PSEUDO' ? 'Pseudo Inputs' : type === 'CONTROL' ? 'Control Status' : type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type === 'OGU' ? 'OGU · User Output Groups' : type); option.value = type; typeSelect.append(option); }
     typeSelect.value = catalogSelection[tab];
     typeSelect.onchange = () => { catalogSelection[tab] = typeSelect.value; renderCatalog(lastContext); };
     typeLabel.append(typeSelect); controls.append(typeLabel);
@@ -274,7 +274,7 @@
         const position = valid && window.pidPositionValues?.positionDisplay(sample.value, rowByKey.get(key)?.type);
         const group = rowByKey.get(key)?.userGroup;
         const format = group ? groupFormat(key) : undefined;
-        const display = valid ? (group ? formatUserGroupValue(sample.value, format) : typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : sample ? 'Unbekannt' : 'Nicht gelesen';
+        const display = valid ? (group ? formatUserGroupValue(sample.value, format) : rowByKey.get(key)?.bit !== undefined && typeof sample.value === 'boolean' ? (sample.value ? '1' : '0') : typeof sample.value === 'object' ? JSON.stringify(sample.value) : pretty(sample.value)) : sample ? 'Unbekannt' : 'Nicht gelesen';
         const at = valid ? timestamp(sample.at) : '', signature = JSON.stringify([display, at, sample?.reason, format]);
         if (node.dataset.valueSignature === signature) continue;
         node.dataset.valueSignature = signature;

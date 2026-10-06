@@ -29,6 +29,8 @@ function parseWatch(value) {
     const index = Number(match[2]);
     return { key: `${match[1]}#(${index})`, kind: 'IO', index: (match[1] === 'OT' ? 1001 : 1) + Math.floor((index - 1) / 8), bit: (index - 1) % 8 };
   }
+  match = /^#(\d{4})([0-7])$/.exec(key);
+  if (match) return { key, kind: 'IO', index: Number(match[1]), bit: Number(match[2]) };
   match = /^IO\[(\d+)\]$/.exec(key);
   if (match && integer(Number(match[1]), 1, 65535)) return { key, kind: 'IO', index: Number(match[1]) };
   match = /^MREG#\((\d+)\)$/.exec(key);

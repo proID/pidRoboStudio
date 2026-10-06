@@ -37,7 +37,7 @@
     "signalMap": {
       "type": "object",
       "propertyNames": {
-        "pattern": "^(?:EXIN|EXOUT|IN|OT|IG|OG|IGH|OGH|IGU|OGU|MREG|IOM)#\\(\\d+\\)$"
+        "pattern": "^(?:(?:EXIN|EXOUT|IN|OT|IG|OG|IGH|OGH|IGU|OGU|MREG|IOM)#\\(\\d+\\)|#\\d{4}[0-7])$"
       },
       "additionalProperties": {
         "oneOf": [

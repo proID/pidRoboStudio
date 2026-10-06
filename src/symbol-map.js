@@ -36,7 +36,7 @@ function canonicalSignal(value) {
 }
 
 function isSignal(value) {
-  return SIGNAL_EXACT.test(value);
+  return SIGNAL_EXACT.test(value) || /^#\d{4}[0-7]$/.test(value);
 }
 
 function jobNameFromText(text, filePath = '') {

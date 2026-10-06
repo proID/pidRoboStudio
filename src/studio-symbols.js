@@ -10,7 +10,7 @@ const { parseUserInputGroups, parseUserOutputGroups } = require('./user-input-gr
 
 // Standard allocation: YRC1000micro operator manual 181257-1CD, table 3-4.
 // https://www.motoman.com/getmedia/c33e5eac-0118-452e-833c-3efbf7b73a4d/181257-1CD
-// HSES byte ranges, aligned with hses-robot.js.
+// HSES byte ranges; each CIO signal is one bit, addressed as #<byte><bit>.
 const IO_CATEGORIES = [
  ['SPECIFIC',4001,4256,'Specific Input'],
  ['SPECIFIC',5001,5512,'Specific Output'],
@@ -67,9 +67,11 @@ async function readSymbolCatalog(folder) {
   for (let index = 2701; index <= 2956; index++) put('IO[' + index + ']');
   for (const [type, first, last, description] of IO_CATEGORIES) {
     for (let index = first; index <= last; index++) {
-      const key = 'IO[' + index + ']';
-      if (!entries.has(key)) put(key, '', description);
-      entries.get(key).type = type;
+      for (let bit = 0; bit < 8; bit++) {
+        const key = '#' + index + bit;
+        if (!entries.has(key)) put(key, '', description);
+        Object.assign(entries.get(key), { type, bit });
+      }
     }
   }
   const rows = [...entries.values()].map(entry => ({ ...entry, ...symbolCapabilities(entry.key, entry.userGroup), type: entry.type || entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
