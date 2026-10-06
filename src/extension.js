@@ -13,6 +13,7 @@ const storageCard = require('./storage-card');
 const { registerProjectFeatures } = require('./project-features');
 const controllerDiagnostics = require('./controller-diagnostics');
 const { updatedCommLine } = require('./comm-metadata');
+const { positionHeaderOnSave } = require('./position-header-save');
 const studioScope = require('./studio-scope');
 const nameSync = require('./name-sync');
 const { currentProject } = require('./studio-project');
@@ -200,25 +201,32 @@ function activate(context) {
     timers.set(key, setTimeout(() => { timers.delete(key); refresh(document); }, 200));
   }
 
-  async function commMetadataEdits(document) {
+  async function jobSaveEdits(document) {
     if (document.languageId !== 'yaskawa-inform' || !document.isDirty || document.isUntitled) return [];
-    if (!vscode.workspace.getConfiguration('inform', document.uri).get('metadata.updateCommOnSave', true)) return [];
-    let savedText;
-    try {
-      const decoded = varnameImport.decodeVarname(await vscode.workspace.fs.readFile(document.uri));
-      savedText = decoded.text;
-    } catch (error) {
-      if (error?.code !== 'FileNotFound') throw error;
+    const version = document.version, original = document.getText();
+    let text = await positionHeaderOnSave(vscode, document, original);
+    if (vscode.workspace.getConfiguration('inform', document.uri).get('metadata.updateCommOnSave', true)) {
+      let savedText;
+      try {
+        savedText = varnameImport.decodeVarname(await vscode.workspace.fs.readFile(document.uri)).text;
+      } catch (error) {
+        if (error?.code !== 'FileNotFound') throw error;
+      }
+      const update = updatedCommLine(text, savedText);
+      if (update) {
+        const lines = text.split(/\r\n|\n|\r/);
+        lines[update.line] = update.text;
+        text = lines.join(text.match(/\r\n|\n|\r/)?.[0] || '\r\n');
+      }
     }
-    const update = updatedCommLine(document.getText(), savedText);
-    if (!update || document.lineAt(update.line).text === update.text) return [];
-    return [vscode.TextEdit.replace(document.lineAt(update.line).range, update.text)];
+    if (document.version !== version || text === original) return [];
+    return [vscode.TextEdit.replace(new vscode.Range(document.positionAt(0), document.positionAt(original.length)), text)];
   }
 
   context.subscriptions.push(
     vscode.workspace.onWillSaveTextDocument(event => {
-      event.waitUntil(commMetadataEdits(event.document).catch(error => {
-        vscode.window.showErrorMessage(`///COMM-Metadaten konnten nicht aktualisiert werden: ${error.message}`);
+      event.waitUntil(jobSaveEdits(event.document).catch(error => {
+        vscode.window.showErrorMessage(`Job-Header konnte nicht aktualisiert werden: ${error.message}`);
         return [];
       }));
     }),

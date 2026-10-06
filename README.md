@@ -40,6 +40,8 @@ Neu in 0.4.0: lesende Live-Diagnose und Watchlisten, Signalaufzeichnung mit Offl
 
 ## Features
 
+- Positionsheader automatisch beim Speichern: Fehlende direkt verwendete P-Punkte werden aus eindeutigen Datensätzen im Geräteprojekt ergänzt, einschließlich Tool, Koordinatentyp, User-Frame und RCONF. Offene Jobs liefern ihren aktuellen Editorstand. Vorhandene Punkte bleiben erhalten; `///NPOS` zählt C- und P-Datensätze neu. Fehlende oder widersprüchliche Quelldaten werden gemeldet und lassen den Positionsheader unverändert. C-Punkte sind joblokal und werden nicht aus anderen Jobs übernommen. Bei Dateien außerhalb eines Projekts wird nur der eigene Ordner durchsucht. Abschaltbar mit `inform.positions.updateHeaderOnSave`.
+
 - Grafischer KOP-Editor für `CIOPRG.LST`: Kontakte, Parallelzweige, Zeit-/Zähl- und Rechenbausteine, Netzwerksuche, Querverweise und separat gespeicherte JSON-Kommentare. Systemlogik bleibt lesend; lokale Sicherungen und Konfliktprüfung schützen die Dateien. Bedienung und Grenzen: [Kontaktplan-Editor](docs/LADDER-EDITOR.md).
 
 - Syntax highlighting generated from the supplied `motoman_INFORM.xml` UDL.
