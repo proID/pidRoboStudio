@@ -55,7 +55,7 @@ test('catalog combines unnamed slots, usages and aliases without mixing devices'
  assert.equal(rows.get('OT#(2)').usages[0].access,'write'); assert.equal(rows.get('P0').name,'Home');
  const second = await fs.mkdtemp(path.join(os.tmpdir(),'pid-symbols-other-'));t.after(()=>fs.rm(second,{recursive:true,force:true}));
  const emptyRows = (await readSymbolCatalog(second)).rows;
- assert.equal(emptyRows.length, 1140); assert.ok(emptyRows.every(r => r.name === '' && r.usages.length === 0));
+ assert.equal(emptyRows.length, 2440); assert.ok(emptyRows.every(r => r.name === '' && r.usages.length === 0));
  for (const type of ['B','I','D','R','S']) assert.ok(emptyRows.some(r => r.key === type + '99'));
  for (const type of ['P','BP','EX']) assert.ok(emptyRows.some(r => r.key === type + '127'));
  assert.equal(rows.get('B99').name, ''); assert.equal(rows.get('S99').name, '');
@@ -93,4 +93,25 @@ test('Studio rename persists a selected address, cancels cleanly and rejects a c
  answer=()=>{project.device=()=>({id:'r2'});return 'Wrong robot';};
  await assert.rejects(engine.handle({action:'renameSymbol',key:'B99',tab:'variables'},device),/Geräteauswahl/);
  assert.equal(await fs.readFile(path.join(root,'.inform-symbols.json'),'utf8'),before);
+});
+
+test('additional IO categories cover read-only HSES byte ranges', async t => {
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-io-categories-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const rows=(await readSymbolCatalog(root)).rows;
+ for(const [type,count,first,last] of [['SPECIFIC',768,4001,5512],['PSEUDO',20,8701,8720],['CONTROL',512,8001,8512]]) {
+  const group=rows.filter(r=>r.type===type);assert.equal(group.length,count);
+  assert.equal(group[0].key,'IO['+first+']');assert.equal(group.at(-1).key,'IO['+last+']');
+  assert.ok(group.every(r=>r.readable&&!r.writable&&r.name===''&&r.usages.length===0));
+ }
+ assert.equal(rows.find(r=>r.key==='IO[4001]').description,'Specific Input');
+ assert.equal(rows.find(r=>r.key==='IO[5001]').description,'Specific Output');
+ assert.ok(!rows.some(r=>['IO[4257]','IO[5513]','IO[8513]','IO[8721]'].includes(r.key)));
+ const {readSymbol,symbolWrite}=require('../src/symbol-values');
+ for(const index of [4001,4256,5001,5512,8001,8512,8701,8720]) {
+  const key='IO['+index+']',calls=[];
+  assert.equal(await readSymbol({execute:async(op,args)=>{calls.push([op,args]);return 165;}},key),165);
+  assert.deepEqual(calls,[['readIO',{index}]]);assert.throws(()=>symbolWrite(key,'1'),/Bereich/);
+ }
+ const ui=await fs.readFile(path.join(__dirname,'../resources/studio-engineering.js'),'utf8');
+ for(const label of ['Specific IOs (Bytes)','Pseudo Inputs (Bytes)','Control Status (Bytes)'])assert.ok(ui.includes(label));
 });

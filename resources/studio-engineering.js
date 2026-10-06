@@ -69,7 +69,7 @@
   function renderCatalog(context) {
     const { state, tab, root, send } = context;
     const catalog = state.engineering?.symbols;
-    const types = tab === 'variables' ? ['B', 'I', 'D', 'S', 'P', 'R', 'BP', 'EX'] : ['IN', 'OT', 'IG', 'OG', 'IGH', 'OGH', 'IGU', 'OGU', 'EXIN', 'EXOUT', 'MREG', 'IO'];
+    const types = tab === 'variables' ? ['B', 'I', 'D', 'S', 'P', 'R', 'BP', 'EX'] : ['IN', 'OT', 'IG', 'OG', 'IGH', 'OGH', 'IGU', 'OGU', 'EXIN', 'EXOUT', 'SPECIFIC', 'PSEUDO', 'CONTROL', 'MREG', 'IO'];
     const key = JSON.stringify([scope, tab, catalog, state.busy, state.connection?.state, state.devices, catalogSelection[tab], catalogFilter[tab]]);
     if (catalogKey === key && catalogView && root.querySelector('[data-symbol-catalog]')) { catalogView.updateValues(state); if (!state.engineering?.symbolPolling?.count) scheduleViewport(true); return; }
     const previous = root.querySelector('[data-symbol-catalog]');
@@ -83,7 +83,7 @@
     controls.append(el('h3', tab === 'variables' ? 'Variablen' : 'I/Os'));
     const typeLabel = el('label', 'Typ'), typeSelect = el('select'); typeSelect.id = 'catalogType';
     typeSelect.setAttribute('aria-label', tab === 'variables' ? 'Variablentyp' : 'Signaltyp');
-    for (const type of types) { const option = el('option', type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type === 'OGU' ? 'OGU · User Output Groups' : type); option.value = type; typeSelect.append(option); }
+    for (const type of types) { const option = el('option', type === 'SPECIFIC' ? 'Specific IOs (Bytes)' : type === 'PSEUDO' ? 'Pseudo Inputs (Bytes)' : type === 'CONTROL' ? 'Control Status (Bytes)' : type === 'IO' ? 'Netzwerk-IN (Bytes)' : type === 'IGU' ? 'IGU · User Input Groups' : type === 'OGU' ? 'OGU · User Output Groups' : type); option.value = type; typeSelect.append(option); }
     typeSelect.value = catalogSelection[tab];
     typeSelect.onchange = () => { catalogSelection[tab] = typeSelect.value; renderCatalog(lastContext); };
     typeLabel.append(typeSelect); controls.append(typeLabel);
