@@ -10,6 +10,13 @@ const { parseUserInputGroups, parseUserOutputGroups } = require('./user-input-gr
 
 // Standard allocation: YRC1000micro operator manual 181257-1CD, table 3-4.
 // https://www.motoman.com/getmedia/c33e5eac-0118-452e-833c-3efbf7b73a4d/181257-1CD
+// HSES byte ranges, aligned with hses-robot.js.
+const IO_CATEGORIES = [
+ ['SPECIFIC',4001,4256,'Specific Input'],
+ ['SPECIFIC',5001,5512,'Specific Output'],
+ ['PSEUDO',8701,8720,'Pseudo Input'],
+ ['CONTROL',8001,8512,'Control Status']
+];
 const VARIABLE_COUNTS = { B: 100, I: 100, D: 100, R: 100, S: 100, P: 128, BP: 128, EX: 128 };
 async function readSymbolCatalog(folder) {
   const files = await localFiles(folder), jobs = [], entries = new Map(), warnings = [];
@@ -58,7 +65,14 @@ async function readSymbolCatalog(folder) {
     for (let index = 0; index <= end; index++) if (!entries.has(type + index)) put(type + index);
   }
   for (let index = 2701; index <= 2956; index++) put('IO[' + index + ']');
-  const rows = [...entries.values()].map(entry => ({ ...entry, ...symbolCapabilities(entry.key, entry.userGroup), type: entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
+  for (const [type, first, last, description] of IO_CATEGORIES) {
+    for (let index = first; index <= last; index++) {
+      const key = 'IO[' + index + ']';
+      if (!entries.has(key)) put(key, '', description);
+      entries.get(key).type = type;
+    }
+  }
+  const rows = [...entries.values()].map(entry => ({ ...entry, ...symbolCapabilities(entry.key, entry.userGroup), type: entry.type || entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
   rows.sort((a,b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   return { rows, warnings };
 }
