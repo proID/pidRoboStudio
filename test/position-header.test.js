@@ -163,3 +163,33 @@ test('save resolves online-only points without a JBI point record', async () => 
   const otherGroup = text.replace('///GROUP1 RB1', '///GROUP1 RB2');
   assert.equal(await positionHeaderOnSave(vscode, { uri, languageId: 'yaskawa-inform' }, otherGroup, scope, values), otherGroup);
 });
+
+test('repairs the repeated ten-point header into a single sorted context without changing point values or ARGINFO', () => {
+  const ids = [40, 31, 32, 33, 34, 41, 43, 44, 45, 42];
+  const context = ['///TOOL 1', '///POSTYPE TOOL', '///RECTAN', '///RCONF ' + Array(24).fill(0).join(',')];
+  const records = ids.flatMap((id, i) => [...context, `P${String(id).padStart(5, '0')}=${400 + i}.000,296.000,140.000,180.0000,0.0000,-90.0000`]);
+  const original = job(records, ids.map(id => `SETE P${id}(1) D100`)).replace('//INST', '//ARGINFO\r\n///ARGTYPE B,,,,,,,\r\n///COMMENT\r\nLine\r\n \r\n//INST');
+  const result = completePositionHeader(original);
+  assert.deepEqual(positionData(result.text).records.map(record => record.id), ['P31','P32','P33','P34','P40','P41','P42','P43','P44','P45']);
+  for (const header of context) assert.equal(result.text.split(header).length - 1, 1, header);
+  assert.deepEqual(positionData(result.text).records.map(record => record.line).sort(), positionData(original).records.map(record => record.line).sort());
+  assert.equal(result.text.slice(result.text.indexOf('//ARGINFO')), original.slice(original.indexOf('//ARGINFO')));
+  assert.equal(completePositionHeader(result.text).text, result.text);
+});
+
+test('new points share a context and are sorted; tool and frame changes are emitted only when needed', () => {
+  const source = job([...pulse, 'P00000=1,2,3,4,5,6', ...rect, 'P00031=1,2,3,4,5,6', 'P00032=2,3,4,5,6,7', '///TOOL 2', 'P00040=3,4,5,6,7,8']);
+  const result = completePositionHeader(job([], ['MOVL P040 V=50', 'SET P032 P031', 'MOVJ P000 VJ=10']), [source]);
+  assert.deepEqual(positionData(result.text).records.map(record => record.id), ['P0','P31','P32','P40']);
+  assert.equal(result.text.split('///POSTYPE USER').length - 1, 1);
+  assert.equal(result.text.split('///RECTAN').length - 1, 1);
+  assert.equal(result.text.split('///RCONF').length - 1, 1);
+  assert.ok(result.text.includes('P00032=2,3,4,5,6,7\r\n///TOOL 2\r\nP00040='));
+  assert.equal(completePositionHeader(result.text).text, result.text);
+});
+
+test('unrecognised position metadata is preserved and trailing context is respected for additions', () => {
+  const original = job([...rect, record, '///FRAME BASE', '///TOOL 7']);
+  const result = completePositionHeader(original.replace('MOVL P030', 'MOVL P031'), [job([...rect, record.replace('P00030', 'P00031')])]);
+  assert.ok(result.text.includes(record + '\r\n///FRAME BASE\r\n///TOOL 7\r\n///TOOL 1\r\nP00031='));
+});

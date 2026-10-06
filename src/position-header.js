@@ -22,7 +22,7 @@ function positionData(text) {
     const match = recordPattern.exec(line);
     if (match) records.push({ id: canonical(match[1], match[2]), family: match[1], line: lines[i], context: Object.fromEntries(context) });
   }
-  return { lines, start, end, records };
+  return { lines, start, end, records, endContext: Object.fromEntries(context) };
 }
 
 function referencedPositions(text) {
@@ -47,6 +47,15 @@ function signature(record) {
   if (c.FORMAT === '///RECTAN' && !c.RCONF) return undefined;
   if (c.POSTYPE === '///POSTYPE PULSE' ? c.FORMAT !== '///PULSE' : c.FORMAT !== '///RECTAN') return undefined;
   return JSON.stringify([values, c.TOOL, c.POSTYPE, c.POSTYPE === '///POSTYPE USER' ? c.USER : '', c.FORMAT, c.FORMAT === '///RECTAN' ? c.RCONF : '']);
+}
+
+function appendPosition(block, record, context) {
+  for (const key of ['USER', 'TOOL', 'POSTYPE', 'FORMAT', 'RCONF']) {
+    if (key === 'USER' && record.context.POSTYPE !== '///POSTYPE USER' || key === 'RCONF' && record.context.FORMAT !== '///RECTAN') continue;
+    const line = record.context[key];
+    if (line && context[key] !== line) { block.push(line); context[key] = line; }
+  }
+  block.push(record.line);
 }
 
 function completePositionHeader(text, sources = [], preferredSources = []) {
@@ -91,12 +100,18 @@ function completePositionHeader(text, sources = [], preferredSources = []) {
   counts[3] = [...data.records, ...additions].filter(record => record.family === 'P').length;
   if (npos >= 0) block[npos] = '///NPOS ' + counts.join(',');
   else block.splice(1, 0, '///NPOS ' + counts.join(','));
-  for (const record of additions) {
-    for (const key of ['USER', 'TOOL', 'POSTYPE', 'FORMAT', 'RCONF']) {
-      if (key === 'USER' && record.context.POSTYPE !== '///POSTYPE USER' || key === 'RCONF' && record.context.FORMAT !== '///RECTAN') continue;
-      if (record.context[key]) block.push(record.context[key]);
-    }
-    block.push(record.line);
+  // Rebuild only the confirmed C/P layout. Unrecognised metadata and other
+  // axis families retain their original block; never discard their records.
+  const simple = block.every(line => /^(?:\/\/POS|\/\/\/NPOS\b|\/\/\/(?:USER|TOOL|POSTYPE|RECTAN|PULSE|RCONF)\b)/.test(line.trim()) || recordPattern.test(line.trim())) &&
+    data.records.every(record => signature(record) !== undefined);
+  if (simple) {
+    block = ['//POS', '///NPOS ' + counts.join(',')];
+    const context = {};
+    const records = [...data.records, ...additions].sort((a, b) => a.family.localeCompare(b.family) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
+    for (const record of records) appendPosition(block, record, context);
+  } else {
+    const context = { ...data.endContext };
+    for (const record of additions.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))) appendPosition(block, record, context);
   }
   const start = data.start < 0 ? data.lines.findIndex(line => /^\/\/[^/]/.test(line.trim()) && !/^\/\/NAME\b/.test(line.trim())) : data.start;
   const end = data.start < 0 ? start : data.end;
