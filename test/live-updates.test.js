@@ -177,6 +177,33 @@ test('visible catalog polling reads only validated viewport addresses, refreshes
  f.keys([]);const count=f.calls.length;await f.poller.tick();assert.equal(f.calls.length,count);
 });
 
+test('position header snapshot uses only fresh values of the active connected device without robot traffic',async t=>{
+ const f=await visibleSymbolFixture(t);
+ f.connect(true);f.read(async()=>({type:18,figure:0,tool:1,user:1,extended:0,axes:[400000,296000,140000,1800000,0,-900000,0,0]}));
+ f.keys(['P40']);await f.poller.tick();const count=f.calls.length;
+ const values=f.engine.cachedPositionValues(f.device);assert.equal(values.P40.value.axes[0],400000);assert.equal(f.calls.length,count);
+ values.P40.value.axes[0]=0;assert.equal(f.engine.cachedPositionValues(f.device).P40.value.axes[0],400000);
+ assert.deepEqual(f.engine.cachedPositionValues({id:'other'}),{});
+ f.advance(6000);assert.deepEqual(f.engine.cachedPositionValues(f.device),{});
+ f.advance(1000);await f.poller.tick();assert.ok(f.engine.cachedPositionValues(f.device).P40);
+ f.connect(false);assert.deepEqual(f.engine.cachedPositionValues(f.device),{});
+ f.connect(true);f.project.root+='-other';assert.deepEqual(f.engine.cachedPositionValues(f.device),{});
+});
+
+test('position header reads missing offscreen P points only from the existing connection and discards changed targets',async t=>{
+ const f=await visibleSymbolFixture(t),value={type:18,figure:0,tool:1,user:1,extended:0,axes:[400000,296000,140000,1800000,0,-900000,0,0]};
+ f.read(async()=>value);
+ assert.deepEqual(await f.engine.positionHeaderValues(f.device,['P31']),{});assert.equal(f.calls.length,0);
+ f.connect(true);f.keys(['P40']);await f.poller.tick();let count=f.calls.length;
+ const result=await f.engine.positionHeaderValues(f.device,['P40','P31','P31','B0','JOB:OTHER']);
+ assert.equal(f.calls.length,count+1);assert.equal(f.calls.at(-1).operation,'readP');assert.equal(f.calls.at(-1).index,31);
+ assert.deepEqual(result.P31.value,value);assert.deepEqual(result.P40.value,value);
+ assert.ok(f.calls.every(call=>call.options.allowWrite===undefined));
+ let release;f.read(()=>new Promise(resolve=>{release=resolve;}));
+ const pending=f.engine.positionHeaderValues(f.device,['P32']);while(!release)await new Promise(resolve=>setImmediate(resolve));
+ f.project.root+='-changed';release(value);assert.deepEqual(await pending,{});
+});
+
 test('visible I/O bits share byte reads and tab changes cannot keep variable subscriptions running',async t=>{
  const f=await visibleSymbolFixture(t);f.connect(true);f.keys(['B0']);
  f.engine.setCatalogVisible(f.device,true,'ios');await f.poller.tick();assert.equal(f.calls.length,0);

@@ -49,7 +49,7 @@ function signature(record) {
   return JSON.stringify([values, c.TOOL, c.POSTYPE, c.POSTYPE === '///POSTYPE USER' ? c.USER : '', c.FORMAT, c.FORMAT === '///RECTAN' ? c.RCONF : '']);
 }
 
-function completePositionHeader(text, sources = []) {
+function completePositionHeader(text, sources = [], preferredSources = []) {
   const data = positionData(text), refs = referencedPositions(text);
   if (!/^\/JOB\s*$/m.test(text) || !data.lines.some(line => line.trim() === '//INST')) return { text, unresolved: [], added: [] };
   if (data.start >= 0 && data.end < 0 || data.lines.filter(line => line.trim() === '//POS').length > 1) {
@@ -67,6 +67,11 @@ function completePositionHeader(text, sources = []) {
     if (targetGroups && groups(source) !== targetGroups) continue;
     if (!candidates.has(record.id)) candidates.set(record.id, []);
     candidates.get(record.id).push(record);
+  }
+  // Current controller values are authoritative for missing global P variables;
+  // historical job snapshots may legitimately contain different values.
+  for (const source of preferredSources) for (const record of positionData(source).records) {
+    if (record.family === 'P' && (!targetGroups || groups(source) === targetGroups) && signature(record)) candidates.set(record.id, [record]);
   }
   const additions = [], unresolved = [];
   for (const id of missing) {

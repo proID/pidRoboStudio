@@ -60,6 +60,42 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
     const symbolValues = Object.fromEntries(Object.entries(state.symbolValues || {}).map(([key, value]) => [key, now() - Date.parse(value.at) > Math.max(5000, intervalMs * 3) ? { ...value, quality: 'unknown', reason: 'Wert veraltet' } : value]));
     return { signalLampDefinitions:SIGNAL_LAMPS, enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbolValues, symbolPolling: { enabled: !!state.catalogVisible && !!session(device).connected, count: state.catalogKeys?.length || 0, intervalMs }, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
   }
+  function cachedPositionValues(device) {
+    const state = states.get(device.id);
+    if (!state || project.device() !== device || state.catalogRoot !== project.root || state.catalogDevice !== device || !session(device).connected) return {};
+    const maxAge = Math.max(5000, pollInterval(monitorInterval(), 1000) * 3);
+    return Object.fromEntries(Object.entries(state.symbolValues || {}).filter(([key, sample]) =>
+      /^P\d+$/.test(key) && sample.quality !== 'unknown' && sample.value &&
+      Number.isFinite(Date.parse(sample.at)) && now() - Date.parse(sample.at) >= 0 && now() - Date.parse(sample.at) <= maxAge
+    ).map(([key, sample]) => [key, { ...sample, quality: 'good', value: structuredClone(sample.value) }]));
+  }
+  async function positionHeaderValues(device, keys = []) {
+    const values = cachedPositionValues(device), root = project.root;
+    const current = () => project.root === root && project.device() === device && session(device).connected;
+    const missing = [...new Set(keys)].filter(key => /^P\d{1,5}$/.test(key) && !values[key]);
+    if (!current() || !missing.length || session(device).busy || foregroundBusy()) return values;
+    // Read only missing positions through the existing session. A bounded
+    // deadline keeps this save participant within VS Code's save-time budget.
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 800);
+    try {
+      await session(device).run('Positionsheader: Punktdaten lesen', async (_, signal) => {
+        const abort = () => controller.abort();
+        signal?.addEventListener('abort', abort, { once: true });
+        if (signal?.aborted) controller.abort();
+        try {
+          const robot = robotFactory(device);
+          for (const key of missing) {
+            if (!current() || controller.signal.aborted) break;
+            const value = await readSymbol(robot, key, controller.signal);
+            if (!current() || controller.signal.aborted) break;
+            values[key] = { value, quality: 'good', at: new Date(now()).toISOString() };
+          }
+        } finally { signal?.removeEventListener('abort', abort); }
+      });
+    } catch { /* Unread points remain unresolved; local sources can still resolve them. */ }
+    finally { clearTimeout(timer); }
+    return current() ? values : {};
+  }
   async function sample(device, background = false) {
     const state = get(device), generation = epoch, deviceGeneration = state.generation, root = project.root, start = Date.now(), intervalMs = pollInterval(monitorInterval(),1000);
     const current = () => generation === epoch && deviceGeneration === state.generation && project.root === root && session(device).connected;
@@ -358,6 +394,6 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
       default: return undefined;
     }
   }
-  return { handle, view, pause, reset, setVisible, setCatalogVisible, setVisibleSymbols, dispose: () => { removePoll(); removeCatalogPoll(); if(ownPoller)poller.dispose(); editorSubscription?.dispose(); reset(); } };
+  return { handle, view, cachedPositionValues, positionHeaderValues, pause, reset, setVisible, setCatalogVisible, setVisibleSymbols, dispose: () => { removePoll(); removeCatalogPoll(); if(ownPoller)poller.dispose(); editorSubscription?.dispose(); reset(); } };
 }
 module.exports = { createEngineering };

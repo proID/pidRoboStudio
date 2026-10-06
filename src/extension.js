@@ -204,7 +204,7 @@ function activate(context) {
   async function jobSaveEdits(document) {
     if (document.languageId !== 'yaskawa-inform' || !document.isDirty || document.isUntitled) return [];
     const version = document.version, original = document.getText();
-    let text = await positionHeaderOnSave(vscode, document, original);
+    let text = await positionHeaderOnSave(vscode, document, original, studioScope, keys => studio.positionHeaderValues(document.uri, keys));
     if (vscode.workspace.getConfiguration('inform', document.uri).get('metadata.updateCommOnSave', true)) {
       let savedText;
       try {

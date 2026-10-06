@@ -559,6 +559,10 @@ function registerStudio(context, vscode) {
   })().catch(error => { if (error.code !== 'ENOENT') log.appendLine(error.message); return false; });
   initialize.then(restoreView => { if (restoreView || vscode.workspace.getConfiguration('inform').get('studio.openOnStartup', false)) return show(); }).catch(error => log.appendLine(error.message));
   return {
+    positionHeaderValues(uri, keys) {
+      const device = uri?.scheme === 'file' && project.deviceFor(uri.fsPath);
+      return device && vscode.workspace.isTrusted && !vscode.env.remoteName ? engineering.positionHeaderValues(device, keys) : {};
+    },
     ladderTarget(uri) {
       const device = uri?.scheme === 'file' && project.deviceFor(uri.fsPath);
       if (!device) return undefined;

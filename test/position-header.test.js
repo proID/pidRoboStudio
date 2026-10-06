@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { completePositionHeader, positionData, referencedPositions } = require('../src/position-header');
 const { positionHeaderOnSave } = require('../src/position-header-save');
+const { onlinePositionSource } = require('../src/position-header-online');
 
 const rect = ['///USER 2', '///TOOL 1', '///POSTYPE USER', '///RECTAN', '///RCONF 0,0,0,0,0,0,0,0'];
 const pulse = ['///TOOL 2', '///POSTYPE PULSE', '///PULSE'];
@@ -112,4 +113,53 @@ test('save uses live source text and only sources in the current device folder',
   assert.deepEqual(warnings, []);
   vscode.workspace.getConfiguration = () => ({ get: () => false });
   assert.equal(await positionHeaderOnSave(vscode, document, job(), scope), job());
+});
+
+test('online P040 reproduces screenshot units, tool, user and configuration', () => {
+  const sample = { quality: 'good', value: { type: 18, tool: 1, user: 1, figure: 0, extended: 0, axes: [400000, 296000, 140000, 1800000, 0, -900000, 0, 0] } };
+  const source = onlinePositionSource('P40', sample);
+  assert.ok(source.includes('P00040=400.000,296.000,140.000,180.0000,0.0000,-90.0000'));
+  assert.ok(source.includes('///USER 1\r\n///TOOL 1\r\n///POSTYPE USER\r\n///RECTAN'));
+  assert.ok(source.includes('///RCONF ' + Array(24).fill(0).join(',')));
+  const original = job([], ['MOVL P040 V=50']);
+  const historic = job([...rect, record.replace('P00030', 'P00040')]);
+  const result = completePositionHeader(original, [historic], [source]);
+  assert.deepEqual(result.unresolved, []);
+  assert.deepEqual(result.added, ['P40']);
+  assert.ok(result.text.includes('296.000,140.000'));
+  const existing = job([...rect, record.replace('P00030', 'P00040')], ['MOVL P040 V=50']);
+  assert.ok(completePositionHeader(existing, [], [source]).text.includes(record.replace('P00030', 'P00040')));
+});
+
+test('unsupported online metadata, unknown samples and nonzero extra axes are not exported', () => {
+  const value = { type: 18, tool: 1, user: 1, figure: 0, extended: 0, axes: [1, 2, 3, 4, 5, 6, 0, 0] };
+  for (const patch of [{ type: 20 }, { figure: 64 }, { extended: 1 }, { tool: undefined }, { user: 0 }, { axes: [1, 2, 3, 4, 5, 6, 7, 0] }]) {
+    assert.equal(onlinePositionSource('P40', { quality: 'good', value: { ...value, ...patch } }), undefined);
+  }
+  assert.equal(onlinePositionSource('P40', { quality: 'unknown', value }), undefined);
+  assert.equal(onlinePositionSource('BP40', { quality: 'good', value }), undefined);
+  for (const [figure, expected] of [[1, '0,0,1'], [2, '0,1,0'], [4, '1,0,0'], [8, '0,0,0,1'], [16, '0,0,0,0,1'], [32, '0,0,0,0,0,1']]) {
+    assert.ok(onlinePositionSource('P40', { quality: 'good', value: { ...value, figure } }).includes('///RCONF ' + expected + ',0'));
+  }
+  const source = onlinePositionSource('P0', { quality: 'good', value: { ...value, type: 0, axes: [1, -2, 3, 4, 5, 6, 0, 0] } });
+  assert.ok(source.includes('///POSTYPE PULSE\r\n///PULSE\r\nP00000=1,-2,3,4,5,6'));
+});
+
+test('save resolves online-only points without a JBI point record', async () => {
+  const path = require('node:path'), root = path.resolve('online-robot');
+  const uri = { scheme: 'file', fsPath: path.join(root, 'MAIN.JBI'), toString: () => 'main' };
+  const warnings = [];
+  const vscode = { workspace: { textDocuments: [], getConfiguration: () => ({ get: (_, fallback) => fallback }) }, window: { showWarningMessage: message => warnings.push(message) } };
+  const scope = { sourceFolder: () => ({ uri: { fsPath: root } }), findJobFiles: async () => [] };
+  const text = job([], ['MOVL P040 V=50']);
+  const values = { P40: { quality: 'good', value: { type: 18, tool: 1, user: 1, figure: 0, extended: 0, axes: [400000, 296000, 140000, 1800000, 0, -900000, 0, 0] } } };
+  const output = await positionHeaderOnSave(vscode, { uri, languageId: 'yaskawa-inform' }, text, scope, values);
+  assert.ok(output.includes('P00040=400.000,296.000,140.000'));
+  assert.deepEqual(warnings, []);
+  let requested;
+  const provided = await positionHeaderOnSave(vscode, { uri, languageId: 'yaskawa-inform' }, text, scope, async keys => { requested = keys; return values; });
+  assert.deepEqual(requested, ['P40']);
+  assert.equal(provided, output);
+  const otherGroup = text.replace('///GROUP1 RB1', '///GROUP1 RB2');
+  assert.equal(await positionHeaderOnSave(vscode, { uri, languageId: 'yaskawa-inform' }, otherGroup, scope, values), otherGroup);
 });
