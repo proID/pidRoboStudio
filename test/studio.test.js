@@ -1075,3 +1075,11 @@ test('Studio creates named data folders by default and opens project/robot docum
   assert.equal(h.calls.at(-1)[1].fsPath, path.join(f.root, 'Robots', 'Freier Name', 'Doks'));
   assert.equal(h.notices.length, 0);
 });
+
+test('published robot tile states include lamp definitions and per-device signal samples',async t=>{
+ const f=await fixture(t);await f.project.saveDevice({...device,id:'r2',folder:'robots/r2'});
+ const {SIGNAL_LAMPS}=require('../src/robot-signal-lamps');
+ const h=await workspaceHarness(t,{folders:[f.root],engineeringFactory:()=>({pause(){},reset(){},dispose(){},async handle(){},view(d){return {enabled:true,signalLampDefinitions:SIGNAL_LAMPS,sample:{quality:'good',signalLamps:SIGNAL_LAMPS.map(s=>({address:s.address,quality:'good',value:d.id==='r1'}))}};}})});
+ await h.show();const published=h.states.at(-1);assert.equal(published.liveDevices.length,2);
+ for(const item of published.liveDevices){assert.equal(item.engineering.signalLampDefinitions.length,14);assert.equal(item.engineering.signalLampDefinitions[0].address,'#20070');assert.ok(item.engineering.sample.signalLamps.every(v=>v.value===(item.id==='r1')));}
+});

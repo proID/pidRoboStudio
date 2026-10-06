@@ -74,7 +74,7 @@ function registerStudio(context, vscode) {
     const liveDevices = (project.data?.devices || []).map(device => {
       const connection = sessions.get(device.id)?.snapshot() || { state: 'offline', connected: false };
       const diagnostics = engineering.view(device), robot = robotTools.view(device);
-      return { id: device.id, connection, engineering: { enabled: diagnostics?.enabled, sample: diagnostics?.sample }, robot: { enabled: robot?.enabled, manual: robot?.manual, lastPose: robot?.lastPose, live: robot?.live } };
+      return { id: device.id, connection, engineering: { enabled: diagnostics?.enabled, sample: diagnostics?.sample, signalLampDefinitions: diagnostics?.signalLampDefinitions }, robot: { enabled: robot?.enabled, manual: robot?.manual, lastPose: robot?.lastPose, live: robot?.live } };
     });
     panel?.webview.postMessage({ type: 'state', state: { projectName: project.data?.name, root: project.root, devices: project.data?.devices || [], activeId: project.activeId, connection, liveDevices, busy, message, files, history, comparingFile, comparison: comparisons.get(project.activeId), plan: plans.get(project.activeId), engineering: engineering.view(project.device()), robot: robotTools.view(project.device()), mcp: mcp.view(), ...extra } });
   }

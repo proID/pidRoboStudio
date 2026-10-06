@@ -131,7 +131,7 @@ window.previewMessages = []; function acquireVsCodeApi() { return { getState: ()
   if (message.action === 'compare') { const device = demo.devices.find(d => d.id === demo.activeId); const files = demo.comparison.files.filter(f => !message.names?.length || message.names.includes(f.name)); const reason = name => device.archivedJobs?.includes(name) ? 'archived' : device.comparisonExcludedFiles?.includes(name) ? 'excluded' : undefined; demo.comparison.skipped = files.filter(f => reason(f.name)).map(f => ({name:f.name,reason:reason(f.name)})); demo.comparison.files = files.filter(f => !reason(f.name)); }
   if (message.action === 'compareFile') {
     delete demo.showTab; demo.busy = true; demo.comparingFile = message.name;
-    window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', state: JSON.parse(JSON.stringify(demo)) } }));
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', state: {...JSON.parse(JSON.stringify(demo)),liveDevices:demo.liveDevices?.map(item=>({id:item.id,connection:item.connection,robot:item.robot,engineering:{enabled:item.engineering.enabled,sample:item.engineering.sample,signalLampDefinitions:item.engineering.signalLampDefinitions}}))} } }));
     setTimeout(() => {
       const previous = demo.comparison || { id: 'preview-comparison', kind: 'compare', state: 'complete', types: [], files: [], skipped: [] };
       const entries = new Map(previous.files.map(item => [item.name, item]));

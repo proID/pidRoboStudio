@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix missing status lamps in real robot tiles by retaining their signal definitions in the published per-device webview state.
+
 - Add compact green status lamps for the 14 supplied PLC input signals to each robot tile, with distinct off/unknown states and two-byte read-only polling.
 
 - Preserve all User Frame definitions in selectors with explicit reasons for unsupported references, and tighten Live-Diagnose cards and spacing.
