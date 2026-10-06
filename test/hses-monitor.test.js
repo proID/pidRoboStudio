@@ -61,3 +61,15 @@ test('loopback demo integrates multiblock file reads and robot diagnosis, reject
   const monitor = new HsesMonitor({ host: '127.0.0.1', monitorPort: simulator.monitorPort });
   const sample = await monitor.sample(['I0', 'IN#(1)']); assert.equal(sample.quality, 'good'); assert.equal(sample.job.name, 'MAIN'); assert.equal(sample.system.model, 'Loopback');
 });
+
+test('robot tile lamps read the 14 received CIO inputs from exactly two read-only bytes',async t=>{
+ const requests=[];const monitor=await server(t,(request,send)=>{requests.push(request);const command=request.readUInt16LE(24),index=request.readUInt16LE(26);let data;if(command===0x78){assert.ok([2007,2008].includes(index));data=Buffer.from([index===2007?0x55:0xa5]);}else if(command===0x72)data=Buffer.alloc(8);else if(command===0x73)data=Buffer.alloc(44);else if(command===0x89)data=Buffer.alloc(48);else throw Error('Unexpected command');send(reply(request,data));});
+ const {SIGNAL_LAMPS}=require('../src/robot-signal-lamps'),sample=await monitor.sample([],undefined,{signalLamps:true});assert.equal(sample.signalLamps.length,14);assert.equal(sample.quality,'good');assert.deepEqual(requests.filter(r=>r.readUInt16LE(24)===0x78).map(r=>r.readUInt16LE(26)),[2007,2008]);
+ for(const lamp of sample.signalLamps){const d=SIGNAL_LAMPS.find(s=>s.address===lamp.address);assert.equal(lamp.value,!!((d.index===2007?0x55:0xa5)&(1<<d.bit)));assert.equal(lamp.quality,'good');}
+ assert.ok(!sample.signalLamps.some(s=>['#20077','#20081'].includes(s.address)));assert.ok(requests.every(r=>r.length===32&&[0x01,0x0e].includes(r[29])));
+});
+test('lamp byte failures stay unknown without inventing OFF and aborts propagate',async()=>{
+ const {readSignalLamps}=require('../src/robot-signal-lamps');const monitor={watch:async item=>{if(item.index===2007)throw Error('Read unavailable');return 255;}};
+ const values=await readSignalLamps(monitor);assert.ok(values.filter(v=>v.address.startsWith('#2007')).every(v=>v.quality==='unknown'&&v.value===undefined));assert.ok(values.filter(v=>v.address.startsWith('#2008')).every(v=>v.quality==='good'&&v.value===true));
+ const abort=new AbortController();await assert.rejects(readSignalLamps({watch:async()=>{abort.abort();throw Error('Cancelled');}},abort.signal),/Cancelled/);
+});

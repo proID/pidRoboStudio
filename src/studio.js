@@ -24,7 +24,7 @@ function registerStudio(context, vscode) {
     const visible = !!panel && panel.visible !== false && vscode.workspace.isTrusted && !vscode.env.remoteName;
     const active = ['diagnostics','robot'].includes(visibleTab) && visible;
     const devices = visibleTab === 'robot' ? project.data?.devices || [] : project.device();
-    engineering.setVisible?.(devices, active);
+    engineering.setVisible?.(devices, active, {signalLamps:visibleTab==='robot'});
     engineering.setCatalogVisible?.(project.device(), ['variables', 'ios'].includes(visibleTab) && panel?.visible !== false, visibleTab);
     const viewer = ['robot','positions'].includes(visibleTab) && visible;
     robotTools.setVisible?.(project.data?.devices || [], viewer);

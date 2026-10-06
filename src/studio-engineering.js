@@ -6,6 +6,7 @@ const { symbolAddress, symbolWrite, readSymbol } = require('./symbol-values');
 const { writableWatches, prepareWatchWrites } = require('./watch-write');
 const { atomicJson } = require('./studio-project');
 const { randomUUID } = require('node:crypto');
+const {SIGNAL_LAMPS}=require('./robot-signal-lamps');
 const { HsesMonitor, watchList } = require('./hses-monitor');
 const { StudioStore, exportArchive, importArchive, restoreArchiveBaselines } = require('./studio-store');
 const { inspectProject, pathPreview, semanticDiff } = require('./studio-analysis');
@@ -28,12 +29,12 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
   function stopCatalog(state) { state.catalogGeneration = (state.catalogGeneration || 0) + 1; state.catalogVisible = false; state.catalogKeys = []; state.symbolValues = {}; }
   function pause(device) { pauseDiagnostics(device); for (const [id, state] of states) if (!device || id === device.id) stopCatalog(state); }
   function reset() { pause(); states.clear(); }
-  function setVisible(device, visible) {
+  function setVisible(device, visible, {signalLamps=false} = {}) {
     if (!visible) { pauseDiagnostics(); return; }
     const devices = (Array.isArray(device) ? device : [device]).filter(d => d && session(d).connected);
     const ids = new Set(devices.map(d => d.id));
     for (const [id, state] of states) if (state.enabled && !ids.has(id)) pauseDiagnostics(state.device);
-    for (const d of devices) { const state = get(d); if (!state.enabled) { state.enabled = true; state.next = 0; } }
+    for (const d of devices) { const state = get(d);state.signalLamps=signalLamps; if (!state.enabled) { state.enabled = true; state.next = 0; } }
   }
   function setCatalogVisible(device, visible, tab) {
     for (const [id, state] of states) if ((!visible || id !== device?.id) && state.catalogVisible) stopCatalog(state);
@@ -57,14 +58,14 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
     const state = get(device); const sample = state.sample?.finished && Date.now() - Date.parse(state.sample.finished) > Math.max(5000, pollInterval(monitorInterval(),1000)*3) ? unknown('Werte veraltet') : state.sample;
     const intervalMs = pollInterval(monitorInterval(), 1000);
     const symbolValues = Object.fromEntries(Object.entries(state.symbolValues || {}).map(([key, value]) => [key, now() - Date.parse(value.at) > Math.max(5000, intervalMs * 3) ? { ...value, quality: 'unknown', reason: 'Wert veraltet' } : value]));
-    return { enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbolValues, symbolPolling: { enabled: !!state.catalogVisible && !!session(device).connected, count: state.catalogKeys?.length || 0, intervalMs }, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
+    return { signalLampDefinitions:SIGNAL_LAMPS, enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbolValues, symbolPolling: { enabled: !!state.catalogVisible && !!session(device).connected, count: state.catalogKeys?.length || 0, intervalMs }, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
   }
   async function sample(device, background = false) {
     const state = get(device), generation = epoch, deviceGeneration = state.generation, root = project.root, start = Date.now(), intervalMs = pollInterval(monitorInterval(),1000);
     const current = () => generation === epoch && deviceGeneration === state.generation && project.root === root && session(device).connected;
     state.next = start + intervalMs;
     try {
-      const result = await session(device).run('Live-Diagnose lesen', (_, signal) => state.monitor.sample(state.watches, signal), { background });
+      const result = await session(device).run('Live-Diagnose lesen', (_, signal) => state.monitor.sample(state.watches, signal, {signalLamps:!!state.signalLamps}), { background });
       if (!current()) return;
       let aliases = {};
       try { aliases = JSON.parse(await fs.readFile(path.join(project.folder(device), '.inform-symbols.json'), 'utf8')); } catch { /* Optional names. */ }

@@ -19,7 +19,7 @@ const state = {
   projectName: 'Engineering-Demo', root: 'C:\\Projekte\\Anlage 01', activeId: 'r1', busy: false,
   devices: [{ id: 'r1', name: 'Roboter 1', host: '192.0.2.10', port: 10041, profile: 'yrc1000micro', folder: 'Robots/Roboter 1/Data', readOnly: true }, { id: 'r2', name: 'Roboter 2', host: '192.0.2.11', port: 10041, profile: 'yrc1000', folder: 'Robots/Roboter 2/Data', readOnly: true }],
   files: [{ name: 'MAIN.JBI' }, { name: 'HANDLING.JBI' }, { name: 'VARNAME.DAT' }],
-  engineering: { writableWatches: ['B9', 'I0'], watches: ['B9', 'I0', 'IN#(1)'], inspection: { jobs, positions: jobs.flatMap(j => j.positions.map(p => ({ ...p, job: j.name, file: j.filename }))), definitions: [] }, projection: pathPreview(jobs.find(j => j.name === 'PATH')), sample: { quality: 'unknown', values: [] }, help: [{ title: 'WAIT', text: 'Beobachtete Operanden mit Zeitstempel.', source: 'Demo' }] },
+  engineering: { signalLampDefinitions:require('../src/robot-signal-lamps').SIGNAL_LAMPS, writableWatches: ['B9', 'I0'], watches: ['B9', 'I0', 'IN#(1)'], inspection: { jobs, positions: jobs.flatMap(j => j.positions.map(p => ({ ...p, job: j.name, file: j.filename }))), definitions: [] }, projection: pathPreview(jobs.find(j => j.name === 'PATH')), sample: { quality: 'unknown', values: [] }, help: [{ title: 'WAIT', text: 'Beobachtete Operanden mit Zeitstempel.', source: 'Demo' }] },
   connection: { state: 'offline', lastSeen: null }, history: [], message: 'UI-Test mit simulierten Daten · Kein Roboterzugriff'
 };
 state.engineering.symbols = { warnings: [], rows: [

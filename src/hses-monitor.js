@@ -6,6 +6,7 @@ const dgram = require('node:dgram');
 const net = require('node:net');
 const { controllerError } = require('./hses-errors');
 const { TextDecoder } = require('node:util');
+const {readSignalLamps}=require('./robot-signal-lamps');
 const COMMANDS = new Set([0x70, 0x72, 0x73, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x89]);
 const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const string = (bytes, trim = true) => { const text = new TextDecoder('shift_jis').decode(bytes).replace(/\0.*$/s, ''); return trim ? text.trimEnd() : text; };
@@ -97,7 +98,7 @@ class HsesMonitor {
     if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('Ungültiger numerischer Watchwert.');
     return value;
   }
-  async sample(keys = [], signal) {
+  async sample(keys = [], signal, {signalLamps=false} = {}) {
     const watches = watchList(keys);
     const result = { at: new Date().toISOString(), quality: 'good', values: [], errors: {} };
     for (const kind of ['status', 'job', 'system', 'alarm']) {
@@ -109,6 +110,7 @@ class HsesMonitor {
       try { result.values.push({ key: item.key, value: await this.watch(item, signal), quality: 'good', at: new Date().toISOString() }); }
       catch (error) { if (signal?.aborted || !error.controller) throw error; result.values.push({ key: item.key, quality: 'unknown', error: error.message, at: new Date().toISOString() }); result.quality = 'partial'; }
     }
+    if(signalLamps){result.signalLamps=await readSignalLamps(this,signal);if(result.signalLamps.some(v=>v.quality!=='good'))result.quality='partial';}
     result.finished = new Date().toISOString(); return result;
   }
 }

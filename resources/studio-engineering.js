@@ -318,10 +318,11 @@
         const timing=el('p',undefined,'hint'),error=el('p',undefined,'error'),modes=el('div',undefined,'actions robot-pose-modes'),follow=el('button','Live folgen'),manual=el('button','Modell bewegen'),swatch=el('span',undefined,'robot-color');
         follow.dataset.robotFollow=item.id;manual.dataset.robotManual=item.id;
         follow.onclick=()=>lastContext.send('robotMode',{id:item.id,manual:false});manual.onclick=()=>lastContext.send('robotMode',{id:item.id,manual:true});
+        const lamps=el('div');lamps.className='robot-signal-lamps';lamps.setAttribute('aria-label','Empfangene Eingangssignale');
         const positionHost=el('div');positionHost.className='robot-position-host';
         const jogHost=el('div');jogHost.className='robot-jog-host';
-        modes.append(el('span','3D-Pose'),follow,manual);header.append(swatch,name,connection);root.append(header,metrics,timing,positionHost,modes,jogHost,error);
-        card={root,name,connection,values,timing,error,follow,manual,swatch,jogHost,positionHost};liveCards.set(item.id,card);
+        modes.append(el('span','3D-Pose'),follow,manual);header.append(swatch,name,connection);root.append(header,metrics,timing,lamps,positionHost,modes,jogHost,error);
+        card={root,name,connection,values,timing,error,follow,manual,swatch,jogHost,positionHost,lamps,lampRows:new Map()};liveCards.set(item.id,card);
       }
       if(card.root.parentNode!==host)host.append(card.root);
       const connected=item.connection?.connected??item.connection?.state==='online',data=item.engineering||{},sample=data.sample||{};
@@ -337,6 +338,13 @@
       text(card.connection,!connected?'Offline':item.connection?.state==='online'?'Verbunden':'Keine aktuellen Werte');card.connection.className='badge '+(item.connection?.state||'offline');
       [status?(status.teach?'TEACH':status.play?'PLAY':'Unbekannt'):'Unbekannt',status?(status.running?'Läuft':'Steht'):'Unbekannt',status?pretty(status.servo):'Unbekannt',job?.name||'Unbekannt',job?.line??'—',status?(status.alarm?`${sample.alarm?.code??'Aktiv'} ${sample.alarm?.message||''}`:'Kein Alarm'):'Unbekannt'].forEach((value,i)=>text(card.values[i],value));
       text(card.timing,`${data.enabled?'Diagnose aktiv':'Diagnose angehalten'} · ${fresh?timestamp(sample.finished||sample.at):'Keine aktuellen Werte'} · ${manual?'Modellpose':item.robot?.enabled?'Live-Achsen aktiv':'Live-Nachführung wartet'}`);
+      const definitions=data.signalLampDefinitions||[],lampIds=new Set(definitions.map(s=>s.address));
+      for(const [address,row]of card.lampRows)if(!lampIds.has(address)){row.root.remove();card.lampRows.delete(address);}
+      card.lamps.hidden=!definitions.length;
+      for(const definition of definitions){let row=card.lampRows.get(definition.address);if(!row){const root=el('div',undefined,'robot-signal'),lamp=el('span',undefined,'signal-lamp'),label=el('span',definition.label);lamp.setAttribute('role','img');root.dataset.signal=definition.address;root.append(lamp,label);row={root,lamp,label};card.lampRows.set(definition.address,row);card.lamps.append(root);}
+        const value=sample.signalLamps?.find(v=>v.address===definition.address),valid=fresh&&value?.quality==='good'&&typeof value.value==='boolean'&&Date.now()-Date.parse(value.at)<Math.max(5000,(sample.intervalMs||1000)*3),status=valid?(value.value?'EIN':'AUS'):'Unbekannt';
+        row.lamp.className='signal-lamp '+(valid?(value.value?'on':'off'):'unknown');row.lamp.textContent=valid?'':'?';row.lamp.setAttribute('aria-label',definition.label+': '+status);row.root.title=definition.label+' · Eingang '+definition.address+' · '+status+(value?.error?' · '+value.error:'');
+      }
       text(card.error,[item.connection?.error,...Object.values(sample.errors||{})].filter(Boolean).join(' · '));card.error.hidden=!card.error.textContent;
     }
   }
@@ -506,5 +514,5 @@
     staticNode=root.firstChild;
     if (focus) { const node = document.getElementById(focus.id); if (node) { node.focus({ preventScroll: true }); if (typeof node.setSelectionRange === 'function' && focus.start !== null) node.setSelectionRange(focus.start, focus.end); } }
   }
-  window.pidEngineering = { render, positionHost: id => liveCards.get(id)?.positionHost, jogHost: id => liveCards.get(id)?.jogHost, expireValues: () => { if (catalogView && lastContext) catalogView.updateValues(lastContext.state); } };
+  window.pidEngineering = { render, positionHost: id => liveCards.get(id)?.positionHost, jogHost: id => liveCards.get(id)?.jogHost, expireValues: () => { if(lastContext?.tab==='robot'){const host=lastContext.root.querySelector('[data-robot-live]');if(host)renderLiveCards(host,lastContext.state);} if (catalogView && lastContext) catalogView.updateValues(lastContext.state); } };
 })();
