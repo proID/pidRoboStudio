@@ -17,7 +17,7 @@ test('controller exports decode cubes from micrometers, TCP in mm/degrees, hull 
 });
 test('empty, unsupported, truncated, duplicate and malformed definitions cannot silently become geometry',()=>{
  for(const [name,bad]of [['CUBEINTF.CND',cube.replace('3,1,1','0,1,1')],['TOOL.CND',tool.replace('250.000','NaN')],['TOOLINTF.DAT',hull.replace('70,40','-1,40')],['UFRAME.CND',frame.replace('1,16,0','2,16,0')]]){
-  const files=fixtureFiles();files.set(name,Buffer.from(bad));const data=parseGeometry(files);assert.equal(data.warnings.length,1);assert.equal(data[{ 'CUBEINTF.CND':'cubes','TOOL.CND':'tools','TOOLINTF.DAT':'toolInterference','UFRAME.CND':'frames'}[name]].length,0);
+  const files=fixtureFiles();files.set(name,Buffer.from(bad));const data=parseGeometry(files);assert.equal(data.warnings.length,1);if(name==='UFRAME.CND'){assert.equal(data.frames.length,1);assert.match(data.frames[0].reason,/Basisbezug/);}else assert.equal(data[{ 'CUBEINTF.CND':'cubes','TOOL.CND':'tools','TOOLINTF.DAT':'toolInterference'}[name]].length,0);
  }
  assert.ok(parseGeometry(new Map([['TOOL.CND',Buffer.from(tool+tool)]])).warnings.length);assert.ok(parseGeometry(new Map([['TOOLINTF.DAT',Buffer.from(hull.slice(0,80))]])).warnings.length);
  const empty=cube.replace('600000,400000,-400000','0,0,0');assert.equal(parseGeometry(new Map([['CUBEINTF.CND',Buffer.from(empty)]])).cubes.length,0);
@@ -148,4 +148,9 @@ test('controller overlays follow a placed robot basis exactly once, including ro
  assert.ok(Math.abs(tcp.matrix.elements[12]-1)<1e-12);assert.ok(Math.abs(tcp.matrix.elements[14]-1.25)<1e-12);
  world.updateMatrixWorld(true);const expected=new ui.THREE.Vector3(1,0,1.25).applyMatrix4(ui.scene.matrixWorld),actual=new ui.THREE.Vector3().setFromMatrixPosition(tcp.matrixWorld);assert.ok(actual.distanceTo(expected)<1e-12);
  ui.tool.position.x=2;ui.editor.pose();assert.ok(Math.abs(tcp.matrix.elements[12]-2)<1e-12);
+});
+
+test('all User Frame names stay discoverable even when a frame reference or BUSER is unsupported',()=>{
+ const exports=frame+frame.replace('//UFRAME 1','//UFRAME 5').replace('Workpiece','Dustbin').replace('1,16,0','0,0,0')+frame.replace('//UFRAME 1','//UFRAME 7').replace('Workpiece','Missing').replace('////BUSER 1000,0,500,0,0,90','');
+ const result=parseGeometry(new Map([['UFRAME.CND',Buffer.from(exports)]]));assert.deepEqual(result.frames.map(f=>f.id),[1,5,7]);assert.equal(result.frames[1].name,'Dustbin');assert.match(result.frames[1].reason,/0,0,0/);assert.match(result.frames[2].reason,/BUSER/);assert.equal(result.frames[0].reason,undefined);
 });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve all User Frame definitions in selectors with explicit reasons for unsupported references, and tighten Live-Diagnose cards and spacing.
+
 - Add compact Joint / World / User Frame position readouts to each Live-Diagnose robot tile and move fit/cube-loading controls below the 3D viewer.
 
 - Gespeicherte Joint-Positionen lassen sich bei verbundenem Roboter über YMConnect ohne manuelle Pulszuordnung ins lokale 3D-Modell übernehmen.

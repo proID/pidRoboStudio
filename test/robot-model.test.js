@@ -81,6 +81,7 @@ test('forward kinematics uses URDF ZYX and mimic; inverse returns converged and 
  assert.deepEqual(livePosition(sample,model,geometry,'world').values.slice(0,3),[400,0,100]);
  const user=livePosition(sample,model,geometry,'user',7);assert.ok(Math.abs(user.values[0])<1e-9);assert.ok(Math.abs(user.values[1]+300)<1e-9);assert.ok(Math.abs(user.values[5]+90)<1e-9);
  assert.throws(()=>livePosition(sample,model,geometry,'user',8),/User Frame/);
+ assert.throws(()=>livePosition(sample,model,{...geometry,frames:[{id:5,pose:[0,0,0,0,0,0],reason:'Basisbezug ungeklärt'}]},'user',5),/Basisbezug/);
  assert.throws(()=>livePosition({...sample,tool:undefined},model,geometry,'world'),/Werkzeug/);
  assert.throws(()=>livePosition({...sample,at:'2000-01-01'},model,geometry),/aktuellen/);
  assert.throws(()=>livePosition({...sample,quality:'unknown'},model,geometry),/aktuellen/);

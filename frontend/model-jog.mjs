@@ -49,6 +49,7 @@ export function jogReference(model,values,geometry,toolId,frame='base'){
   else if(frame.startsWith('user:')){
     const user=geometry?.frames?.find(f=>'user:'+f.id===frame);
     if(!user)throw new Error('User Frame nicht geladen.');
+    if(user.reason)throw new Error('User Frame '+user.id+': '+user.reason);
     reference=base.clone().multiply(geometryPose(user.pose));
   }else if(frame!=='base')throw new Error('Unbekannter Koordinatenbezug.');
   return {...frames,reference};

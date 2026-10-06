@@ -26,7 +26,7 @@ export function createProjectCubes(scene,send){
       try{if(item.model){const frames=forward(item.model,poses.get(item.id)||{}),link=settings.baseLink||(item.model.links.includes('base')?'base':'');if(frames.has(link))basis=(placements.get(item.id)?.clone()||geometryPose([...item.position,...item.rotation])).multiply(frames.get(link)).multiply(geometryPose(settings.basePose));}}
       catch(error){warning=error.message;}
       let visible=0;
-      for(const group of object.group.children){const cube=group.userData.cube,frame=settings.cubeFrames?.[cube.id]??cube.frame,user=geometry.frames?.find(f=>'user:'+f.id===frame);group.visible=!!basis&&(frame==='base'||!!user);if(group.visible){group.matrix.copy(basis);if(user)group.matrix.multiply(geometryPose(user.pose));visible++;}}
+      for(const group of object.group.children){const cube=group.userData.cube,frame=settings.cubeFrames?.[cube.id]??cube.frame,user=geometry.frames?.find(f=>!f.reason&&'user:'+f.id===frame);group.visible=!!basis&&(frame==='base'||!!user);if(group.visible){group.matrix.copy(basis);if(user)group.matrix.multiply(geometryPose(user.pose));visible++;}}
       object.group.updateMatrixWorld(true);row.name.textContent=`${item.name} · ${visible}/${geometry.cubes?.length||0} Cubes`;
       row.root.title=[geometry.source,geometry.at,warning,visible<object.group.children.length?'Cube-Bezug fehlt':undefined].filter(Boolean).join(' · ');
     }

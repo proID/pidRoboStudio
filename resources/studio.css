@@ -293,3 +293,19 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 .live-position-values dd { margin:0; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .live-position-note { margin:4px 0 0; height:16px; line-height:16px; font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .project-scene>.robot-viewport { margin-bottom:8px; }
+
+/* Compact robot diagnosis: fixed card width and dense label/value rows. */
+.robot-diagnostic-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),400px)); gap:8px; justify-content:start; }
+.robot-diagnostic-card { padding:8px; }
+.robot-diagnostic-heading { margin-bottom:6px; gap:4px; }
+.robot-diagnostic-heading button,.robot-pose-modes button { padding:3px 6px; min-height:24px; font-size:11px; }
+.robot-diagnostic-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px; }
+.robot-diagnostic-metrics>div { display:flex; align-items:baseline; gap:5px; min-width:0; }
+.robot-diagnostic-metrics dt { margin:0; font-size:10px; flex-shrink:0; }
+.robot-diagnostic-metrics dd { font-size:12px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.robot-diagnostic-card>.hint { margin:4px 0 0; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.robot-diagnostic-card .robot-pose-modes { margin:4px 0 0; padding-top:4px; gap:4px; }
+.live-position { margin-top:4px; padding-top:4px; }
+.live-position-toolbar { height:24px; gap:4px; }
+.live-position-values { margin-top:3px; gap:2px 6px; }
+.live-position-note { margin-top:2px; }

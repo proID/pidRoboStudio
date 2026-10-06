@@ -36,7 +36,7 @@ export function createControllerOverlays(scene,robot,model,send,options={}){
  function visibility(){cubes.visible=options.cubes!==false&&config.cubes!==false;tcp.visible=config.tcp!==false&&!!tcp.userData.valid;hull.visible=config.toolInterference!==false&&!!hull.userData.valid;}
  function drawCubes(){
   clear(cubes);const basis=reference(config.baseLink,config.basePose),warnings=[];
-  for(const c of data?.cubes||[]){if(config.hiddenCubes?.includes(c.id))continue;const frame=config.cubeFrames?.[c.id]??c.frame;const user=(data.frames||[]).find(f=>'user:'+f.id===frame);
+  for(const c of data?.cubes||[]){if(config.hiddenCubes?.includes(c.id))continue;const frame=config.cubeFrames?.[c.id]??c.frame;const user=(data.frames||[]).find(f=>!f.reason&&'user:'+f.id===frame);
    if(!basis||!frame||(frame!=='base'&&!user)){warnings.push('Cube '+c.id+': Bezug fehlt');continue;}
    const group=new THREE.Group(),size=c.max.map((n,i)=>(n-c.min[i])/1000),center=c.max.map((n,i)=>(n+c.min[i])/2000),geometry=new THREE.BoxGeometry(...size),mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xffb64f,transparent:true,opacity:0.12,depthWrite:false,side:THREE.DoubleSide}));mesh.position.set(...center);const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geometry),new THREE.LineBasicMaterial({color:0xffb64f}));edges.position.copy(mesh.position);group.add(mesh,edges);group.name='cube-'+c.id;group.userData={id:c.id,name:c.name,frame};group.matrix.copy(basis);if(user)group.matrix.multiply(poseMatrix(user.pose));group.matrixAutoUpdate=false;cubes.add(group);
   }

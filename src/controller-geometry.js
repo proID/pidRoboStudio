@@ -63,11 +63,14 @@ function parseGeometry(files) {
     data.toolInterference.push({ id:r.id, segments });
   });
   parse('UFRAME.CND', 'UFRAME', r => {
-    const user=r.metadata.find(n=>n.startsWith('////BUSER '));
-    if (!user) throw new Error('Kartesischer BUSER-Bezug fehlt.');
-    const basic=r.metadata.find(n=>n.startsWith('///BASICFRM '));
-    if (basic && basic !== '///BASICFRM 1,16,0') throw new Error('User-Frame mit zusätzlichem Basis-/Gruppenbezug nicht automatisch darstellbar.');
-    data.frames.push({id:r.id,name:r.name,pose:numbers(user.slice(10),6)});
+    const item={id:r.id,name:r.name};data.frames.push(item);
+    try {
+      const user=r.metadata.find(n=>n.startsWith('////BUSER '));
+      if(!user)throw new Error('Kartesischer BUSER-Bezug fehlt.');
+      item.pose=numbers(user.slice(10),6);
+      const basic=r.metadata.find(n=>n.startsWith('///BASICFRM '));
+      if(basic){item.basic=numbers(basic.slice(12),3);if(item.basic.join(',')!=='1,16,0')throw new Error('Basisbezug '+item.basic.join(',')+' nicht bestätigt.');}
+    }catch(error){item.reason=error.message;throw error;}
   });
   return data;
 }
