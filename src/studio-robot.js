@@ -29,9 +29,11 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
   function reset(){pause();states.clear();}
   function setManual(d,manual){const s=get(d),sample=s.live;s.manual=manual;if(manual){pause(d);if(['good','paused'].includes(sample?.quality))s.live={...sample,quality:'paused',reason:'Messwerte angehalten · Modellpose lokal bearbeitbar'};}}
   function view(d){if(!d)return {};const s=get(d);return {catalog:CATALOG,model:s.model?{id:s.model.id,name:s.model.name,joints:s.model.joints,mapping:s.model.mapping}:undefined,manual:s.manual,lastPose:s.lastPose,enabled:s.enabled,live:s.live?.quality==='good'&&s.live?.at&&Date.now()-Date.parse(s.live.at)>Math.max(5000,pollInterval(poseInterval(),500)*3)?{...s.live,quality:'unknown',reason:'Livewerte veraltet'}:s.live,result:s.result};}
-  async function loadProjectScene(d){const root=project.root,generation=epoch,scene=await readProjectScene(project);if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotProjectScene',deviceId:d.id,root,scene});}
+  function geometryScope(d){return JSON.stringify([project.root,d.id,d.host,d.port,d.profile,d.folder]);}
+  function usesLocalGeometry(d){return get(d).geometryLocal===geometryScope(d);}
+  async function loadProjectScene(d){const root=project.root,generation=epoch,localGeometryIds=new Set(project.data.devices.filter(usesLocalGeometry).map(d=>d.id)),scene=await readProjectScene(project,localGeometryIds);if(project.root===root&&epoch===generation&&project.activeId===d.id)post({type:'robotProjectScene',deviceId:d.id,root,scene});}
   async function loadScene(d){post({type:'robotScene',deviceId:d.id,root:project.root,scene:await readScene(project.folder(d))});}
-  async function loadGeometry(d,local=false){post({type:'robotGeometry',deviceId:d.id,root:project.root,geometry:await geometry.readGeometry(project.folder(d),d,local)});}
+  async function loadGeometry(d,local=usesLocalGeometry(d)){post({type:'robotGeometry',deviceId:d.id,root:project.root,geometry:await geometry.readGeometry(project.folder(d),d,local)});}
   async function load(d){
     const s=get(d),root=project.root,generation=epoch;let model,error;
     try{model=await readModel(project.folder(d));}catch(e){error=e.message;}
@@ -113,12 +115,12 @@ function createRobotTools({project,vscode,context,session,service,publish,busy,r
         break;
       }
       case 'robotLoad':await load(d);await loadScene(d);await loadGeometry(d);break;
-      case 'robotGeometryLocal':await loadProjectScene(d);await loadGeometry(d,true);break;
+      case 'robotGeometryLocal':get(d).geometryLocal=geometryScope(d);await loadProjectScene(d);await loadGeometry(d);break;
       case 'robotGeometryRead':{
         requireOnline(session(d));const generation=epoch;
         const files=await session(d).run('Cube- und Tool-Geometrie lesen',(client,signal)=>geometry.downloadGeometry(client,signal));
         if(generation!==epoch||project.activeId!==d.id)break;
-        await geometry.saveSnapshot(project.folder(d),files,d,new Date().toISOString());await loadGeometry(d);await loadProjectScene(d);break;
+        await geometry.saveSnapshot(project.folder(d),files,d,new Date().toISOString());get(d).geometryLocal=false;await loadGeometry(d);await loadProjectScene(d);break;
       }
       case 'robotGeometrySettings':await geometry.saveSettings(project.folder(d),input.settings);await loadProjectScene(d);await loadGeometry(d);break;
       case 'robotCubesLoad':await loadProjectScene(d);await loadGeometry(d);break;

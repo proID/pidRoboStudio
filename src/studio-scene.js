@@ -94,14 +94,14 @@ function robotPlacement(input = {}) {
   const p = placement({position:input.position,rotation:input.rotation});
   return {position:p.position,rotation:p.rotation};
 }
-async function readProjectScene(project) {
+async function readProjectScene(project, localGeometryDeviceIds = new Set()) {
   const data = await readScene(project.root);
   const robots = [];
   for (const [index, device] of project.data.devices.entries()) {
     const saved = data.robots?.find(r => r.id === device.id);
     const item = {id:device.id,name:device.name,included:saved?.included ?? (data.robots === undefined && device.id === project.activeId),...robotPlacement(saved || {position:[index*2000,0,0]})};
     // Geometry belongs to the project robot, even when its mesh is hidden.
-    try { item.geometry = await require('./controller-geometry').readGeometry(project.folder(device),device); }
+    try { item.geometry = await require('./controller-geometry').readGeometry(project.folder(device),device,localGeometryDeviceIds.has(device.id)); }
     catch (error) { item.geometryError = error.message; }
     if (item.included || item.geometry?.cubes?.length) {
       try { item.model = await require('./robot-model').readModel(project.folder(device)); if (!item.model) item.error='Kein Robotermodell eingerichtet. Gerät auswählen und ein Modell importieren.'; }

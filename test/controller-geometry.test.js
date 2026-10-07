@@ -33,7 +33,7 @@ test('HSES geometry reads use loopback file listing/download only and never over
  const root=await directory(t),sim=await startSimulator({filePort:0,monitorPort:0,fileFixtures:fixtureFiles()});t.after(()=>sim.close());
  const d={id:'r',host:'127.0.0.1',port:sim.filePort,monitorPort:sim.monitorPort,readOnly:true},client=new HsesClient({...d,timeoutMs:100,retries:0}),posts=[];
  const studio=createRobotTools({project:{root,activeId:'r',data:{devices:[d]},device:()=>d,folder:()=>root},vscode:{window:{}},context:{},session:()=>({connected:true,run:async(_,fn)=>fn(client,new AbortController().signal)}),service:()=>({storage:root}),post:m=>posts.push(m),publish(){},requireOnline(){},busy:()=>true});t.after(()=>studio.dispose());
- await fs.writeFile(path.join(root,'TOOL.CND'),'local unsaved-source stand-in');await studio.handle({action:'robotGeometryRead'},d);assert.equal(posts.at(-1).type,'robotProjectScene');assert.equal(posts.at(-1).scene.robots[0].geometry.tools[0].pose[2],250);assert.equal(posts.find(p=>p.type==='robotGeometry').geometry.tools[0].pose[2],250);assert.equal(await fs.readFile(path.join(root,'TOOL.CND'),'utf8'),'local unsaved-source stand-in');assert.equal(sim.requests.length,0);
+ await fs.writeFile(path.join(root,'TOOL.CND'),'local unsaved-source stand-in');await studio.handle({action:'robotGeometryLocal'},d);posts.length=0;await studio.handle({action:'robotGeometryRead'},d);assert.equal(posts.find(p=>p.type==='robotGeometry').geometry.source,'HSES-Snapshot');assert.equal(posts.at(-1).type,'robotProjectScene');assert.equal(posts.at(-1).scene.robots[0].geometry.tools[0].pose[2],250);assert.equal(posts.find(p=>p.type==='robotGeometry').geometry.tools[0].pose[2],250);assert.equal(await fs.readFile(path.join(root,'TOOL.CND'),'utf8'),'local unsaved-source stand-in');assert.equal(sim.requests.length,0);
  const controller=new AbortController();controller.abort();await assert.rejects(downloadGeometry(client,controller.signal));
  await assert.rejects(downloadGeometry({list:async()=>[]},new AbortController().signal),/Keine/);
 });
@@ -153,4 +153,24 @@ test('controller overlays follow a placed robot basis exactly once, including ro
 test('all User Frame names stay discoverable even when a frame reference or BUSER is unsupported',()=>{
  const exports=frame+frame.replace('//UFRAME 1','//UFRAME 5').replace('Workpiece','Dustbin').replace('1,16,0','0,0,0')+frame.replace('//UFRAME 1','//UFRAME 7').replace('Workpiece','Missing').replace('////BUSER 1000,0,500,0,0,90','');
  const result=parseGeometry(new Map([['UFRAME.CND',Buffer.from(exports)]]));assert.deepEqual(result.frames.map(f=>f.id),[1,5,7]);assert.equal(result.frames[1].name,'Dustbin');assert.match(result.frames[1].reason,/0,0,0/);assert.match(result.frames[2].reason,/BUSER/);assert.equal(result.frames[0].reason,undefined);
+});
+
+
+test('local geometry load renders every local cube instead of the older controller snapshot',async t=>{
+ const root=await directory(t),{StudioProject}=require('../src/studio-project'),{readProjectScene}=require('../src/studio-scene');
+ const project=new StudioProject();await project.create(root,'Local cubes');
+ await project.saveDevice({id:'r',name:'Robot',host:'192.0.2.1',profile:'yrc1000',folder:'robots/r'});
+ const device=project.device(),folder=project.folder(),local=fixtureFiles();
+ local.set('CUBEINTF.CND',Buffer.from(cube+cube.replace('//CUBEINTF 1','//CUBEINTF 2')));
+ for(const [name,bytes]of local)await fs.writeFile(path.join(folder,name),bytes);
+ await saveSnapshot(folder,fixtureFiles(),device,'2026-10-06T00:00:00Z');
+ const posts=[],studio=createRobotTools({project,vscode:{window:{}},context:{},session:()=>({connected:false}),post:m=>posts.push(m),publish(){},busy:()=>false});t.after(()=>studio.dispose());
+ await studio.handle({action:'robotGeometryLocal'},device);
+ const scene=posts.find(p=>p.type==='robotProjectScene').scene,geometry=posts.find(p=>p.type==='robotGeometry').geometry;
+ assert.equal(scene.robots[0].geometry.source,'Projektdateien');assert.deepEqual(scene.robots[0].geometry.cubes.map(c=>c.id),[1,2]);
+ assert.deepEqual(geometry.cubes.map(c=>c.id),[1,2]);
+ posts.length=0;await studio.handle({action:'robotCubesLoad'},device);
+ assert.deepEqual(posts.find(p=>p.type==='robotProjectScene').scene.robots[0].geometry.cubes.map(c=>c.id),[1,2]);
+ assert.equal(posts.find(p=>p.type==='robotGeometry').geometry.source,'Projektdateien');
+ const normal=await readProjectScene(project);assert.equal(normal.robots[0].geometry.source,'HSES-Snapshot');assert.deepEqual(normal.robots[0].geometry.cubes.map(c=>c.id),[1]);
 });
