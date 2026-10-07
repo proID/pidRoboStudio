@@ -135,3 +135,21 @@ test('CIO bits share byte reads and local names survive catalog reload', async t
  assert.ok(new RegExp(schema.definitions.signalMap.propertyNames.pattern).test('#40010'));
  assert.ok(!new RegExp(schema.definitions.signalMap.propertyNames.pattern).test('#40018'));
 });
+
+
+test('IO display addresses preserve canonical signal keys and eight-bit channel boundaries', async t => {
+ const { ioAddresses } = require('../src/studio-symbols');
+ for (const [key, logical] of [['IN#(1)', '#00010'], ['IN#(8)', '#00017'], ['IN#(9)', '#00020'], ['IN#(4096)', '#05127'], ['OT#(2)', '#10011'], ['EXIN#(17)', '#20030'], ['EXOUT#(1024)', '#31287'], ['MREG#(10)', 'M010'], ['IG#(2)', '#00020 – #00027'], ['OG#(512)', '#15120 – #15127']]) {
+   assert.deepEqual(ioAddresses(key), { sequentialAddress: key, logicalAddress: logical });
+ }
+ assert.deepEqual(ioAddresses('#40010'), { logicalAddress: '#40010', sequentialAddress: 'SIN#001' });
+ assert.deepEqual(ioAddresses('#55127'), { logicalAddress: '#55127', sequentialAddress: 'SOUT#4096' });
+ assert.equal(ioAddresses('#80010').logicalAddress, '#80010');
+ assert.equal(ioAddresses('#80010').sequentialAddress, undefined);
+ for (const key of ['B0', 'IO[2701]', 'IN#(0)', 'IN#(4097)', 'IG#(0)', 'OG#(513)', 'IGU#(1)']) assert.deepEqual(ioAddresses(key), {});
+ const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pid-io-display-')); t.after(() => fs.rm(root, { recursive: true, force: true }));
+ await fs.writeFile(path.join(root, 'MAIN.JBI'), '//NAME MAIN\n//INST\nDOUT OT#(9) ON\nEND');
+ const row = (await readSymbolCatalog(root)).rows.find(r => r.key === 'OT#(9)');
+ assert.equal(row.address, 'OT#(9)'); assert.equal(row.sequentialAddress, 'OT#(9)'); assert.equal(row.logicalAddress, '#10020');
+ assert.equal(row.usages[0].access, 'write'); assert.equal(row.readable, true); assert.equal(row.writable, false);
+});

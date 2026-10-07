@@ -70,7 +70,7 @@
     const { state, tab, root, send } = context;
     const catalog = state.engineering?.symbols;
     const types = tab === 'variables' ? ['B', 'I', 'D', 'S', 'P', 'R', 'BP', 'EX'] : ['IN', 'OT', 'IG', 'OG', 'IGH', 'OGH', 'IGU', 'OGU', 'EXIN', 'EXOUT', 'SPECIFIC', 'PSEUDO', 'CONTROL', 'MREG', 'IO'];
-    const key = JSON.stringify([scope, tab, catalog, state.busy, state.connection?.state, state.devices, catalogSelection[tab], catalogFilter[tab]]);
+    const key = JSON.stringify([scope, tab, catalog, state.busy, state.connection?.state, state.devices, catalogSelection[tab], catalogFilter[tab], context.uiState?.ioAddressMode]);
     if (catalogKey === key && catalogView && root.querySelector('[data-symbol-catalog]')) { catalogView.updateValues(state); if (!state.engineering?.symbolPolling?.count) scheduleViewport(true); return; }
     const previous = root.querySelector('[data-symbol-catalog]');
     stopViewport(previous?.dataset.catalogScope !== scope || previous?.dataset.symbolCatalog !== tab || previous?.dataset.catalogType !== catalogSelection[tab] || previous?.dataset.catalogFilter !== catalogFilter[tab]);
@@ -93,11 +93,22 @@
     select.value = catalogFilter[tab];
     select.onchange = () => { catalogFilter[tab] = select.value; renderCatalog(lastContext); };
     label.append(select); controls.append(label);
+    const addressMode = ['sequential', 'logical', 'both'].includes(context.uiState?.ioAddressMode) ? context.uiState.ioAddressMode : 'sequential';
+    if (tab === 'ios') {
+      const addressLabel = el('label', 'Adresse'), addressSelect = el('select'); addressSelect.id = 'catalogAddressMode';
+      addressSelect.setAttribute('aria-label', 'IO-Adressanzeige');
+      for (const [value, title] of [['sequential', 'Sequenziell'], ['logical', 'Logisch'], ['both', 'Beide']]) { const option = el('option', title); option.value = value; addressSelect.append(option); }
+      addressSelect.value = addressMode;
+      addressSelect.onchange = () => { context.saveUiState({ ioAddressMode: addressSelect.value }); renderCatalog(lastContext); };
+      addressLabel.append(addressSelect); controls.append(addressLabel);
+    }
+    const displayAddress = r => tab !== 'ios' ? r.address : addressMode === 'logical' ? r.logicalAddress || r.address : addressMode === 'both' && r.logicalAddress && r.sequentialAddress ? r.sequentialAddress + ' · ' + r.logicalAddress : r.sequentialAddress || r.address;
     const live = el('span', 'Live · sichtbare Einträge', 'catalog-live'); live.hidden = state.connection?.state !== 'online'; controls.append(live);
     const refresh = el('button', 'Aktualisieren', 'catalog-refresh'); refresh.id = 'catalogRefresh'; refresh.disabled = !!state.busy || !state.activeId; refresh.onclick = () => send('readSymbols'); controls.append(refresh); panel.append(controls);
     const rows = catalog?.rows || [];
     const filtered = rows.filter(r => r.type === catalogSelection[tab] && (catalogFilter[tab] === 'named' ? !!r.name.trim() : catalogFilter[tab] === 'used' ? !!r.usages.length : catalogFilter[tab] === 'unused' ? !r.usages.length : true));
     panel.append(el('p', filtered.length + (filtered.length === 1 ? ' Eintrag' : ' Einträge') + (tab === 'variables' ? ' · Standardbereiche und Projekterweiterungen' : ' · Lokale Projektadressen'), 'catalog-summary'));
+    if (tab === 'ios' && filtered.some(r => !r.logicalAddress || !r.sequentialAddress)) panel.append(el('p', 'Ohne zugeordnete Adressform wird die ursprüngliche Adresse angezeigt. In der Ansicht „Beide“ kennzeichnet — eine fehlende Zuordnung.', 'hint'));
     const userGroups = tab === 'ios' && ['IGU', 'OGU'].includes(catalogSelection[tab]);
     const groupSource = catalogSelection[tab] === 'OGU' ? 'USRGRPOT.DAT' : 'USRGRPIN.DAT';
     const groupSignal = catalogSelection[tab] === 'OGU' ? 'OT' : 'IN';
@@ -150,23 +161,23 @@
     }
     function updateSelection() {
       const r = selectedRow();
-      selectionLabel.textContent = r ? r.address + (r.name ? ' · ' + r.name : '') : 'Kein Eintrag ausgewählt';
+      selectionLabel.textContent = r ? displayAddress(r) + (r.name ? ' · ' + r.name : '') : 'Kein Eintrag ausgewählt';
       read.disabled = !!state.busy || !online || !r?.readable;
       rename.disabled = !!state.busy || !r || r.type === 'IO';
       rename.textContent = r?.name ? 'Name ändern' : 'Name vergeben';
       write.disabled = !!state.busy || !online || !r?.writable || activeDevice?.readOnly !== false;
-      read.setAttribute('aria-label', r ? r.address + ' lesen' : 'Eintrag lesen');
-      rename.setAttribute('aria-label', r ? 'Name für ' + r.address + ' ändern' : 'Name ändern');
-      write.setAttribute('aria-label', r ? 'Wert für ' + r.address + ' ändern' : 'Wert ändern');
+      read.setAttribute('aria-label', r ? displayAddress(r) + ' lesen' : 'Eintrag lesen');
+      rename.setAttribute('aria-label', r ? 'Name für ' + displayAddress(r) + ' ändern' : 'Name ändern');
+      write.setAttribute('aria-label', r ? 'Wert für ' + displayAddress(r) + ' ändern' : 'Wert ändern');
       access.textContent = activeDevice?.readOnly !== false ? 'Roboterzugriff: nur lesend' : r?.reason || (online ? 'HSES verbunden' : 'Offline');
       write.title = activeDevice?.readOnly !== false ? 'Gerät ist nur lesend freigegeben.' : !online ? 'Zuerst mit dem Roboter verbinden.' : r?.reason || 'Wert schreiben und zurücklesen';
       read.title = !online ? 'Zuerst mit dem Roboter verbinden.' : r?.reason || 'Aktuellen Wert lesen';
       details.disabled = !r; details.setAttribute('aria-expanded', String(!!r && catalogDetailExpanded[tab]));
       detail.hidden = !r || !catalogDetailExpanded[tab]; detail.replaceChildren();
       if (!detail.hidden) {
-        detail.append(el('h4', r.address + ' · Details'));
+        detail.append(el('h4', displayAddress(r) + ' · Details'));
         const properties = el('dl', undefined, 'symbol-properties');
-        for (const [title, value] of [['Name', r.name || '—'], ['Beschreibung', r.description || '—'], ['Zugriff', activeDevice?.readOnly !== false ? 'Nur lesender Roboterzugriff' : r.reason || (r.writable ? 'Lesen und Schreiben' : 'Nur lesbar')]]) properties.append(el('dt', title), el('dd', value));
+        for (const [title, value] of [...(tab === 'ios' ? [['Sequenzielle Adresse', r.sequentialAddress || '—'], ['Logische Adresse', r.logicalAddress || '—']] : []), ['Name', r.name || '—'], ['Beschreibung', r.description || '—'], ['Zugriff', activeDevice?.readOnly !== false ? 'Nur lesender Roboterzugriff' : r.reason || (r.writable ? 'Lesen und Schreiben' : 'Nur lesbar')]]) properties.append(el('dt', title), el('dd', value));
         if (r.userGroup) {
           const g = r.userGroup;
           for (const [title, value] of [['Quelle', groupSource], ['Startadresse', g.configured ? groupSignal+'#(' + g.start + ')' : 'Nicht konfiguriert'], ['Länge', g.length === undefined ? '—' : g.length + ' Bit'], ['Anzeige', groupFormat(r.key) === 'dint' ? 'DInt · 32 Bit mit Vorzeichen' : 'DWord · 32 Bit ohne Vorzeichen'], ['Status', r.readable ? 'Nur lesbar · Rohbits' : r.reason]]) properties.append(el('dt', title), el('dd', value));
@@ -184,8 +195,10 @@
       if (showDetails) catalogDetailExpanded[tab] = true;
       updateSelection();
     }
-    const wrap = table(userGroups ? ['Gruppe', 'Name', 'Startadresse', 'Länge', 'Anzeige', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'] : ['Adresse', 'Name', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
-      const address = el('button', r.address, 'symbol-select'); address.setAttribute('aria-label', r.address + ' auswählen');
+    const addressHeadings = tab === 'ios' && addressMode === 'both' ? ['Sequenzielle Adresse', 'Logische Adresse'] : [tab === 'ios' ? addressMode === 'logical' ? 'Logische Adresse' : 'Sequenzielle Adresse' : 'Adresse'];
+    const wrap = table(userGroups ? [...addressHeadings, 'Name', 'Startadresse', 'Länge', 'Anzeige', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'] : [...addressHeadings, 'Name', 'Wert / Zeitpunkt', 'Beschreibung', 'Verwendungen'], filtered.map(r => {
+      const address = el('button', tab === 'ios' && addressMode === 'both' ? r.sequentialAddress || (r.logicalAddress ? '—' : r.address) : displayAddress(r), 'symbol-select'); address.setAttribute('aria-label', displayAddress(r) + ' auswählen');
+      if (tab === 'ios') address.title = [r.sequentialAddress, r.logicalAddress].filter(Boolean).join(' · ') || r.address;
       address.setAttribute('aria-pressed', String(r.key === catalogRowSelection[tab])); address.onclick = () => selectRow(r.key);
       address.tabIndex = r.key === catalogRowSelection[tab] ? 0 : -1;
       address.onkeydown = event => {
@@ -235,7 +248,7 @@
         };
         range.push(format);
       }
-      return [address, r.name || '—', ...range, valueCell, r.description || '—', usages];
+      return [address, ...(tab === 'ios' && addressMode === 'both' ? [r.logicalAddress || '—'] : []), r.name || '—', ...range, valueCell, r.description || '—', usages];
     }));
     [...wrap.querySelector('tbody').rows].forEach((node, index) => {
       const r = filtered[index]; if (!r) return;

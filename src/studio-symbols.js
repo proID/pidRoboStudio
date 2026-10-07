@@ -5,6 +5,8 @@ const { localFiles } = require('./studio-project');
 const { decodeNameFile, parseNameFile } = require('./name-file-import');
 const { buildProjectIndex } = require('./project-index');
 const { symbolCapabilities } = require('./symbol-values');
+const { logicalSignal } = require('./ladder-symbols');
+const { sequentialIO } = require('./ladder-reference');
 const { resolveSymbols, standardVariableSpelling } = require('./symbol-map');
 const { parseUserInputGroups, parseUserOutputGroups } = require('./user-input-groups');
 
@@ -18,6 +20,22 @@ const IO_CATEGORIES = [
  ['CONTROL',8001,8512,'Control Status']
 ];
 const VARIABLE_COUNTS = { B: 100, I: 100, D: 100, R: 100, S: 100, P: 128, BP: 128, EX: 128 };
+function ioAddresses(key) {
+  const logical = logicalSignal(key);
+  if (logical) return { sequentialAddress: key, logicalAddress: logical };
+  if (/^(IG|OG)#\(\d+\)$/.test(key)) {
+    const [, type, digits] = /^(IG|OG)#\((\d+)\)$/.exec(key), number = Number(digits);
+    const signal = type === 'OG' ? 'OT' : 'IN';
+    const first = logicalSignal(signal + '#(' + ((number - 1) * 8 + 1) + ')');
+    const last = logicalSignal(signal + '#(' + (number * 8) + ')');
+    return first && last ? { sequentialAddress: key, logicalAddress: first + ' – ' + last } : {};
+  }
+  if (/^#\d{4,5}$/.test(key)) {
+    const address = '#' + key.slice(1).padStart(5, '0');
+    return { logicalAddress: address, sequentialAddress: sequentialIO(address) };
+  }
+  return {};
+}
 async function readSymbolCatalog(folder) {
   const files = await localFiles(folder), jobs = [], entries = new Map(), warnings = [];
   const put = (key, name = '', description = '', usages) => {
@@ -74,8 +92,8 @@ async function readSymbolCatalog(folder) {
       }
     }
   }
-  const rows = [...entries.values()].map(entry => ({ ...entry, ...symbolCapabilities(entry.key, entry.userGroup), type: entry.type || entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
+  const rows = [...entries.values()].map(entry => ({ ...entry, ...symbolCapabilities(entry.key, entry.userGroup), ...ioAddresses(entry.key), type: entry.type || entry.key.match(/^[A-Z]+/)?.[0], address: entry.key.includes('#') ? entry.key : standardVariableSpelling(entry.key) }));
   rows.sort((a,b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   return { rows, warnings };
 }
-module.exports = { readSymbolCatalog };
+module.exports = { readSymbolCatalog, ioAddresses };

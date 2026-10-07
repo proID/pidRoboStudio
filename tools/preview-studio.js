@@ -57,7 +57,7 @@ if (process.argv.includes('--catalog-scroll')) {
     {job:'HANDLING',file:'HANDLING.JBI',line:9}
   ];
 }
-for (const row of state.engineering.symbols.rows) Object.assign(row,require('../src/symbol-values').symbolCapabilities(row.key,row.userGroup));
+for (const row of state.engineering.symbols.rows) Object.assign(row,require('../src/symbol-values').symbolCapabilities(row.key,row.userGroup),require('../src/studio-symbols').ioAddresses(row.key));
 if (process.argv.includes('--writable')) state.devices[0].readOnly=false;
 state.robot={manual:false,catalog:require('../src/hses-robot').CATALOG,live:{quality:'unknown'}};
 const previewGeometry={source:'Synthetische Demo',cubes:[{id:1,name:'Arbeitsraum',header:[2,0,1],frame:'base',min:[-300,-500,0],max:[900,500,1300]},{id:2,name:'Übergabe',header:[3,1,1],frame:'user:1',min:[-200,-200,-200],max:[200,200,200]}],tools:[{id:0,name:'Demogreifer',pose:[0,0,250,0,0,0]},{id:1,name:'Testwerkzeug',pose:[0,0,150,0,0,0]}],toolInterference:[{id:0,segments:[{from:[0,0,0],to:[0,0,250],radii:[70,40]}]}],frames:[{id:1,name:'Übergabe',pose:[1000,0,700,0,0,30]}],warnings:[],settings:{tool:0,baseLink:demoModel.links.includes('base')?'base':demoModel.root,flangeLink:demoModel.links.includes('tool0')?'tool0':demoModel.links.at(-1),basePose:[0,0,0,0,0,0],flangePose:[0,0,0,0,0,0]}};
