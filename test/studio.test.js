@@ -1083,3 +1083,44 @@ test('published robot tile states include lamp definitions and per-device signal
  await h.show();const published=h.states.at(-1);assert.equal(published.liveDevices.length,2);
  for(const item of published.liveDevices){assert.equal(item.engineering.signalLampDefinitions.length,14);assert.equal(item.engineering.signalLampDefinitions[0].address,'#20070');assert.ok(item.engineering.sample.signalLamps.every(v=>v.value===(item.id==='r1')));}
 });
+
+
+test('equal comparison rows allow explicit download and resend with backups and readback', async t => {
+  for (const direction of ['download', 'upload']) {
+    const f = await fixture(t), file = path.join(f.project.folder(), 'TEST.JBI');
+    await fs.writeFile(file, job(1));
+    const before = await fs.readFile(file);
+    const report = await f.service.compare(f.client, ['JBI']);
+    assert.equal(report.files.find(item => item.name === 'TEST.JBI').status, 'equal');
+    const result = await transferComparedFile({ direction, report, reportId: report.id, name: 'TEST.JBI', device: f.project.device(), service: f.service,
+      session: { run: async (_, fn) => fn(f.client, new AbortController().signal) }, checkCurrent() {} });
+    assert.equal(result.outcome, 'transferred');
+    assert.deepEqual(await fs.readFile(result.report.files[0].backup), before);
+    assert.deepEqual(await fs.readFile(file), before);
+    assert.deepEqual(f.remote.get('TEST.JBI'), before);
+    if (direction === 'upload') {
+      assert.equal(f.writes(), 1);
+      assert.equal(result.report.files[0].state, 'verified');
+      assert.deepEqual(await fs.readFile(result.report.files[0].readback), before);
+    }
+  }
+});
+
+
+test('project file row prepares and sends an identical file only after upload confirmation', async t => {
+  const f = await fixture(t), file = path.join(f.project.folder(), 'TEST.JBI');
+  await fs.writeFile(file, job(1));
+  let approved = false;
+  const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage'), confirmation: async () => approved ? 'Auf Roboter laden' : undefined });
+  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' });
+  await app.handle({ action: 'prepare', deviceId: 'r1', tab: 'files', name: 'TEST.JBI', names: ['TEST.JBI'] });
+  assert.deepEqual(app.notices, []);
+  assert.equal(app.states.at(-1).plan.files[0].state, 'prepared');
+  await app.handle({ action: 'apply', deviceId: 'r1' });
+  assert.equal(f.writes(), 0);
+  approved = true;
+  await app.handle({ action: 'apply', deviceId: 'r1' });
+  assert.deepEqual(app.notices, []);
+  assert.equal(f.writes(), 1);
+  assert.deepEqual(f.remote.get('TEST.JBI'), job(1));
+});

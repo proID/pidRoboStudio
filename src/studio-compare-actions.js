@@ -13,13 +13,15 @@ async function transferComparedFile({ direction, report, reportId, name, device,
   if (upload && device.readOnly !== false) throw new Error('Dieses Geräteprofil ist schreibgeschützt.');
   if (!report || report.id !== reportId || report.kind !== 'compare' || !['complete', 'partial'].includes(report.state) || report.device.id !== device.id || report.device.host !== device.host || report.device.port !== device.port) throw new Error('Vergleich ist nicht mehr aktuell. Bitte erneut vergleichen.');
   const item = report.files.find(file => file.name === name);
-  if (!item || item.error || !(upload ? ['changed', 'offline-only'] : ['changed', 'online-only']).includes(item.status) || !(upload ? item.offline : item.online)) throw new Error('Diese Datei kann in der gewählten Richtung nicht übernommen werden.');
+  if (!item || item.error || !(upload ? ['equal', 'changed', 'offline-only'] : ['equal', 'changed', 'online-only']).includes(item.status) || !(upload ? item.offline : item.online)) throw new Error('Diese Datei kann in der gewählten Richtung nicht übernommen werden.');
   for (const side of ['online', 'offline']) if (item[side] && !/^[a-f0-9]{64}$/.test(item[side + 'Hash'] || '')) throw new Error('Vergleich unvollständig. Bitte erneut vergleichen.');
   let plan;
   if (upload) {
     plan = await session.run('Einzeldatei prüfen', (client, signal) => service.prepare(client, [name], signal));
     const prepared = plan.files[0];
     if (prepared.hash !== item.offlineHash || prepared.beforeHash !== item.onlineHash || prepared.existed !== item.online) return { report: plan, outcome: 'changed' };
+    // An explicit row upload resends identical bytes with the usual backup and readback.
+    if (prepared.state === 'unchanged') prepared.state = 'prepared';
   } else {
     for (const side of ['online', 'offline']) {
       const bytes = await fs.readFile(item[side + 'Snapshot']);

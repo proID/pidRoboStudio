@@ -179,7 +179,7 @@ function render() {
     }
     if (tab === 'files') {
       actions.append(button('Öffnen', () => send('openFile', { name: item.name })));
-      for (const [label, action] of [['Vergleichen', 'compareFile'], ['Vom Roboter laden', 'download']]) {
+      for (const [label, action] of [['Vergleichen', 'compareFile'], ['Vom Roboter laden', 'download'], ['Zum Roboter senden', 'prepare']]) {
         const node = button(label, () => send(action, { name: item.name, names: [item.name] }));
         node.dataset.fileAction = action; node.setAttribute('aria-label', `${label}: ${item.name}`); actions.append(node);
       }
@@ -190,7 +190,7 @@ function render() {
     if (['files', 'compare'].includes(tab) && !skipped && item.status !== 'not-compared' && !item.error) actions.append(button('Unterschied', () => send('diff', { name: item.name, kind: 'compare' })));
     if (tab === 'compare' && !skipped && item.status !== 'not-compared' && !item.error) actions.append(button('Inhalt', () => send('semantic', { name: item.name })));
     if (tab === 'compare' && !skipped && item.error) { const refresh = button('Datei aktualisieren', () => send('compareRefresh', { name: item.name, reportId: state.comparison.id })); refresh.dataset.transfer = 'compareRefresh'; actions.append(refresh); }
-    if (tab === 'compare' && !skipped && !item.error && ['changed', 'online-only', 'offline-only'].includes(item.status)) {
+    if (tab === 'compare' && !skipped && !item.error && ['equal', 'changed', 'online-only', 'offline-only'].includes(item.status)) {
       const addTransfer = (label, action, upload) => {
         const node = button(label, () => send(action, { name: item.name, reportId: state.comparison.id, names: [item.name] }));
         node.disabled ||= state.connection?.state !== 'online' || !state.comparison?.id || (upload && device?.readOnly !== false);
@@ -211,7 +211,11 @@ function render() {
     if (box) { box.checked = selected.has(data[index].name); box.disabled = !!state.busy || tab === 'plan'; }
     row.querySelectorAll('button').forEach(node => {
       node.disabled = !!state.busy;
-      if (node.dataset.fileAction) node.disabled ||= state.connection?.state !== 'online';
+      if (node.dataset.fileAction) {
+        const upload = node.dataset.fileAction === 'prepare';
+        node.disabled ||= state.connection?.state !== 'online' || (upload && device?.readOnly !== false);
+        if (upload) node.title = device?.readOnly !== false ? 'Gerät ist nur lesend freigegeben.' : 'Upload dieser Datei vorbereiten und bisherigen Stand sichern';
+      }
       if (node.dataset.transfer) {
         const upload = node.dataset.transfer === 'compareUpload';
         node.disabled ||= state.connection?.state !== 'online' || !state.comparison?.id || (upload && device?.readOnly !== false);

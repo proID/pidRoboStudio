@@ -388,6 +388,9 @@ function registerStudio(context, vscode) {
           }
           plans.delete(device.id);
           const plan = await current.run('Upload vorbereiten', (client, signal) => service(device).prepare(client, names, signal)); plan.dependencies = related;
+          if (input.tab === 'files' && input.name) {
+            for (const item of plan.files) if (item.name === input.name && item.state === 'unchanged') item.state = 'prepared';
+          }
           plans.set(device.id, plan); nextTab = 'plan'; break;
         }
         case 'apply': {
