@@ -121,13 +121,17 @@ function operandFields(containerId, rawId, item, disabled = false) {
     label.append(input, hint); container.append(label);
   });
 }
-function render({ filterChanged = false } = {}) {
+function render({ searchChanged = false, searchDirection = 0 } = {}) {
   if (!state) return;
   const list = state.networks.filter(n => n.part === part), query = $('search').value.trim().toLocaleLowerCase();
-  const filtered = list.filter(n => !query || [n.raw, n.title, n.comment, ...n.instructions.flatMap(i => i.args.map(a => ((state.displaySignals || state.signals)[a]?.title || '') + ' ' + ((state.displaySignals || state.signals)[a]?.comment || '') + ' ' + (reference.signalName(a) + ' ' + (reference.sequentialIO(a) || ''))))].join(' ').toLocaleLowerCase().includes(query));
-  // A comment edit can stop matching the search; keep its inspector attached to
-  // that network until the user navigates or changes the search themselves.
-  if (!list.some(n => n.id === selectedId) || (filterChanged && !filtered.some(n => n.id === selectedId))) { selectedId = filtered[0]?.id; selectedIndex = undefined; }
+  const matches = list.filter(n => query && [n.raw, n.title, n.comment, ...n.instructions.flatMap(i => i.args.map(a => ((state.displaySignals || state.signals)[a]?.title || '') + ' ' + ((state.displaySignals || state.signals)[a]?.comment || '') + ' ' + (reference.signalName(a) + ' ' + (reference.sequentialIO(a) || ''))))].join(' ').toLocaleLowerCase().includes(query));
+  if (!list.some(n => n.id === selectedId)) { selectedId = list[0]?.id; selectedIndex = undefined; }
+  // Search navigates only on user input; edits and live updates retain the viewport.
+  if (searchChanged && matches.length) {
+    const current = matches.findIndex(n => n.id === selectedId);
+    const next = current < 0 ? (searchDirection < 0 ? matches.length - 1 : 0) : (current + searchDirection + matches.length) % matches.length;
+    selectedId = matches[next].id; selectedIndex = undefined;
+  }
   const n = network(), writable = state.trusted !== false && n?.editable && !state.online?.enabled;
   const online = state.online;
   const fresh = online?.status === 'live' && online.validUntil > Date.now();
@@ -146,13 +150,13 @@ function render({ filterChanged = false } = {}) {
   $('undo').disabled = $('redo').disabled = !!online?.enabled;
   $('userPart').setAttribute('aria-pressed', part === 2); $('systemPart').setAttribute('aria-pressed', part === 1);
   const scroll = $('networkList').scrollTop;
-  $('networkList').replaceChildren(...filtered.map(item => {
+  $('networkList').replaceChildren(...list.map(item => {
     const button = el('button', undefined, 'network-item' + (item.id === selectedId ? ' active' : ''));
     button.setAttribute('aria-pressed', item.id === selectedId); button.onclick = () => { selectNetwork(item.id, { jump: false }); scrollToNetwork(item.id); };
     button.append(el('span', String(list.indexOf(item) + 1).padStart(3, '0'), 'network-no'), el('strong', item.title || item.graph?.output.args.at(-1) || 'Unbekanntes Netzwerk'), el('small', item.comment || item.instructions.map(i => i.op).filter((op, i, all) => all.indexOf(op) === i).join(' · ')));
     return button;
   })); $('networkList').scrollTop = scroll;
-  $('networkCount').textContent = `${filtered.length} von ${list.length} Netzwerken · PART ${part}`;
+  $('networkCount').textContent = `${list.length} Netzwerke · PART ${part}` + (query ? ` · ${matches.length} Treffer` : '');
   const stats = state.statistics;
   $('programStats').textContent = stats ? `· ${stats.unknownInstructions ? 'mind. ' : ''}${stats.steps} Schritte · ${stats.twoStepInstructions} Zweischritt-Bausteine` : '';
   $('networkNumber').textContent = n ? `${part === 1 ? 'SYSTEM' : 'ANWENDER'} · NETZWERK ${list.indexOf(n) + 1} · ZEILE ${n.line}` : 'NETZWERK';
@@ -200,7 +204,11 @@ function render({ filterChanged = false } = {}) {
     const box = el('details'); box.append(el('summary', `${state.orphans.length} Kommentare ohne eindeutige Netzwerkzuordnung`));
     for (const entry of state.orphans) box.append(el('p', [entry.title, entry.comment].filter(Boolean).join(' · ') || entry.id)); $('diagnostics').append(box);
   }
-  renderNetworkStack(filtered, list);
+  renderNetworkStack(list, list);
+  if (searchChanged && matches.length) {
+    $('networkList').querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+    scrollToNetwork(selectedId);
+  }
   scheduleVisibleNetworks();
 }
 
@@ -220,7 +228,11 @@ function scheduleVisibleNetworks() {
 $('canvas').addEventListener('scroll', scheduleVisibleNetworks);
 window.addEventListener('resize', scheduleVisibleNetworks);
 $('onlineToggle').onclick = () => { commitDrafts(); queue.push({ action: state.online?.enabled ? 'onlineStop' : 'onlineStart' }); pump(); };
-$('search').oninput = () => { commitDrafts(); render({ filterChanged: true }); $('canvas').scrollTop = 0; };
+$('search').oninput = () => { commitDrafts(); render({ searchChanged: true }); };
+$('search').onkeydown = event => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault(); commitDrafts(); render({ searchChanged: true, searchDirection: event.shiftKey ? -1 : 1 });
+};
 for (const [id, number] of [['userPart', 2], ['systemPart', 1]]) $(id).onclick = () => { commitDrafts(); part = number; selectedId = undefined; selectedIndex = undefined; render(); $('canvas').scrollTop = 0; };
 $('zoom').onchange = () => { zoom = Number($('zoom').value); render(); };
 $('notesForm').onsubmit = event => { event.preventDefault(); commitNotes(); };
