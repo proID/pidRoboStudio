@@ -288,7 +288,7 @@
           for (const child of [...node.children]) if (child !== input) child.remove();
         } else node.replaceChildren(position ? positionValue(position) : el('span', display));
         if (valid && group && Number.isInteger(sample.value)) node.append(el('small', '0x' + sample.value.toString(16).toUpperCase().padStart(Math.ceil(group.length / 4), '0')));
-        if (at) node.append(el('small', at));
+        // Keep the read time in the tooltip so missing samples do not change row height.
         node.title = valid ? 'Gelesen: ' + new Date(sample.at).toLocaleString() + (position ? '\nRohwert: ' + JSON.stringify(sample.value) : '') : sample?.reason || (sample ? 'Wert veraltet oder Verbindung nicht verfügbar' : '');
       }
       knownValues = nextKeys;
