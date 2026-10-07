@@ -1107,20 +1107,40 @@ test('equal comparison rows allow explicit download and resend with backups and 
 });
 
 
-test('project file row prepares and sends an identical file only after upload confirmation', async t => {
-  const f = await fixture(t), file = path.join(f.project.folder(), 'TEST.JBI');
-  await fs.writeFile(file, job(1));
-  let approved = false;
-  const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage'), confirmation: async () => approved ? 'Auf Roboter laden' : undefined });
-  await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' });
-  await app.handle({ action: 'prepare', deviceId: 'r1', tab: 'files', name: 'TEST.JBI', names: ['TEST.JBI'] });
-  assert.deepEqual(app.notices, []);
-  assert.equal(app.states.at(-1).plan.files[0].state, 'prepared');
-  await app.handle({ action: 'apply', deviceId: 'r1' });
-  assert.equal(f.writes(), 0);
-  approved = true;
-  await app.handle({ action: 'apply', deviceId: 'r1' });
-  assert.deepEqual(app.notices, []);
-  assert.equal(f.writes(), 1);
-  assert.deepEqual(f.remote.get('TEST.JBI'), job(1));
+test('project file row sends one file directly, including identical bytes, without a plan tab or popup', async t => {
+  for (const value of [1, 2]) {
+    const f = await fixture(t), file = path.join(f.project.folder(), 'TEST.JBI');
+    await fs.writeFile(file, job(value));
+    f.remote.set('OTHER.DAT', Buffer.from('untouched'));
+    const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage'), confirmation: async () => { throw Error('Unexpected popup'); } });
+    await app.show(); await app.handle({ action: 'connect', deviceId: 'r1' });
+    const firstState = app.states.length;
+    await app.handle({ action: 'uploadFile', deviceId: 'r1', tab: 'files', name: 'TEST.JBI', names: ['OTHER.DAT'] });
+    assert.deepEqual(app.notices, []);
+    assert.equal(f.writes(), 1);
+    assert.deepEqual(f.remote.get('TEST.JBI'), job(value));
+    assert.deepEqual(f.remote.get('OTHER.DAT'), Buffer.from('untouched'));
+    assert.ok(app.states.slice(firstState).every(state => !state.showTab && !state.plan));
+    const [report] = app.states.at(-1).history;
+    assert.equal(report.state, 'verified');
+    assert.deepEqual(await fs.readFile(report.files[0].backup), job(1));
+    assert.deepEqual(await fs.readFile(report.files[0].readback), job(value));
+  }
+});
+
+
+test('direct project file upload rejects read-only, offline, dirty and invalid jobs before writing', async t => {
+  for (const mode of ['readOnly', 'offline', 'dirty', 'invalid']) {
+    const f = await fixture(t), file = path.join(f.project.folder(), 'TEST.JBI');
+    await fs.writeFile(file, mode === 'invalid' ? job(2).subarray(0, job(2).length - 2) : job(2));
+    const app = await workspaceHarness(t, { folders: [f.project.root], client: f.client, storage: path.join(f.project.root, 'test-storage'), confirmation: async () => { throw Error('Unexpected popup'); } });
+    await app.show();
+    if (mode === 'readOnly') await app.project.saveDevice({ ...app.project.device(), readOnly: true });
+    if (mode !== 'offline') await app.handle({ action: 'connect', deviceId: 'r1' });
+    if (mode === 'dirty') app.vscode.workspace.textDocuments.push({ isDirty: true, uri: { scheme: 'file', fsPath: file } });
+    await app.handle({ action: 'uploadFile', deviceId: 'r1', name: 'TEST.JBI' });
+    assert.equal(f.writes(), 0);
+    assert.deepEqual(f.remote.get('TEST.JBI'), job(1));
+    assert.ok(app.notices.length > 0, mode);
+  }
 });

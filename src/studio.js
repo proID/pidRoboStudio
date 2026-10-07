@@ -341,6 +341,28 @@ function registerStudio(context, vscode) {
           if (/^(?:CIOPRG|COIPRG)\.LST$/i.test(path.basename(file))) { await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(file), 'inform.ladderEditor'); break; }
           await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file))); break;
         }
+        case 'uploadFile': {
+          const current = session(device), name = fileName(input.name);
+          const checkCurrent = () => {
+            if (generation !== actionEpoch || project.device() !== device || !panel || !vscode.workspace.isTrusted) throw new Error('Übertragung abgebrochen oder Geräteauswahl geändert.');
+            requireOnline(current);
+            if (device.readOnly !== false) throw new Error('Dieses Geräteprofil ist schreibgeschützt.');
+          };
+          checkCurrent();
+          plans.delete(device.id);
+          const transfer = await current.run('Einzeldatei übertragen', async (client, signal) => {
+            const transferService = service(device);
+            const plan = await transferService.prepare(client, [name], signal);
+            checkCurrent();
+            if (plan.files[0].state === 'unchanged') plan.files[0].state = 'prepared';
+            try { await transferService.apply(client, plan, signal); }
+            catch (error) { if (signal.aborted || !plan.files.some(file => file.state === 'verification-mismatch' && file.readback)) throw error; }
+            return plan;
+          });
+          await updateTransferComparison(device, transfer);
+          message = transfer.state === 'verified' ? name + ': zum Roboter übertragen und rückgelesen.' : name + ': Rücklesung weicht ab. Unterschied prüfen.';
+          break;
+        }
         case 'compareDownload':
         case 'compareUpload': {
           const current = session(device), report = comparisons.get(device.id);
@@ -388,9 +410,6 @@ function registerStudio(context, vscode) {
           }
           plans.delete(device.id);
           const plan = await current.run('Upload vorbereiten', (client, signal) => service(device).prepare(client, names, signal)); plan.dependencies = related;
-          if (input.tab === 'files' && input.name) {
-            for (const item of plan.files) if (item.name === input.name && item.state === 'unchanged') item.state = 'prepared';
-          }
           plans.set(device.id, plan); nextTab = 'plan'; break;
         }
         case 'apply': {
@@ -462,7 +481,7 @@ function registerStudio(context, vscode) {
       // Archive baseline restoration must finish before the folder switch can
       // terminate this host. Demo/import callbacks load metadata first.
       if (['archiveImport', 'demoProject'].includes(input.action) && project.root && project.root !== previousRoot) await openWorkspace(project.root);
-      if (!['connect', 'connectAll', 'select', 'openProject', 'compareFile', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames', 'rewire'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
+      if (!['connect', 'connectAll', 'select', 'openProject', 'compareFile', 'uploadFile', 'compareDownload', 'compareUpload', 'compareRefresh', 'apply', 'download', 'downloadAll', 'downloadPick', 'importNames', 'rewire'].includes(input.action)) message = 'Bereit · Aktion abgeschlossen';
     } catch (error) {
       if (error.transferReport) {
         try { await updateTransferComparison(project.device(), error.transferReport); }

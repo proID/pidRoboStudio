@@ -179,7 +179,7 @@ function render() {
     }
     if (tab === 'files') {
       actions.append(button('Öffnen', () => send('openFile', { name: item.name })));
-      for (const [label, action] of [['Vergleichen', 'compareFile'], ['Vom Roboter laden', 'download'], ['Zum Roboter senden', 'prepare']]) {
+      for (const [label, action] of [['Vergleichen', 'compareFile'], ['Vom Roboter laden', 'download'], ['Zum Roboter senden', 'uploadFile']]) {
         const node = button(label, () => send(action, { name: item.name, names: [item.name] }));
         node.dataset.fileAction = action; node.setAttribute('aria-label', `${label}: ${item.name}`); actions.append(node);
       }
@@ -212,9 +212,9 @@ function render() {
     row.querySelectorAll('button').forEach(node => {
       node.disabled = !!state.busy;
       if (node.dataset.fileAction) {
-        const upload = node.dataset.fileAction === 'prepare';
+        const upload = node.dataset.fileAction === 'uploadFile';
         node.disabled ||= state.connection?.state !== 'online' || (upload && device?.readOnly !== false);
-        if (upload) node.title = device?.readOnly !== false ? 'Gerät ist nur lesend freigegeben.' : 'Upload dieser Datei vorbereiten und bisherigen Stand sichern';
+        if (upload) node.title = device?.readOnly !== false ? 'Gerät ist nur lesend freigegeben.' : 'Diese Datei direkt übertragen und bisherigen Stand sichern';
       }
       if (node.dataset.transfer) {
         const upload = node.dataset.transfer === 'compareUpload';
