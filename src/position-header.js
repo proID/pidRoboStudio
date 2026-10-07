@@ -66,7 +66,7 @@ function completePositionHeader(text, sources = [], preferredSources = []) {
   }
   const existing = new Set(data.records.map(record => record.id));
   const missing = refs.filter(id => !existing.has(id));
-  if (!data.records.length && !missing.length) return { text, unresolved: [], added: [] };
+  if (!missing.length) return { text, unresolved: [], added: [] };
   const candidates = new Map();
   const groups = value => value.split(/\r\n|\n|\r/).map(line => line.trim()).filter(line => /^\/\/\/GROUP\d+\b/.test(line)).sort().join('\n');
   const targetGroups = groups(text);
@@ -100,19 +100,10 @@ function completePositionHeader(text, sources = [], preferredSources = []) {
   counts[3] = [...data.records, ...additions].filter(record => record.family === 'P').length;
   if (npos >= 0) block[npos] = '///NPOS ' + counts.join(',');
   else block.splice(1, 0, '///NPOS ' + counts.join(','));
-  // Rebuild only the confirmed C/P layout. Unrecognised metadata and other
-  // axis families retain their original block; never discard their records.
-  const simple = block.every(line => /^(?:\/\/POS|\/\/\/NPOS\b|\/\/\/(?:USER|TOOL|POSTYPE|RECTAN|PULSE|RCONF)\b)/.test(line.trim()) || recordPattern.test(line.trim())) &&
-    data.records.every(record => signature(record) !== undefined);
-  if (simple) {
-    block = ['//POS', '///NPOS ' + counts.join(',')];
-    const context = {};
-    const records = [...data.records, ...additions].sort((a, b) => a.family.localeCompare(b.family) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
-    for (const record of records) appendPosition(block, record, context);
-  } else {
-    const context = { ...data.endContext };
-    for (const record of additions.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))) appendPosition(block, record, context);
-  }
+  // Keep every existing header line and point in place. Only append missing
+  // points, with the context changes needed after the existing block.
+  const context = { ...data.endContext };
+  for (const record of additions.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))) appendPosition(block, record, context);
   const start = data.start < 0 ? data.lines.findIndex(line => /^\/\/[^/]/.test(line.trim()) && !/^\/\/NAME\b/.test(line.trim())) : data.start;
   const end = data.start < 0 ? start : data.end;
   const next = [...data.lines.slice(0, start), ...block, ...data.lines.slice(end)].join(eol);

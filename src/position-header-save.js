@@ -12,6 +12,7 @@ async function positionHeaderOnSave(vscode, document, text, jobScope = scope, on
   if (!/^\/JOB\s*$/m.test(text)) return text;
   const existing = new Set(positionData(text).records.map(record => record.id));
   const missing = referencedPositions(text).filter(id => !existing.has(id));
+  if (!missing.length) return text;
   const groups = text.split(/\r\n|\n|\r/).map(line => line.trim()).filter(line => /^\/\/\/GROUP\d+\b/.test(line));
   if (missing.length && groups.length === 1 && groups[0] === '///GROUP1 RB1' && typeof onlineValues === 'function') onlineValues = await onlineValues(missing.filter(key => /^P\d+$/.test(key)));
   // HSES P-variable reads do not identify another robot group. Restrict this

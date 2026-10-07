@@ -34,24 +34,24 @@ test('preserves mixed contexts, unused points, ARGINFO, instructions, EOL and fi
   assert.equal(positionData(result.text).records.at(-1).context.TOOL, '///TOOL 2');
 });
 
-test('repairs C/P counts without removing unreferenced records', () => {
+test('complete headers stay byte-identical even with stale counts or unreferenced records', () => {
   const original = job([...pulse, 'C00000=1,2,3,4,5,6', ...rect, record], ['NOP']);
-  assert.ok(completePositionHeader(original).text.includes('///NPOS 1,0,0,1,0,0'));
+  assert.equal(completePositionHeader(original).text, original);
 });
 
 test('creates POS before ARGINFO and retains other NPOS family counts', () => {
   const original = job().replace('//POS\r\n///NPOS 0,0,0,0,0,0\r\n', '//ARGINFO\r\n///ARGTYPE B,,,,,,,\r\n');
   const result = completePositionHeader(original, [job([...rect, record])]);
   assert.ok(result.text.indexOf('//POS') < result.text.indexOf('//ARGINFO'));
-  const counts = job([...rect, record]).replace('///NPOS 0,0,0,0,0,0', '///NPOS 0,2,3,0,4,5');
-  assert.ok(completePositionHeader(counts).text.includes('///NPOS 0,2,3,1,4,5'));
+  const counts = job([...rect, record], ['MOVL P031 V=50']).replace('///NPOS 0,0,0,0,0,0', '///NPOS 0,2,3,1,4,5');
+  assert.ok(completePositionHeader(counts, [job([...rect, record.replace('P00030', 'P00031')])]).text.includes('///NPOS 0,2,3,2,4,5'));
 });
 
 test('malformed counts and duplicate positions are not rewritten', () => {
   for (const original of [job([...rect, record, record]), job([...rect, record]).replace('///NPOS 0,0,0,0,0,0', '///NPOS invalid')]) {
     const result = completePositionHeader(original);
     assert.equal(result.text, original);
-    assert.deepEqual(result.unresolved, ['P30']);
+    assert.deepEqual(result.unresolved, []);
   }
 });
 
@@ -164,17 +164,37 @@ test('save resolves online-only points without a JBI point record', async () => 
   assert.equal(await positionHeaderOnSave(vscode, { uri, languageId: 'yaskawa-inform' }, otherGroup, scope, values), otherGroup);
 });
 
-test('repairs the repeated ten-point header into a single sorted context without changing point values or ARGINFO', () => {
+test('complete repeated ten-point header is never reordered, compacted or repaired', () => {
   const ids = [40, 31, 32, 33, 34, 41, 43, 44, 45, 42];
   const context = ['///TOOL 1', '///POSTYPE TOOL', '///RECTAN', '///RCONF ' + Array(24).fill(0).join(',')];
   const records = ids.flatMap((id, i) => [...context, `P${String(id).padStart(5, '0')}=${400 + i}.000,296.000,140.000,180.0000,0.0000,-90.0000`]);
   const original = job(records, ids.map(id => `SETE P${id}(1) D100`)).replace('//INST', '//ARGINFO\r\n///ARGTYPE B,,,,,,,\r\n///COMMENT\r\nLine\r\n \r\n//INST');
   const result = completePositionHeader(original);
-  assert.deepEqual(positionData(result.text).records.map(record => record.id), ['P31','P32','P33','P34','P40','P41','P42','P43','P44','P45']);
-  for (const header of context) assert.equal(result.text.split(header).length - 1, 1, header);
+  assert.equal(result.text, original);
+  assert.deepEqual(result.added, []);
+  for (const header of context) assert.equal(result.text.split(header).length - 1, 10, header);
   assert.deepEqual(positionData(result.text).records.map(record => record.line).sort(), positionData(original).records.map(record => record.line).sort());
   assert.equal(result.text.slice(result.text.indexOf('//ARGINFO')), original.slice(original.indexOf('//ARGINFO')));
   assert.equal(completePositionHeader(result.text).text, result.text);
+});
+
+test('only a missing point is appended, preserving existing order, repeated context and values', () => {
+  const original = job([...rect, record.replace('P00030', 'P00040'), ...rect, record], ['SET P040 P030', 'MOVL P031 V=50']);
+  const source = job([...rect, record.replace('P00030', 'P00031')]);
+  const result = completePositionHeader(original, [source]);
+  assert.deepEqual(result.added, ['P31']);
+  assert.deepEqual(positionData(result.text).records.map(record => record.id), ['P40', 'P30', 'P31']);
+  const preserved = original.slice(0, original.indexOf('//INST')).replace('///NPOS 0,0,0,0,0,0', '///NPOS 0,0,0,3,0,0');
+  assert.ok(result.text.startsWith(preserved));
+  assert.equal(result.text.slice(result.text.indexOf('//INST')), original.slice(original.indexOf('//INST')));
+  assert.equal(completePositionHeader(result.text).text, result.text);
+});
+
+test('complete job save does not read positions, inspect other files or show warnings', async () => {
+  const text = job([...rect, record]);
+  const fail = () => { throw new Error('complete header must not perform reads'); };
+  const vscode = { workspace: { getConfiguration: () => ({ get: (_, fallback) => fallback }) }, window: { showWarningMessage: fail } };
+  assert.equal(await positionHeaderOnSave(vscode, { uri: { scheme: 'file' }, languageId: 'yaskawa-inform' }, text, { sourceFolder: fail }, fail), text);
 });
 
 test('new points share a context and are sorted; tool and frame changes are emitted only when needed', () => {
