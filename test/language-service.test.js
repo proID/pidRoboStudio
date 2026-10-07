@@ -24,7 +24,8 @@ const valid = [
   'ENDWHILE',
   'ENDIF',
   '*DONE',
-  'END'
+  'END',
+  ''
 ].join('\n');
 assert.deepEqual(analyze(valid).diagnostics, []);
 
@@ -86,5 +87,26 @@ for (const eol of ['\n','\r\n']) {
   const blanks=analyze(source).diagnostics.filter(d=>d.code==='empty-instruction-line');
   assert.deepEqual(blanks.map(d=>d.line),[7,8]);
   assert.ok(blanks.every(d=>d.severity==='error'&&/Leerzeile/.test(d.message)));
-  for(const ending of ['END','END'+eol])assert.deepEqual(analyze('/JOB'+eol+'//NAME TEST'+eol+'//INST'+eol+'NOP'+eol+"'"+eol+ending).diagnostics,[]);
+  for(const ending of ['END'+eol,'END'+eol+eol])assert.deepEqual(analyze('/JOB'+eol+'//NAME TEST'+eol+'//INST'+eol+'NOP'+eol+"'"+eol+ending).diagnostics,[]);
+}
+
+// END requires a blank following line, including the empty editor line at EOF.
+for (const eol of ['\n', '\r\n']) {
+  const prefix = ['/JOB', '//NAME TEST', '//INST', 'NOP'].join(eol) + eol;
+  for (const ending of ['END', 'END' + eol + 'NOP', 'END' + eol + "' comment"]) {
+    const diagnostics = analyze(prefix + ending).diagnostics;
+    assert.deepEqual(diagnostics.map(item => item.code), ['missing-end-blank-line']);
+    assert.equal(diagnostics[0].severity, 'error');
+    assert.equal(diagnostics[0].line, 4);
+    assert.equal(diagnostics[0].start, 0);
+    assert.equal(diagnostics[0].end, 3);
+  }
+  for (const ending of ['END' + eol, 'END' + eol + eol, 'END' + eol + ' \t', " END ' done" + eol]) {
+    assert.deepEqual(analyze(prefix + ending).diagnostics, []);
+  }
+  assert.deepEqual(analyze(prefix + "' END").diagnostics, []);
+  assert.deepEqual(analyze(prefix + 'MSG "END"').diagnostics, []);
+  assert.deepEqual(analyze(format(prefix + 'END')).diagnostics, []);
+  const secondJob = prefix + 'END' + eol + eol + prefix + 'END';
+  assert.deepEqual(analyze(secondJob).diagnostics.map(item => item.code), ['missing-end-blank-line']);
 }

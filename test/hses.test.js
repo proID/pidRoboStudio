@@ -333,3 +333,12 @@ test('upload preflight rejects blank instruction lines with a readable line numb
   assert.throws(()=>preflight('TEST.JBI',bytes,{}),/Zeile 5:.*Leerzeile/);
   assert.doesNotThrow(()=>preflight('TEST.JBI',Buffer.from("/JOB\n//NAME TEST\n//INST\nNOP\n'\nEND\n"),{}));
 });
+
+
+test('upload preflight requires a blank line after END and preserves source bytes', () => {
+  const bytes = Buffer.from('/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\nEND');
+  const original = Buffer.from(bytes);
+  assert.throws(() => preflight('TEST.JBI', bytes, {}), /Zeile 5:.*Nach END muss eine Leerzeile folgen/);
+  assert.deepEqual(bytes, original);
+  assert.doesNotThrow(() => preflight('TEST.JBI', Buffer.concat([bytes, Buffer.from('\r\n')]), {}));
+});

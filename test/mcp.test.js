@@ -89,7 +89,7 @@ test('MCP online compare/download use selected types, explicit overwrite approva
 });
 test('MCP upload binds exact plan ID, shows diff, declines without writing and rechecks hashes after approval', async t => {
   const f = await fixture(t); f.d.readOnly = false; await f.call('robot_connect', { deviceId: 'r' });
-  await fs.appendFile(f.file, "'local\r\n"); const plan = await f.call('robot_prepare_upload', { deviceId: 'r', names: ['MAIN.JBI'] });
+  await fs.writeFile(f.file, (await fs.readFile(f.file, 'utf8')).replace('END\r\n', "'local\r\nEND\r\n")); const plan = await f.call('robot_prepare_upload', { deviceId: 'r', names: ['MAIN.JBI'] });
   await assert.rejects(f.call('robot_apply_upload', { deviceId: 'r', planId: 'different' }), /Transferplan/);
   const args = { deviceId: 'r', planId: plan.id }; assert.equal((await f.call('robot_apply_upload', args)).state, 'cancelled'); assert.equal(f.controls.previews.length, 1);
   f.controls.answer = async () => { await fs.appendFile(f.file, 'another edit'); return 'Bestätigen'; };

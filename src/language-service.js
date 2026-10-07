@@ -85,6 +85,12 @@ function analyze(text, options = {}) {
     }
     const codeLine = stripComment(line);
     const token = firstToken(line);
+    if (token === 'END') {
+      if (lineNumber + 1 >= lines.length || lines[lineNumber + 1].trim() !== '') {
+        add(lineNumber, token, 'Nach END muss eine Leerzeile folgen (abschließender Zeilenumbruch).', 'error', 'missing-end-blank-line');
+      }
+      instructionSection = false;
+    }
     const commentIndex = commentStart(line);
     if (commentIndex >= 0 && line.length - commentIndex - 1 > maxCommentLength) {
       diagnostics.push({ line: lineNumber, start: commentIndex + 1, end: line.length, message: `Kommentar ist länger als die dokumentierten ${maxCommentLength} Zeichen.`, severity: 'warning', code: 'comment-length' });
