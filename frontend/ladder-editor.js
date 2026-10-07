@@ -6,7 +6,7 @@ const reference = require('../src/ladder-reference');
 let state, selectedId, selectedIndex, part = 2, pending = false, zoom = 1;
 let notesKey, signalKey, notesDirty = false, signalDirty = false;
 let operandKey;
-let requestId = 0, waitingId;
+let requestId = 0, waitingId, waitingAction;
 let visibleTimer, staleTimer, lastVisibleIds;
 const queue = [];
 const networkCards = new Map();
@@ -18,7 +18,9 @@ function pump() {
   if (pending || !state || !queue.length) return;
   pending = true; const next = queue.shift();
   waitingId = ++requestId;
+  waitingAction = next.action;
   api.postMessage({ action: next.action || 'edit', requestId: waitingId, revision: state.revision, operation: next.action ? undefined : next });
+  if (['onlineStart', 'ladderUpload', 'ladderDownload'].includes(waitingAction)) render();
 }
 function edit(operation) { queue.push(operation); pump(); }
 function commitNotes() {
@@ -132,12 +134,21 @@ function render({ searchChanged = false, searchDirection = 0 } = {}) {
     const next = current < 0 ? (searchDirection < 0 ? matches.length - 1 : 0) : (current + searchDirection + matches.length) % matches.length;
     selectedId = matches[next].id; selectedIndex = undefined;
   }
-  const n = network(), writable = state.trusted !== false && n?.editable && !state.online?.enabled;
+  const n = network(), locked = state.transfer?.busy || (pending && ['onlineStart', 'ladderUpload', 'ladderDownload'].includes(waitingAction)), writable = state.trusted !== false && n?.editable && !state.online?.enabled && !locked;
   const online = state.online;
+  const transfer = state.transfer, transferBusy = pending || transfer?.busy;
   const fresh = online?.status === 'live' && online.validUntil > Date.now();
   $('onlineToggle').textContent = online?.enabled ? 'Online anhalten' : 'Online';
   $('onlineToggle').setAttribute('aria-pressed', !!online?.enabled);
-  $('onlineToggle').disabled = !online?.enabled && (state.trusted === false || !online?.available);
+  $('onlineToggle').disabled = transferBusy || (!online?.enabled && (state.trusted === false || !online?.available || !transfer?.available));
+  $('ladderUpload').disabled = transferBusy || state.trusted === false || !transfer?.available || !transfer?.writable || state.dirty || state.saving;
+  $('ladderDownload').disabled = transferBusy || state.trusted === false || !transfer?.available || state.dirty || state.saving;
+  const comparison = transfer?.comparison;
+  const comparisonLabels = { checking: 'Online/Offline wird verglichen …', equal: 'Online/Offline: gleich', changed: 'Online/Offline: unterschiedlich · Livewerte beziehen sich auf das lokale Programm', 'offline-only': 'Online/Offline: unterschiedlich · Ladder-Datei fehlt auf dem Roboter', error: 'Online/Offline-Vergleich fehlgeschlagen · Online erneut starten' };
+  $('ladderComparison').hidden = !comparison;
+  $('ladderComparison').textContent = comparisonLabels[comparison?.status] || 'Online/Offline: unterschiedlich';
+  $('ladderComparison').classList.toggle('warning', !!comparison && !['equal', 'checking'].includes(comparison.status));
+  $('ladderComparison').title = comparison ? `${comparison.target} · ${comparison.at}` : '';
   const statuses = { waiting: 'Werte werden gelesen', paused: 'Angehalten', error: 'Verbindungsfehler', stale: 'Werte veraltet' };
   $('onlineStatus').textContent = online?.enabled ? (fresh ? 'Live' : statuses[online.status] || 'Werte veraltet') + ' · ' + online.target : 'Offline';
   $('onlineStatus').title = online?.error || online?.target || 'Roboter zuerst in Studio verbinden';
@@ -146,8 +157,8 @@ function render({ searchChanged = false, searchDirection = 0 } = {}) {
   if (fresh) staleTimer = setTimeout(() => render(), Math.max(1, online.validUntil - Date.now() + 5));
   $('filename').textContent = state.filename; $('sidecar').textContent = state.sidecar;
   $('dirty').textContent = state.dirty || notesDirty || signalDirty ? 'Ungespeichert' : 'Gespeichert'; $('dirty').classList.toggle('modified', state.dirty);
-  $('save').disabled = state.trusted === false || state.saving || !!online?.enabled;
-  $('undo').disabled = $('redo').disabled = !!online?.enabled;
+  $('save').disabled = state.trusted === false || state.saving || !!online?.enabled || locked;
+  $('undo').disabled = $('redo').disabled = !!online?.enabled || locked;
   $('userPart').setAttribute('aria-pressed', part === 2); $('systemPart').setAttribute('aria-pressed', part === 1);
   const scroll = $('networkList').scrollTop;
   $('networkList').replaceChildren(...list.map(item => {
@@ -162,12 +173,12 @@ function render({ searchChanged = false, searchDirection = 0 } = {}) {
   $('networkNumber').textContent = n ? `${part === 1 ? 'SYSTEM' : 'ANWENDER'} · NETZWERK ${list.indexOf(n) + 1} · ZEILE ${n.line}` : 'NETZWERK';
   $('networkTitle').textContent = n?.title || n?.graph?.output.args.at(-1) || 'Netzwerk auswählen';
   $('editHint').textContent = part === 1 ? 'Systemlogik · schreibgeschützt · Kommentare möglich' : n?.error ? 'Nicht unterstützte Logik · Original bleibt erhalten' : 'Baustein auswählen · Eigenschaften rechts bearbeiten';
-  $('newNetwork').disabled = !state.structureValid || state.trusted === false || !!online?.enabled;
+  $('newNetwork').disabled = !state.structureValid || state.trusted === false || !!online?.enabled || locked;
   ['moveUp', 'moveDown', 'deleteNetwork'].forEach(id => $(id).disabled = !writable);
   $('addBlock').disabled = !writable || n?.graph?.input.kind === 'group';
   $('moveUp').disabled ||= list.indexOf(n) === 0; $('moveDown').disabled ||= list.indexOf(n) === list.length - 1;
   if (notesKey !== n?.id || (!notesDirty && !pending && !queue.some(op => op.type === 'notes') && !['title', 'comment'].includes(document.activeElement?.id))) { notesKey = n?.id; $('title').value = n?.title || ''; $('comment').value = n?.comment || ''; }
-  for (const control of $('notesForm').elements) control.disabled = !n || state.trusted === false || !!online?.enabled;
+  for (const control of $('notesForm').elements) control.disabled = !n || state.trusted === false || !!online?.enabled || locked;
   const item = n?.instructions[selectedIndex]; $('noElement').hidden = !!item; $('elementForm').hidden = !item;
   $('elementType').textContent = item?.op || '';
   if (item) {
@@ -186,7 +197,7 @@ function render({ searchChanged = false, searchDirection = 0 } = {}) {
     const oldAddress = $('signalAddress').value;
     $('signalAddress').replaceChildren(...addresses.map(a => { const option = el('option', a); option.value = a; return option; }));
     if (addresses.includes(oldAddress)) $('signalAddress').value = oldAddress;
-    for (const control of $('signalForm').elements) control.disabled = !addresses.length || state.trusted === false || !!online?.enabled;
+    for (const control of $('signalForm').elements) control.disabled = !addresses.length || state.trusted === false || !!online?.enabled || locked;
     loadSignal();
     if (!signalDirty && !pending && !queue.some(op => op.type === 'signal') && !['signalTitle', 'signalComment'].includes(document.activeElement?.id)) {
       $('signalTitle').value = state.signals[signalKey]?.title || ''; $('signalComment').value = state.signals[signalKey]?.comment || '';
@@ -228,6 +239,7 @@ function scheduleVisibleNetworks() {
 $('canvas').addEventListener('scroll', scheduleVisibleNetworks);
 window.addEventListener('resize', scheduleVisibleNetworks);
 $('onlineToggle').onclick = () => { commitDrafts(); queue.push({ action: state.online?.enabled ? 'onlineStop' : 'onlineStart' }); pump(); };
+for (const [id, action] of [['ladderUpload', 'ladderUpload'], ['ladderDownload', 'ladderDownload']]) $(id).onclick = () => { commitDrafts(); queue.push({ action }); pump(); };
 $('search').oninput = () => { commitDrafts(); render({ searchChanged: true }); };
 $('search').onkeydown = event => {
   if (event.key !== 'Enter') return;
@@ -271,13 +283,13 @@ document.addEventListener('keydown', event => {
   if (!['INPUT', 'TEXTAREA'].includes(event.target.tagName) && ['z', 'y'].includes(event.key.toLowerCase())) { event.preventDefault(); send(event.key.toLowerCase() === 'y' || event.shiftKey ? 'redo' : 'undo'); }
 });
 window.addEventListener('message', event => {
-  if (event.data.type === 'online') { if (state) { state.online = event.data.online; render(); } return; }
+  if (event.data.type === 'online') { if (state) { state.online = event.data.online; if (event.data.transfer) state.transfer = event.data.transfer; render(); } return; }
   if (event.data.type !== 'state') return;
   const previous = state; state = { ...event.data.state, trusted: event.data.trusted };
   const inserted = previous && state.networks.find(n => !previous.networks.some(old => old.id === n.id));
   if (inserted) { selectedId = inserted.id; selectedIndex = undefined; part = inserted.part; $('search').value = ''; }
   if (event.data.requestId === waitingId) pending = false;
-  $('status').textContent = event.data.message || 'Bereit · Änderungen bleiben lokal';
+  if (event.data.message || !previous) $('status').textContent = event.data.message || 'Bereit · Änderungen bleiben lokal';
   render(); if (inserted) scrollToNetwork(inserted.id); pump();
 });
 send('ready');

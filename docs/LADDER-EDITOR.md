@@ -8,7 +8,7 @@ Der Menüpunkt **Engineering → Ladder** öffnet die lokale `CIOPRG.LST` des au
 
 Links stehen die Netzwerke getrennt nach **Anwender (PART 2)** und **System (PART 1)**. Die Suche findet Adressen, Namen und Kommentare. Systemlogik lässt sich ansehen und kommentieren; logische Änderungen sind ausschließlich im Anwenderbereich möglich.
 
-In der Mitte stehen alle Netzwerke des gewählten Bereichs untereinander. Mit dem Mausrad oder der Bildlaufleiste lässt sich durch das Programm scrollen. Jedes Netzwerk zeigt Nummer, Titel und Kommentar direkt über dem Kontaktplan. Ein Klick in der linken Liste springt zum Netzwerk; ein Klick auf den Netzwerkkopf oder einen Baustein wählt es zum Bearbeiten aus. Die Suche filtert sowohl die Liste als auch die Kontaktpläne. Beim Bearbeiten bleibt die Scrollposition erhalten.
+In der Mitte stehen alle Netzwerke des gewählten Bereichs untereinander. Mit dem Mausrad oder der Bildlaufleiste lässt sich durch das Programm scrollen. Jedes Netzwerk zeigt Nummer, Titel und Kommentar direkt über dem Kontaktplan. Ein Klick in der linken Liste springt zum Netzwerk; ein Klick auf den Netzwerkkopf oder einen Baustein wählt es zum Bearbeiten aus. Die Suche springt zur Fundstelle; alle Netzwerke bleiben sichtbar. Enter springt zum nächsten Treffer, Umschalt+Enter zum vorherigen. Beim Bearbeiten bleibt die Scrollposition erhalten.
 
 Parallelzweige am Netzwerkanfang beginnen direkt an der linken Stromschiene, auch wenn sie innerhalb weiterer Gruppen liegen. Ihre ersten Kontakte stehen bündig untereinander. Verzweigungen hinter einem Kontakt behalten ihren gemeinsamen Anschluss hinter diesem Kontakt, damit keine Bedingung überbrückt wird. Direkt verbundene OR-/OR-STR-Zweige teilen ihre Sammellinien; die Anweisungsfolge in der LST wird durch diese Darstellung nicht verändert.
 
@@ -72,3 +72,9 @@ Zusätzliche Referenz: [YRC1000micro Concurrent I/O, 181275-1CD / RE-CKI-A469 Re
 Die vom Nutzer bereitgestellte Unwrapper-Datei aus dem Backup `20250923-01` wurde ausschließlich lesend geprüft: 456 Netzwerke (20 System, 436 Anwender), vollständige Darstellung, 1412 Programmschritte und bytegleicher unveränderter Rückexport. Die private Datei bleibt außerhalb des Repositorys.
 
 `npm test` enthält synthetische Tests zu Verzweigungen, Funktionsbausteinen, Dateierhaltung, JSON-Zuordnung, Speicherkonflikten, Sicherungen, Wiederherstellung und Transfersperren. `node tools/preview-ladder.js` startet unter `http://127.0.0.1:4174` eine bedienbare Vorschau mit ausschließlich synthetischen Daten in `tmp/ladder-preview`. Sie setzt diese Demodaten bei jedem Start zurück. `npm run test:host` prüft zusätzlich das Öffnen des Custom Editors im nativen VS-Code-Host.
+
+## Online, Senden und Laden
+
+Vor jedem **Online**-Start wird die geöffnete LST-Datei einmal bytegenau mit dem Stand des zugehörigen verbundenen Roboters verglichen. Bei Abweichungen ist **Trotzdem online** möglich; ein sichtbarer Hinweis kennzeichnet, dass die Livewerte im lokalen Programm angezeigt werden. Bei einem Vergleichsfehler startet Online nicht. Ungespeicherte Änderungen müssen zuerst gespeichert werden.
+
+**Senden** überträgt ausschließlich die geöffnete LST-Datei nach Strukturprüfung, Sicherung des Roboterstands, Differenzvorschau und Bestätigung. Der Zielstand wird erneut geprüft und die übertragene Datei bytegenau zurückgelesen. Schreibgeschützte Profile erlauben kein Senden. **Laden** übernimmt die LST-Datei vom Roboter nach Vergleich und Bestätigung, sichert die bisherige lokale Datei und lädt den Editor neu. Die separate Kommentardatei bleibt erhalten; nicht mehr zuordenbare Kommentare erscheinen in den Prüfhinweisen. Transfers halten den Online-Modus an.

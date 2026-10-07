@@ -567,11 +567,18 @@ function registerStudio(context, vscode) {
       const device = uri?.scheme === 'file' && project.deviceFor(uri.fsPath);
       if (!device) return undefined;
       const current = sessions.get(device.id), root = project.root;
-      const key = JSON.stringify([root, device.id, device.host, device.port, device.monitorPort, device.profile]);
-      const connected = !!current?.connected && current.device.host === device.host && current.device.monitorPort === device.monitorPort && vscode.workspace.isTrusted && !vscode.env.remoteName;
+      const key = JSON.stringify([root, device.id, device.host, device.port, device.monitorPort, device.profile, device.folder, device.readOnly]);
+      const connected = !!current?.connected && current.device.host === device.host && current.device.port === device.port && current.device.monitorPort === device.monitorPort && vscode.workspace.isTrusted && !vscode.env.remoteName;
+      const checkCurrent = () => {
+        if (!connected || project.root !== root || project.deviceFor(uri.fsPath) !== device || !vscode.workspace.isTrusted || vscode.env.remoteName || !current.connected) throw new Error('Roboterverbindung oder Zuordnung geändert.');
+      };
       return { key, device, connected, label: device.name + ' · ' + device.host, busy: working || [...sessions.values()].some(s => s.busy),
+        files: {
+          service: () => { checkCurrent(); return service(device); },
+          run(label, operation) { checkCurrent(); return current.run(label, operation); }
+        },
         run(operation) {
-          if (!connected || project.root !== root || project.deviceFor(uri.fsPath) !== device || !vscode.workspace.isTrusted || vscode.env.remoteName || !current.connected) throw new Error('Roboterverbindung oder Zuordnung geändert.');
+          checkCurrent();
           return current.run('Ladder-Livewerte lesen', (_, signal) => operation(signal), { background: true });
         }
       };

@@ -5,15 +5,16 @@ const path = require('node:path');
 const { LadderDocument } = require('./ladder-document');
 const studioScope = require('./studio-scope');
 const { LadderOnline } = require('./ladder-online');
+const { LadderTransfer } = require('./ladder-transfer');
 const { ladderHtml } = require('./ladder-view');
 const VIEW_TYPE = 'inform.ladderEditor';
 
 function registerLadderEditor(context, vscode, { target = () => undefined } = {}) {
-  const changes = new vscode.EventEmitter(), panels = new Map(), live = new Map();
+  const changes = new vscode.EventEmitter(), panels = new Map(), live = new Map(), transfers = new Map();
   const dirty = file => vscode.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath).toLowerCase() === path.resolve(file).toLowerCase() && doc.isDirty);
   const publish = async (document, message, requestId) => {
     await document.reloadSymbols();
-    return panels.get(document)?.webview.postMessage({ type: 'state', state: { ...document.view(), online: live.get(document)?.view() }, message, requestId, trusted: vscode.workspace.isTrusted });
+    return panels.get(document)?.webview.postMessage({ type: 'state', state: { ...document.view(), online: live.get(document)?.view(), transfer: transfers.get(document)?.view() }, message, requestId, trusted: vscode.workspace.isTrusted });
   };
   const provider = {
     onDidChangeCustomDocument: changes.event,
@@ -24,8 +25,13 @@ function registerLadderEditor(context, vscode, { target = () => undefined } = {}
     },
     async resolveCustomEditor(document, panel) {
       panels.set(document, panel);
-      const online = new LadderOnline({ document, target: () => target(document.uri), publish: () => panel.webview.postMessage({ type: 'online', online: online.view() }), interval: () => vscode.workspace.getConfiguration?.('inform').get('hses.monitorIntervalMs', 1000) || 1000 });
+      const online = new LadderOnline({ document, target: () => target(document.uri), publish: () => panel.webview.postMessage({ type: 'online', online: online.view(), transfer: transfers.get(document)?.view() }), interval: () => vscode.workspace.getConfiguration?.('inform').get('hses.monitorIntervalMs', 1000) || 1000 });
       live.set(document, online);
+      const transfer = new LadderTransfer({ document, target: () => target(document.uri), dirty,
+        confirm: async (message, detail, action) => await vscode.window.showWarningMessage(message, { modal: true, detail }, action) === action,
+        showDiff: (left, right, title) => vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(left), vscode.Uri.file(right), title),
+        publish: () => publish(document).catch(() => {}) });
+      transfers.set(document, transfer);
       online.setVisible(panel.visible !== false);
       const visibility = panel.onDidChangeViewState?.(() => online.setVisible(panel.visible !== false));
       panel.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'resources')] };
@@ -35,10 +41,15 @@ function registerLadderEditor(context, vscode, { target = () => undefined } = {}
         try {
           if (!input || typeof input.action !== 'string') return;
           if (input.action === 'ready') { await publish(document); return; }
-          if (input.action === 'onlineStop') { online.stop(); await publish(document, undefined, input.requestId); return; }
+          if (input.action === 'onlineStop') { transfer.cancel(); online.stop(); await publish(document, undefined, input.requestId); return; }
           if (input.action === 'visibleNetworks') { online.setNetworks(input.ids); return; }
           if (!vscode.workspace.isTrusted) throw new Error('Bearbeitung benötigt einen vertrauenswürdigen Workspace.');
-          if (input.action === 'onlineStart') { online.start(); await publish(document, undefined, input.requestId); return; }
+          if (transfer.busy) throw new Error('Eine Ladder-Aktion läuft bereits.');
+          if (['onlineStart', 'ladderUpload', 'ladderDownload'].includes(input.action)) {
+            online.stop();
+            const message = await transfer.perform(() => input.action === 'onlineStart' ? transfer.startOnline(online) : input.action === 'ladderUpload' ? transfer.upload() : transfer.download());
+            await publish(document, message, input.requestId); return;
+          }
           if (online.enabled && ['edit', 'undo', 'redo'].includes(input.action)) throw new Error('Zum Bearbeiten Online anhalten.');
           if (input.action === 'save') { await vscode.commands.executeCommand('workbench.action.files.save'); await publish(document, document.dirty ? 'Änderungen noch nicht gespeichert.' : 'LST und Kommentare gespeichert.', input.requestId); return; }
           if (input.action === 'undo' || input.action === 'redo') { await vscode.commands.executeCommand(input.action); await publish(document, undefined, input.requestId); return; }
@@ -49,7 +60,7 @@ function registerLadderEditor(context, vscode, { target = () => undefined } = {}
           await publish(document, 'Änderung übernommen · noch nicht gespeichert', input.requestId);
         } catch (error) { await publish(document, error.message, input.requestId); }
       });
-      panel.onDidDispose(() => { online.dispose(); live.delete(document); visibility?.dispose(); listener.dispose(); panels.delete(document); });
+      panel.onDidDispose(() => { transfer.dispose(); transfers.delete(document); online.dispose(); live.delete(document); visibility?.dispose(); listener.dispose(); panels.delete(document); });
     },
     async saveCustomDocument(document, token) {
       if (!vscode.workspace.isTrusted) throw new Error('Speichern benötigt einen vertrauenswürdigen Workspace.');
@@ -68,7 +79,7 @@ function registerLadderEditor(context, vscode, { target = () => undefined } = {}
     const refresh = () => Promise.all([...panels.keys()].map(document => publish(document).catch(() => {})));
     context.subscriptions.push(symbolWatcher, symbolWatcher.onDidCreate(refresh), symbolWatcher.onDidChange(refresh), symbolWatcher.onDidDelete(refresh));
   }
-  context.subscriptions.push({ dispose() { for (const online of live.values()) online.dispose(); live.clear(); } }, changes, vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }), vscode.commands.registerCommand('inform.ladder.open', async uri => {
+  context.subscriptions.push({ dispose() { for (const transfer of transfers.values()) transfer.dispose(); transfers.clear(); for (const online of live.values()) online.dispose(); live.clear(); } }, changes, vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }), vscode.commands.registerCommand('inform.ladder.open', async uri => {
     uri ||= (await vscode.window.showOpenDialog({ title: 'CIOPRG.LST im Kontaktplan öffnen', canSelectMany: false, filters: { 'Ladder-Programm': ['LST', 'lst'] } }))?.[0];
     if (uri) await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
   }));

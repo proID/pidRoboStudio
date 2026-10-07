@@ -8,6 +8,8 @@ const l = require('../src/ladder');
 const reference = require('../src/ladder-reference');
 const { dimensions, drawNetwork } = require('../frontend/ladder-drawing');
 const { LadderDocument, sidecarPath, isLadderDirty } = require('../src/ladder-document');
+const { LadderTransfer } = require('../src/ladder-transfer');
+const { StudioService } = require('../src/studio-service');
 const header = '/CIOPRG YBS\r\n//NAME STANDARD\r\n//ATTR SC\r\n//CIOAP GENERAL\r\n//$M\r\n0,0,0\r\n//KEY 0\r\nPART 1\r\nSTR #80011\r\nOUT #70025\r\nPART 2\r\n';
 const footer = 'END\r\n//ALARM1\r\nAlarm \x82\xa0\r\n\r\n//MESSAGE1\r\nVendor notes\r\n';
 const sample = body => Buffer.from(header + body.replace(/\n/g, '\r\n') + '\r\n' + footer, 'latin1');
@@ -252,6 +254,116 @@ async function fixture(t, body = 'STR #20010\nOUT #70000') {
   t.after(async () => { doc.dispose(); await fs.rm(root, { recursive: true, force: true }); });
   return { doc, file, root, commentFile: sidecarPath(file) };
 }
+
+async function transferFixture(t) {
+  const f = await fixture(t), remote = new Map([['CIOPRG.LST', f.doc.original]]), calls = [], prompts = [], diffs = [];
+  let accepted = true, started = 0, onConfirm;
+  const device = { id: 'r1', host: '127.0.0.1', port: 10041, readOnly: false };
+  let target = { key: 'r1', connected: true, label: 'Robot 1', device, files: {
+    service: () => new StudioService({ device, root: f.root, storage: path.join(f.root, '.transfers'), dirty: file => isLadderDirty(file) }),
+    run: async (_, fn) => fn({ list: async () => [...remote.keys()], download: async name => { calls.push('read'); if (!remote.get(name)) throw new Error('Timeout'); return remote.get(name); }, upload: async (name, bytes) => { calls.push('write'); remote.set(name, bytes); } }, new AbortController().signal)
+  } };
+  const transfer = new LadderTransfer({ document: f.doc, target: () => target, dirty: () => false,
+    confirm: async (...args) => { prompts.push(args); await onConfirm?.(); return accepted; }, showDiff: async (...args) => diffs.push(args) });
+  t.after(() => transfer.dispose());
+  return { ...f, transfer, remote, calls, prompts, diffs, device, online: { start() { started++; } }, started: () => started,
+    accept: value => accepted = value, onConfirm: fn => onConfirm = fn, setTarget: value => target = value, getTarget: () => target };
+}
+
+test('Ladder Online compares once per start, permits a confirmed mismatch and retains its warning', async t => {
+  const f = await transferFixture(t);
+  await f.transfer.perform(() => f.transfer.startOnline(f.online));
+  assert.equal(f.started(), 1); assert.equal(f.calls.length, 1); assert.equal(f.prompts.length, 0);
+  assert.equal(f.transfer.view().comparison.status, 'equal');
+  f.remote.set('CIOPRG.LST', sample('STR #20011\nOUT #70000'));
+  await f.transfer.perform(() => f.transfer.startOnline(f.online));
+  assert.equal(f.started(), 2); assert.equal(f.calls.length, 2); assert.equal(f.transfer.view().comparison.status, 'changed');
+  assert.equal(f.prompts.at(-1)[2], 'Trotzdem online');
+  f.accept(false); await f.transfer.perform(() => f.transfer.startOnline(f.online));
+  assert.equal(f.started(), 2); assert.equal(f.calls.length, 3); assert.ok(!f.calls.includes('write'));
+});
+
+test('Ladder Online refuses a failed comparison, unsaved source, external edits and stale robot approval', async t => {
+  const f = await transferFixture(t);
+  f.remote.set('CIOPRG.LST', undefined);
+  await assert.rejects(f.transfer.perform(() => f.transfer.startOnline(f.online)));
+  assert.equal(f.transfer.view().comparison.status, 'error'); assert.equal(f.started(), 0);
+  f.doc.edit({ type: 'notes', networkId: user(f.doc.model)[0].id, title: 'Dirty', comment: '' }, f.doc.revision);
+  await assert.rejects(f.transfer.perform(() => f.transfer.startOnline(f.online)), /speichern/);
+  await f.doc.save(); f.remote.set('CIOPRG.LST', sample('STR #20011\nOUT #70000'));
+  f.onConfirm(() => f.setTarget({ ...f.getTarget(), key: 'r2' }));
+  await assert.rejects(f.transfer.perform(() => f.transfer.startOnline(f.online)), /zuordnung/i);
+  assert.equal(f.started(), 0); assert.equal(f.transfer.view().comparison, undefined);
+  await fs.writeFile(f.file, sample('STR #20012\nOUT #70000'));
+  await assert.rejects(f.transfer.perform(() => f.transfer.startOnline(f.online)), /außerhalb/);
+});
+
+test('Ladder sends only its opened LST with backup, confirmation, preflight and readback', async t => {
+  const f = await transferFixture(t), before = sample('STR #20011\nOUT #70000');
+  f.remote.set('CIOPRG.LST', before); f.accept(false);
+  await f.transfer.perform(() => f.transfer.upload()); assert.ok(!f.calls.includes('write'));
+  assert.deepEqual(await fs.readFile(f.diffs[0][0]), before);
+  f.accept(true); await f.transfer.perform(() => f.transfer.upload());
+  assert.deepEqual(f.remote.get('CIOPRG.LST'), f.doc.original); assert.equal(f.calls.filter(c => c === 'write').length, 1);
+  assert.equal(f.calls.at(-1), 'read'); assert.equal(f.transfer.view().comparison.status, 'equal');
+  f.device.readOnly = true;
+  await assert.rejects(f.transfer.perform(() => f.transfer.upload()), /schreibgeschützt/);
+});
+
+test('Ladder rejects a changed controller snapshot after send approval without writing', async t => {
+  const f = await transferFixture(t); f.remote.set('CIOPRG.LST', sample('STR #20011\nOUT #70000'));
+  f.onConfirm(() => f.remote.set('CIOPRG.LST', sample('STR #20012\nOUT #70000')));
+  await assert.rejects(f.transfer.perform(() => f.transfer.upload()), /Roboterstand/);
+  assert.ok(!f.calls.includes('write')); assert.equal(f.transfer.view().comparison, undefined);
+});
+
+test('Ladder loading verifies the snapshot, backs up source and preserves comments on read-only devices', async t => {
+  const f = await transferFixture(t), original = f.doc.original;
+  f.doc.edit({ type: 'notes', networkId: user(f.doc.model)[0].id, title: 'Local comment', comment: 'Keep' }, f.doc.revision);
+  await f.doc.save(); const comments = await fs.readFile(f.commentFile);
+  const next = sample('STR #20011\nOUT #70000'); f.remote.set('CIOPRG.LST', next); f.device.readOnly = true;
+  await f.transfer.perform(() => f.transfer.download());
+  assert.deepEqual(await fs.readFile(f.file), next); assert.deepEqual(await fs.readFile(f.commentFile), comments);
+  assert.ok(!f.doc.dirty); assert.equal(f.transfer.view().comparison.status, 'equal');
+  const history = await new StudioService({ device: f.device, storage: path.join(f.root, '.transfers') }).history();
+  const saved = history.find(report => report.kind === 'download').files[0];
+  assert.deepEqual(await fs.readFile(saved.backup), original);
+});
+
+test('Ladder loading rejects invalid programs, cancellation and changed controller snapshots', async t => {
+  const f = await transferFixture(t), original = f.doc.original;
+  f.remote.set('CIOPRG.LST', Buffer.from('broken'));
+  await assert.rejects(f.transfer.perform(() => f.transfer.download()), /Ladder-Prüfung/);
+  f.remote.set('CIOPRG.LST', sample('STR #20011\nOUT #70000')); f.accept(false);
+  await f.transfer.perform(() => f.transfer.download()); assert.deepEqual(await fs.readFile(f.file), original);
+  f.accept(true); f.onConfirm(() => f.remote.set('CIOPRG.LST', sample('STR #20012\nOUT #70000')));
+  await assert.rejects(f.transfer.perform(() => f.transfer.download()), /Online-Stand/);
+  assert.deepEqual(await fs.readFile(f.file), original);
+});
+
+test('Ladder editor routes Online through comparison, binds transfer requests and rejects untrusted sends', async t => {
+  const f = await transferFixture(t), messages = [], subscriptions = []; let receive, dispose;
+  const disposable = { dispose() {} };
+  const vscode = { EventEmitter: class { event = () => disposable; dispose() {} },
+    Uri: { file: file => ({ fsPath: file }), joinPath: (_, name) => ({ toString: () => name }) },
+    workspace: { textDocuments: [], isTrusted: true },
+    commands: { registerCommand: () => disposable, executeCommand: async () => {} },
+    window: { registerCustomEditorProvider: () => disposable, showWarningMessage: async (_, __, action) => action } };
+  const provider = require('../src/ladder-editor').registerLadderEditor({ subscriptions, extensionUri: {} }, vscode, { target: () => f.getTarget() });
+  const panel = { webview: { asWebviewUri: u => u, cspSource: 'test', postMessage: m => messages.push(m), onDidReceiveMessage: fn => { receive = fn; return disposable; } }, onDidDispose(fn) { dispose = fn; } };
+  await provider.resolveCustomEditor(f.doc, panel); t.after(() => dispose());
+  f.remote.set('CIOPRG.LST', sample('STR #20011\nOUT #70000'));
+  await receive({ action: 'onlineStart', requestId: 20 });
+  assert.equal(messages.at(-1).requestId, 20); assert.ok(messages.at(-1).state.online.enabled);
+  assert.equal(messages.at(-1).state.transfer.comparison.status, 'changed');
+  await receive({ action: 'ladderDownload', requestId: 21 });
+  assert.equal(messages.at(-1).requestId, 21); assert.ok(!messages.at(-1).state.online.enabled);
+  assert.deepEqual(f.doc.original, f.remote.get('CIOPRG.LST'));
+  vscode.workspace.isTrusted = false;
+  await receive({ action: 'ladderUpload', requestId: 22 });
+  assert.equal(messages.at(-1).requestId, 22); assert.match(messages.at(-1).message, /vertrauenswürdigen/);
+  assert.ok(!f.calls.includes('write'));
+});
 test('comment-only save preserves source bytes and mtime, writes JSON, backup and reloads', async t => {
   const f = await fixture(t), before = await fs.stat(f.file), bytes = await fs.readFile(f.file);
   f.doc.edit({ type: 'notes', networkId: user(f.doc.model)[0].id, title: 'Freigabe', comment: 'Separat gespeichert' }, 0);
