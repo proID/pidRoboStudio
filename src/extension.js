@@ -2,7 +2,7 @@
 
 const path = require('node:path');
 const vscode = require('vscode');
-const { completionEntries } = require('./inform-catalog');
+const { completionEntries, instructionSource } = require('./inform-catalog');
 const { computeFoldingRanges } = require('./folding');
 const service = require('./language-service');
 const symbolMap = require('./symbol-map');
@@ -260,12 +260,15 @@ function activate(context) {
     item.detail = kind === 'custom' ? 'Eigener INFORM-Befehl dieses Roboters' : kind === 'operand' ? 'INFORM-Zusatz / Tag' : kind === 'control' ? 'INFORM-Steuerwort' : 'INFORM-Befehl';
     if (kind === 'custom') item.documentation = new vscode.MarkdownString('In den Roboter-Eigenschaften als zusätzlicher Befehl hinterlegt. Die Parametersyntax ist nicht definiert.');
     if (reference[word]) item.documentation = new vscode.MarkdownString(`**${reference[word][0]}**\n\n${reference[word][1]}`);
+    const source = instructionSource(word);
+    if (source) item.documentation = new vscode.MarkdownString(`**${source.title}**\n\n${source.description}\n\n[Quelle: Yaskawa Knowledge Base](${source.url})${source.syntaxSource ? ` · [Syntax-Handbuch](${source.syntaxSource})` : ''}`);
     return item;
   };
 
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     async provideCompletionItems(document, position) {
       const prefix = document.lineAt(position.line).text.slice(0, position.character);
+      if (service.commentStart(prefix) >= 0) return [];
       if (/\bJUMP\s+\*[A-Za-z0-9_$-]*$/i.test(prefix)) {
         const result = service.analyze(document.getText(), optionsFromConfig(document));
         return [...result.labels.keys()].map(name => new vscode.CompletionItem(name, vscode.CompletionItemKind.Reference));
@@ -312,6 +315,8 @@ function activate(context) {
       }
       const found = wordAt(document, position);
       if (!found) return undefined;
+      const source = instructionSource(found.word);
+      if (source) return new vscode.Hover(new vscode.MarkdownString(`### ${found.word.toUpperCase()} — ${source.title}\n\n${source.description}\n\n[Quelle: Yaskawa Knowledge Base](${source.url})${source.syntaxSource ? ` · [Syntax-Handbuch](${source.syntaxSource})` : ''}`), found.range);
       const entry = reference[found.word.toUpperCase()];
       if (!entry) return undefined;
       const markdown = new vscode.MarkdownString(`### ${found.word.toUpperCase()} — ${entry[0]}\n\n${entry[1]}\n\n_Quelle für Sprachformen: Yaskawa 181276-1CD._`);
@@ -349,6 +354,8 @@ function activate(context) {
 
   context.subscriptions.push(vscode.languages.registerDefinitionProvider(selector, {
     async provideDefinition(document, position) {
+      const comment = service.commentStart(document.lineAt(position.line).text);
+      if (comment >= 0 && position.character >= comment) return undefined;
       const found = wordAt(document, position);
       if (!found) return undefined;
       const name = found.word.toUpperCase();
@@ -368,6 +375,8 @@ function activate(context) {
 
   context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     provideReferences(document, position, contextInfo) {
+      const comment = service.commentStart(document.lineAt(position.line).text);
+      if (comment >= 0 && position.character >= comment) return [];
       const found = wordAt(document, position);
       if (!found) return [];
       const result = service.analyze(document.getText(), optionsFromConfig(document));

@@ -79,6 +79,28 @@ async function run() {
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     await fs.unlink(syntaxUri.fsPath);
     checks.push('manual command completions and unknown-instruction errors work in the editor');
+    const kbUri = vscode.Uri.file(path.join(robotOne, 'KB.JBI'));
+    await fs.writeFile(kbUri.fsPath, '/JOB\n//NAME KB\n//INST\nNOP\nCOMM CALL JOB:TEST\nSETLOAD TL#(1) TOOLW=8.000\nSMOOTH NEUTRAL\nEND\n');
+    const kbDocument = await vscode.workspace.openTextDocument(kbUri);
+    await vscode.window.showTextDocument(kbDocument);
+    const kbCompletions = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', kbUri, new vscode.Position(5, 0));
+    for (const word of ['COMM', 'SETLOAD', 'SMOOTH']) {
+      const item = kbCompletions.items.find(entry => entry.label === word);
+      assert.ok(item, word);
+      assert.match(item.documentation.value, /knowledge\.motoman\.com/);
+    }
+    const loadHover = await vscode.commands.executeCommand('vscode.executeHoverProvider', kbUri, new vscode.Position(5, 3));
+    assert.match(loadHover.map(item => item.contents.map(content => content.value).join(' ')).join(' '), /YAS 5\.26.*YBS 4\.13/);
+    const commentCompletions = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', kbUri, new vscode.Position(4, 17));
+    // The editor may still offer generic word completions in comments.
+    assert.ok(!commentCompletions.items.some(item => ['SETLOAD', 'TEST'].includes(item.label) &&
+      [vscode.CompletionItemKind.Function, vscode.CompletionItemKind.Keyword, vscode.CompletionItemKind.File].includes(item.kind)));
+    assert.deepEqual(await vscode.commands.executeCommand('vscode.executeDefinitionProvider', kbUri, new vscode.Position(4, 15)), []);
+    assert.deepEqual(await vscode.commands.executeCommand('vscode.executeReferenceProvider', kbUri, new vscode.Position(4, 15)), []);
+    assert.deepEqual(vscode.languages.getDiagnostics(kbUri).filter(item => item.severity === vscode.DiagnosticSeverity.Error), []);
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await fs.unlink(kbUri.fsPath);
+    checks.push('Knowledge Base commands, version-aware help and inert COMM comments work in the editor');
     const formatUri = vscode.Uri.file(path.join(robotOne, 'FORMAT.JBI'));
     await fs.writeFile(formatUri.fsPath, '/JOB\n//NAME FORMAT\n//INST\nNOP\nIFTHENEXP B000=ON\n    SET\tS000  "two  spaces"\nENDIF\nEND\n');
     const formatDocument = await vscode.workspace.openTextDocument(formatUri);

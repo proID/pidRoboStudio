@@ -9,13 +9,13 @@
   },
   "instructions": [
     "ABORT", "ADD", "AND", "ANTOUT", "ASC", "ATAN", "CALL", "CAT$",
-    "CHR$", "CLEAR", "CLS", "CNVRT", "COS", "CWAIT", "DEC", "DIALOG",
+    "CHR$", "CLEAR", "CLS", "CNVRT", "COMM", "COS", "CWAIT", "DEC", "DIALOG",
     "DIN", "DIV", "DOUT", "END", "GETARG", "GETE", "GETFILE", "GETNAME",
     "GETPOS", "GETPRM", "GETREG", "GETS", "IMOV", "INC", "INPUT", "INVMAT",
     "JUMP", "LEN", "MFRAME", "MID$", "MOVC", "MOVJ", "MOVL", "MOVS",
     "MSG", "MSHIFT", "MUL", "MULMAT", "NOP", "NOT", "OR", "PAUSE",
-    "PRINT", "PULSE", "REFP", "RET", "SET", "SETE", "SETFILE", "SETPRM",
-    "SETREG", "SETTM", "SETUALM", "SIN", "SPEED", "SQRT", "STRSTR", "SUB",
+    "PRINT", "PULSE", "REFP", "RET", "SET", "SETE", "SETFILE", "SETLOAD", "SETPRM",
+    "SETREG", "SETTM", "SETUALM", "SIN", "SMOOTH", "SPEED", "SQRT", "STRSTR", "SUB",
     "TIMER", "VAL", "VAL2STR", "WAIT", "XOR"
   ],
   "controls": [
@@ -31,13 +31,35 @@
     "TRAP", "UNTIL", "+IMOV", "+MOVC", "+MOVJ", "+MOVL", "+MOVS"
   ],
   "tags": [
-    "ACC", "AG#", "AND", "ANDEXP", "AO#", "ASRCH", "AT#", "BF", "CR",
+    "ACC", "ADDRATIO", "AG#", "AND", "ANDEXP", "AO#", "ASRCH", "AT#", "BF", "CR",
     "DEC", "HPSRCH", "IARG#", "IG#", "IGU#", "IN#", "JOB", "LABEL",
-    "MREG#", "MT", "MTE", "MTF", "NSRCH", "NWAIT", "OFF", "OG#", "OGU#",
+    "MREG#", "MT", "MTE", "MTF", "NEUTRAL", "NSRCH", "NWAIT", "OFF", "OG#", "OGU#",
     "ON", "OR", "OREXP", "OT#", "PD", "PL", "RF", "RIN#", "SPDL", "SRCH",
-    "STACK", "STEP", "T", "TF", "TL#", "TO", "TRESET", "TSTART", "TSTOP",
+    "STACK", "STEP", "T", "TF", "TL#", "TO", "TOOLW", "TRESET", "TSTART", "TSTOP",
     "UF#", "V", "VE", "VJ", "VMAX", "VR"
   ],
+  "supplementalSources": {
+    "COMM": {
+      "title": "Auskommentierte Programmzeile",
+      "description": "COMM deaktiviert die nachfolgende Anweisung in einer externen JBI-Datei. Der Inhalt wird wie Kommentartext von Analyse und Umverdrahtung ausgenommen und beim Formatieren erhalten. ///COMM bezeichnet dagegen den Jobkommentar im Header.",
+      "url": "https://knowledge.motoman.com/hc/en-us/articles/4410271736471-DX200-Comment-Out-Function",
+      "evidence": "The Knowledge Base documents skipped commented-out instructions and the pendant // marker. The external COMM spelling is confirmed by the user's YRC1000micro JBI exports, e.g. COMM MOVL P015 V=500.0; the article does not itself specify this external spelling."
+    },
+    "SETLOAD": {
+      "title": "Werkzeuggewicht setzen",
+      "description": "Setzt das Werkzeuggewicht in kg, z. B. SETLOAD TL#(1) TOOLW=8.000. Verfügbar ab YRC1000 YAS 5.26 bzw. YRC1000micro YBS 4.13. Die zulässigen Gewichtsgrenzen hängen von Werkzeugdatei und Controllerparametern ab; sie werden hier nicht statisch geprüft.",
+      "url": "https://knowledge.motoman.com/hc/en-us/articles/24943774676242-Missing-INFORM-Commands",
+      "syntaxSource": "https://www.motoman.com/getmedia/9fd7788c-4de0-4c2b-a353-62d50e0d16a3/203585-1CD#page=86",
+      "evidence": "Yaskawa 203585-1CD (HW2482094), section 3.3.2, pages 81-87; TL# and TOOLW, constants or variables. Knowledge Base supplies minimum software versions."
+    },
+    "SMOOTH": {
+      "title": "Bewegungsfilter einstellen",
+      "description": "Steuert den Bewegungsfilter mit ADDRATIO oder NEUTRAL. Verfügbar ab YRC1000 YAS 4.13 bzw. YRC1000micro YBS 2.49; zusätzlich ist S2C1596=1 erforderlich. Die Registrierung im Katalog prüft diese Controller-Einstellungen nicht.",
+      "url": "https://knowledge.motoman.com/hc/en-us/articles/24943774676242-Missing-INFORM-Commands",
+      "syntaxSource": "https://www.motoman.com/getmedia/9fd7788c-4de0-4c2b-a353-62d50e0d16a3/203585-1CD#page=80",
+      "evidence": "Yaskawa 203585-1CD (HW2482094), section 3.3.1, pages 80-81. Knowledge Base supplies minimum software versions and S2C1596 prerequisite."
+    }
+  },
   "manualPages": {
     "DOUT": 45, "DIN": 49, "WAIT": 53, "PULSE": 58, "ANTOUT": 62,
     "JUMP": 67, "CALL": 71, "END": 83, "TIMER": 86, "RET": 89,

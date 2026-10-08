@@ -42,7 +42,10 @@ const grammar = {
         { name: 'entity.name.section.job.yaskawa-inform', match: '(?<![A-Za-z0-9_$#])(?:JOB|LABEL):[A-Za-z0-9_$-]+' }
       ]
     },
-    comments: { patterns: [{ name: 'comment.line.apostrophe.yaskawa-inform', begin: "'", end: '$' }] },
+    comments: { patterns: [
+      { name: 'comment.line.disabled.yaskawa-inform', begin: '^\\s*(?i:COMM)(?=\\s|$)', end: '$' },
+      { name: 'comment.line.apostrophe.yaskawa-inform', begin: "'", end: '$' }
+    ] },
     strings: { patterns: [{ name: 'string.quoted.double.yaskawa-inform', begin: '"', end: '"', patterns: [{ name: 'constant.character.escape.yaskawa-inform', match: '\\\\.' }] }] },
     labels: { patterns: [{ name: 'entity.name.label.yaskawa-inform', match: '\\*[A-Za-z0-9_$-]{1,8}' }] },
     variables: {

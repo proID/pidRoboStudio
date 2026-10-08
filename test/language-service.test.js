@@ -37,7 +37,7 @@ assert.deepEqual(analyze(format(valid)).diagnostics, []);
 const commandWords = [...catalog.instructions, ...catalog.controls, ...catalog.specialInstructions];
 assert.equal(new Set(commandWords).size, commandWords.length);
 for (const word of commandWords) {
-  assert.ok(Number.isInteger(catalog.manualPages[word]), `Manual evidence for ${word}`);
+  assert.ok(Number.isInteger(catalog.manualPages[word]) || catalog.supplementalSources[word]?.url.startsWith('https://knowledge.motoman.com/'), `Yaskawa evidence for ${word}`);
   assert.ok(completionEntries('  ').some(entry => entry.word === word), `Completion for ${word}`);
   for (const spelling of [word, word.toLowerCase()]) {
     assert.deepEqual(analyze(`${spelling}\n`).diagnostics.filter(d => d.code === 'unknown-instruction'), [], spelling);
@@ -47,7 +47,7 @@ for (const word of commandWords) {
 // Explicit regressions for the broad UDL's option commands and plausible typos.
 const unsupported = ['ARCON', 'ARCOF', 'SETTOOL', 'GETTOOL', 'MAKEPOS', 'PSTART', 'PWAIT',
   'SPEEDON', 'SPEEDOF', 'FLOATON', 'TCPON', 'LOADJ', 'SAVEJ', 'INPUTB', 'ANDIF', 'ORIF',
-  'EI', 'DI', 'SMOOTH', 'COMM', 'SETLOAD', 'SHCKSET', 'SHCKRST', 'OPTON', 'OPTOF', 'DELAY',
+  'EI', 'DI', 'SHCKSET', 'SHCKRST', 'OPTON', 'OPTOF', 'DELAY', 'COMM_EXTRA', 'COMMON', 'COMM#', 'SETLOADX',
   'MOVX', '+MOVX', '+REFP', 'CHR', 'MID', 'CAT', 'MOVJ_EXTRA', 'MOVJ#', 'MOVJ$', '123BAD'];
 for (const word of unsupported) {
   for (const prefix of ['', '  ', '  MO', 'MOVJ P000 ', 'SET I000 ']) {
@@ -75,6 +75,36 @@ for (const word of ['ENWAIT', 'IF', '+MOVJ', 'VJ', 'ANDEXP', 'TSTART']) {
 assert.deepEqual(analyze('MOVJ P000 VJ=10 +MOVL P001 V=50\nSETTM TM000 TSTART\n').diagnostics, []);
 assert.ok(completionEntries('').some(entry => entry.word === 'PRINT'));
 assert.ok(completionEntries('').some(entry => entry.word === 'CLS'));
+
+// Knowledge Base supplements and external JBI comment-out records.
+assert.deepEqual(analyze('SETLOAD TL#(1) TOOLW=8.000\nSMOOTH ADDRATIO=100\nSMOOTH NEUTRAL\n').diagnostics, []);
+for (const tag of ['TOOLW', 'ADDRATIO', 'NEUTRAL']) {
+  assert.ok(completionEntries('SETLOAD ').some(entry => entry.word === tag));
+  assert.ok(!completionEntries('').some(entry => entry.word === tag));
+}
+for (const keyword of ['COMM', 'comm']) {
+  for (const payload of ['CALL JOB:MISSING', 'JUMP *MISSING', '*FAKELABEL', 'IFTHENEXP I000=1', 'ENDIF',
+    'END', 'ARCON SETLOADX', 'SET D10000 2  OT#(99999) "unfinished', 'MOVJ P099 VJ=100.00 SPDL=1']) {
+    const line = `${keyword} ${payload}`;
+    assert.deepEqual(analyze(line).diagnostics, [], line);
+    assert.equal(stripComment(line), '');
+    assert.equal(firstToken(line), '');
+    assert.equal(formatControllerVariables(line), line);
+    assert.equal(format(line), line + '\r\n');
+    assert.deepEqual(require('../src/symbol-map').findVariables(line), []);
+    assert.deepEqual(require('../src/symbol-map').findSignals(line), []);
+    assert.deepEqual(require('../src/controller-diagnostics').analyzeController(line, { languageLevel: 'subset' }).diagnostics, []);
+  }
+}
+const commentedJob = '/JOB\n//NAME COMMENTS\n//INST\nNOP\nCOMM CALL JOB:MISSING\nCOMM JUMP *MISSING\nCOMM *FAKELABEL\nIFTHENEXP B000=ON\n\t COMM  SET D1  2  \n\t COMM ENDIF\nENDIF\nSETLOAD TL#(1) TOOLW=8.000\nEND\n';
+const commentedIndex = buildProjectIndex([{ path: '/COMMENTS.JBI', text: commentedJob }]);
+assert.deepEqual(analyze(commentedJob).diagnostics, []);
+assert.deepEqual(commentedIndex.missingJobs, []);
+assert.deepEqual(commentedIndex.jobs.get('COMMENTS').labels, []);
+assert.deepEqual([...commentedIndex.variables.keys()], ['B0']);
+assert.ok(format(commentedJob).includes('\t COMM  SET D1  2  \r\n'));
+assert.doesNotThrow(() => preflight('COMMENTS.JBI', Buffer.from(commentedJob), {}));
+assert.deepEqual(analyze('MSG "COMM CALL JOB:FAKE"\n').diagnostics, []);
 
 // User commands extend only the supplied robot's vocabulary and never disable other checks.
 const customOptions = { customInstructions: [' arcon ', 'ARCON', 'pstart', 'MY_CMD$'] };

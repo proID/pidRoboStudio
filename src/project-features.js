@@ -4,6 +4,7 @@ const path = require('node:path');
 const vscode = require('vscode');
 const { analyzeJobGraph, buildProjectIndex } = require('./project-index');
 const symbols = require('./symbol-map');
+const { commentStart } = require('./language-service');
 const controllerDiagnostics = require('./controller-diagnostics');
 const documentation = require('./documentation');
 const { buildDocumentationProject } = require('./documentation-project');
@@ -414,6 +415,8 @@ function registerProjectFeatures(context, selector) {
 
   context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     async provideReferences(document, position) {
+      const comment = commentStart(document.lineAt(position.line).text);
+      if (comment >= 0 && position.character >= comment) return [];
       const model = await forDocument(document);
       const references = liveSymbolReferences(model, document, position);
       if (references) return usageLocations(references.usages);

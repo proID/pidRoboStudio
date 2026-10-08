@@ -60,6 +60,11 @@
     "comments": {
       "patterns": [
         {
+          "name": "comment.line.disabled.yaskawa-inform",
+          "begin": "^\\s*(?i:COMM)(?=\\s|$)",
+          "end": "$"
+        },
+        {
           "name": "comment.line.apostrophe.yaskawa-inform",
           "begin": "'",
           "end": "$"
@@ -125,7 +130,7 @@
       "patterns": [
         {
           "name": "support.function.instruction.yaskawa-inform",
-          "match": "(?<![A-Za-z0-9_$#])(?:GETFILE|GETNAME|SETFILE|SETUALM|VAL2STR|ANTOUT|DIALOG|GETARG|GETPOS|GETPRM|GETREG|INVMAT|MFRAME|MSHIFT|MULMAT|SETPRM|SETREG|STRSTR|ABORT|CLEAR|CNVRT|CWAIT|INPUT|PAUSE|PRINT|PULSE|SETTM|SPEED|TIMER|ATAN|CALL|CAT\\$|CHR\\$|DOUT|GETE|GETS|IMOV|JUMP|MID\\$|MOVC|MOVJ|MOVL|MOVS|REFP|SETE|SQRT|WAIT|ADD|AND|ASC|CLS|COS|DEC|DIN|DIV|END|INC|LEN|MSG|MUL|NOP|NOT|RET|SET|SIN|SUB|VAL|XOR|OR)(?![A-Za-z0-9_$#])"
+          "match": "(?<![A-Za-z0-9_$#])(?:GETFILE|GETNAME|SETFILE|SETLOAD|SETUALM|VAL2STR|ANTOUT|DIALOG|GETARG|GETPOS|GETPRM|GETREG|INVMAT|MFRAME|MSHIFT|MULMAT|SETPRM|SETREG|SMOOTH|STRSTR|ABORT|CLEAR|CNVRT|CWAIT|INPUT|PAUSE|PRINT|PULSE|SETTM|SPEED|TIMER|ATAN|CALL|CAT\\$|CHR\\$|COMM|DOUT|GETE|GETS|IMOV|JUMP|MID\\$|MOVC|MOVJ|MOVL|MOVS|REFP|SETE|SQRT|WAIT|ADD|AND|ASC|CLS|COS|DEC|DIN|DIV|END|INC|LEN|MSG|MUL|NOP|NOT|RET|SET|SIN|SUB|VAL|XOR|OR)(?![A-Za-z0-9_$#])"
         }
       ]
     },
@@ -141,7 +146,7 @@
       "patterns": [
         {
           "name": "keyword.other.tag.yaskawa-inform",
-          "match": "(?<![A-Za-z0-9_$#])(?:ANDEXP|HPSRCH|TRESET|TSTART|ASRCH|IARG#|LABEL|MREG#|NSRCH|NWAIT|OREXP|STACK|TSTOP|IGU#|OGU#|RIN#|SPDL|SRCH|STEP|VMAX|ACC|AG#|AND|AO#|AT#|DEC|IG#|IN#|JOB|MTE|MTF|OFF|OG#|OT#|TL#|UF#|BF|CR|MT|ON|OR|PD|PL|RF|TF|TO|VE|VJ|VR|T|V)(?![A-Za-z0-9_$#])"
+          "match": "(?<![A-Za-z0-9_$#])(?:ADDRATIO|NEUTRAL|ANDEXP|HPSRCH|TRESET|TSTART|ASRCH|IARG#|LABEL|MREG#|NSRCH|NWAIT|OREXP|STACK|TOOLW|TSTOP|IGU#|OGU#|RIN#|SPDL|SRCH|STEP|VMAX|ACC|AG#|AND|AO#|AT#|DEC|IG#|IN#|JOB|MTE|MTF|OFF|OG#|OT#|TL#|UF#|BF|CR|MT|ON|OR|PD|PL|RF|TF|TO|VE|VJ|VR|T|V)(?![A-Za-z0-9_$#])"
         }
       ]
     },

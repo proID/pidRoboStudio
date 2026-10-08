@@ -33,4 +33,6 @@ function completionEntries(prefix, customInstructions = []) {
   return [...commandEntries, ...custom];
 }
 
-module.exports = { isInstruction, completionEntries, normalizeCustomInstructions };
+const instructionSource = word => keywords.supplementalSources[String(word).toUpperCase()];
+
+module.exports = { isInstruction, completionEntries, normalizeCustomInstructions, instructionSource };

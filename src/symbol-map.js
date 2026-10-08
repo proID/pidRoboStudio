@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { isCommentOut } = require('./language-service');
 const VARIABLE_SOURCE = String.raw`[-+]?\$?(?:LBP|LPX|LEX|PX|BP|EX|LB|LI|LD|LR|LS|LP|TM|TF|FL|B|I|D|R|S|P)(?:\d+|\[[^\]\r\n]+\])`;
 const VARIABLE_EXACT = new RegExp(`^${VARIABLE_SOURCE}$`, 'i');
 const VARIABLE_SCAN = new RegExp(`(?<![A-Za-z0-9_$])${VARIABLE_SOURCE}(?![A-Za-z0-9_$])`, 'gi');
@@ -99,6 +100,7 @@ function resolveSymbols(data, text, filePath = '') {
 }
 
 function maskStringsAndComment(line) {
+  if (isCommentOut(line)) return ' '.repeat(line.length);
   let quoted = false;
   let output = '';
   for (let index = 0; index < line.length; index++) {

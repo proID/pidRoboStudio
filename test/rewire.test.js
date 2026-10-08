@@ -11,6 +11,13 @@ const { encodeNameFile } = require('../src/name-file-export');
 const { createRewireUi } = require('../src/rewire-ui');
 const job = code => '/JOB\r\n//NAME B001\r\n//POS\r\nP00001=1,2,3\r\n//INST\r\n///COMM B001\r\nNOP\r\n' + code + '\r\nEND\r\n';
 const names = '/VARNAME\r\n///B\r\n0001 1,0,Source\r\n0002 1,0,\r\n0003 1,0,Other\r\n';
+
+test('COMM instructions preserve inactive variables and signals during rewiring', () => {
+  for (const [from, to, text] of [['B1', 'B2', 'COMM SET B001 1'], ['OT#(1)', 'OT#(2)', 'COMM DOUT OT#(1) ON']]) {
+    const original = job(text);
+    assert.equal(rewriteJob(original, pair(from, to).from, pair(from, to).to).text, original);
+  }
+});
 async function fixture(t) {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'pid-rewire-')); t.after(() => fs.rm(base, { recursive: true, force: true }));
   const project = new StudioProject(); await project.create(base, 'Rewire test');

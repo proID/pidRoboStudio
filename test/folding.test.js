@@ -62,4 +62,5 @@ assert.deepEqual(computeFoldingRanges(branches), [
   { start: 12, end: 13 },
   { start: 14, end: 15 }
 ]);
+assert.deepEqual(computeFoldingRanges(['IFTHENEXP B000=ON', 'COMM ENDIF', 'COMM FOR I000=1 TO 2', 'NOP', 'ENDIF']), [{ start: 0, end: 3 }]);
 console.log('folding tests passed');

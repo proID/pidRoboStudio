@@ -12,7 +12,12 @@ const IF_BRANCHES = new Set(['ELSEIF', 'ELSEIFEXP', 'ELSE']);
 const SWITCH_BRANCHES = new Set(['CASE', 'DEFAULT']);
 const DIRECT_VARIABLE = /(?<![A-Za-z0-9_$])(\$?(?:LBP|LPX|LEX|PX|BP|EX|LB|LI|LD|LR|LS|LP|TM|TF|FL|B|I|D|R|S|P))(\d+)(?![A-Za-z0-9_$])/gi;
 
+function isCommentOut(line) {
+  return /^\s*COMM(?=\s|$)/i.test(line);
+}
+
 function commentStart(line) {
+  if (isCommentOut(line)) return line.search(/\S/);
   let quoted = false;
   for (let index = 0; index < line.length; index++) {
     if (line[index] === '"' && line[index - 1] !== '\\') quoted = !quoted;
@@ -32,6 +37,7 @@ function firstToken(line) {
 }
 
 function formatControllerVariables(line) {
+  if (isCommentOut(line)) return line;
   let quoted = false; let masked = '';
   for (let index = 0; index < line.length; index++) {
     const character = line[index];
@@ -95,6 +101,7 @@ function controllerLayout(lines) {
 // Only existing separators outside strings/comments are normalized. This does
 // not invent operand grammar or insert/remove separators around operators.
 function codeSpacingEdits(content) {
+  if (isCommentOut(content)) return [];
   const edits = [];
   let quoted = false;
   for (let index = 0; index < content.length; index++) {
@@ -169,7 +176,7 @@ function analyze(text, options = {}) {
     if (inProgram && codeLine.trim() && !/^\s*[/*]/.test(codeLine)) {
       const command = /^\s*(\S+)/.exec(codeLine)[1];
       if (!token || !isInstruction(token, customInstructions)) {
-        add(lineNumber, token || command, `Unbekannter INFORM-Befehl „${token || command}“: im Befehlskatalog des Handbuchs Yaskawa 181276-1CD nicht als eigenständiger Befehl dokumentiert. Bei Bedarf in den Roboter-Eigenschaften unter „Zusätzliche INFORM-Befehle“ ergänzen.`, 'error', 'unknown-instruction');
+        add(lineNumber, token || command, `Unbekannter INFORM-Befehl „${token || command}“: nicht im geprüften Katalog aus Yaskawa 181276-1CD und den belegten Yaskawa-Ergänzungen enthalten. Bei Bedarf in den Roboter-Eigenschaften unter „Zusätzliche INFORM-Befehle“ ergänzen.`, 'error', 'unknown-instruction');
       }
     }
     if (token === 'END') {
@@ -179,7 +186,8 @@ function analyze(text, options = {}) {
       instructionSection = false;
     }
     const commentIndex = commentStart(line);
-    if (commentIndex >= 0 && line.length - commentIndex - 1 > maxCommentLength) {
+    // COMM stores a disabled instruction, not a 32-character apostrophe comment.
+    if (commentIndex >= 0 && !isCommentOut(line) && line.length - commentIndex - 1 > maxCommentLength) {
       diagnostics.push({ line: lineNumber, start: commentIndex + 1, end: line.length, message: `Kommentar ist länger als die dokumentierten ${maxCommentLength} Zeichen.`, severity: 'warning', code: 'comment-length' });
     }
 
@@ -269,4 +277,4 @@ function format(text, options = {}) {
   return formatted.join(eol) + eol;
 }
 
-module.exports = { analyze, commentStart, firstToken, format, formatControllerVariables, stripComment };
+module.exports = { analyze, commentStart, firstToken, format, formatControllerVariables, stripComment, isCommentOut };
