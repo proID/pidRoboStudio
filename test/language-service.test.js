@@ -92,6 +92,27 @@ assert.deepEqual(analyze('/JOB\n//POS\nWHILE IN#(137)=OFF\n//INST\nNOP\nEND\n').
 // External structured conditions: validate every comparison, not just the
 // presence of an equals sign somewhere in the line (manual section 1.7.4).
 const conditionErrors = text => analyze(text).diagnostics.filter(d => d.code === 'inform-condition-syntax');
+for (const source of ['WAIT IN#(148)OFF', 'WAIT IN#(148) OFF', 'WAIT IN#(148)OFF T=0.500',
+  'WAIT IN#(148)', 'WAIT IN#(148)=', 'WAIT IN#(148)==OFF', 'WAIT IN#(148)=OFF T=',
+  'WAIT IN#(148)=OFF T 1', 'WAIT IN#(148)=OFF T=1 T=2', 'WAIT']) {
+  const errors = conditionErrors(source);
+  assert.equal(errors.length, 1, source);
+  assert.equal(errors[0].severity, 'error');
+}
+const waitError = conditionErrors('WAIT IN#(148)OFF')[0];
+assert.deepEqual([waitError.start, waitError.end], [13, 16]);
+assert.match(waitError.message, /IN#\(148\)=OFF/);
+for (const source of ['WAIT IN#(148)=OFF', 'wait in#(148)=off', 'WAIT IN#(148)=OFF T=0.050',
+  'WAIT SIN#(B000)=B002 T=3.000', 'WAIT IGH#(2)<>5', 'WAIT IGU#(1)>=D000',
+  'WAIT B[LI001]=LB002 T=I000', 'WAIT IN#(I010)=OFF T=LI001', 'WAIT T=0.100',
+  'WAIT FOR(IN#(1)=ON AND IN#(2)=ON)', 'WAIT FOREXPRESS IN#(1)=ON',
+  "WAIT IN#(148)=OFF ' T=bad", 'COMM WAIT IN#(148)OFF', "' WAIT IN#(148)OFF", 'MSG "WAIT IN#(148)OFF"']) {
+  assert.deepEqual(analyze(source).diagnostics, [], source);
+}
+const waitJob = '/JOB\n//NAME WAITTEST\n//INST\nNOP\nWAIT IN#(148)OFF\nEND\n';
+assert.throws(() => preflight('WAITTEST.JBI', Buffer.from(waitJob), {}), /Vergleichsoperator fehlt/);
+assert.doesNotThrow(() => preflight('WAITTEST.JBI', Buffer.from(waitJob.replace('(148)OFF', '(148)=OFF')), {}));
+assert.ok(buildProjectIndex([{ path: '/WAITTEST.JBI', text: waitJob }]).jobs.get('WAITTEST').diagnostics.some(d => d.code === 'inform-condition-syntax'));
 const conditionBlock = (command, expression) => command === 'ELSEIFEXP' ?
   `IFTHENEXP ON\nELSEIFEXP ${expression}\nENDIF\n` :
   `${command} ${expression}\n${command === 'WHILEEXP' ? 'ENDWHILE' : 'ENDIF'}\n`;
