@@ -39,7 +39,7 @@ class ProjectModel {
       const uris = await studioScope.findJobFiles(vscode, this.resource);
       const files = [];
       for (const uri of uris) files.push({ path: uri.fsPath, text: (await vscode.workspace.openTextDocument(uri)).getText() });
-      this.index = buildProjectIndex(files);
+      this.index = buildProjectIndex(files, file => studioScope.deviceFor(vscode.Uri.file(file.path)) || {});
       this.documentationDiagnostics = [];
       this.aliases = new Map();
       this.nameCoverage = { globalVariables: new Set(), jobVariables: new Map(), signals: new Set() };
@@ -248,7 +248,7 @@ function liveSymbolReferences(model, document, position) {
   const variable = signal ? undefined : symbols.findVariableAt(line, position.character);
   const found = signal || variable;
   if (!found) return undefined;
-  const currentIndex = buildProjectIndex([{ path: document.uri.fsPath, text: document.getText() }]);
+  const currentIndex = buildProjectIndex([{ path: document.uri.fsPath, text: document.getText() }], studioScope.deviceFor(document.uri) || {});
   const currentMap = signal ? currentIndex.signals : currentIndex.variables;
   const indexedMap = signal ? model.index.signals : model.index.variables;
   const key = signal ? signal.signal : variable.variable;
@@ -324,7 +324,7 @@ function registerProjectFeatures(context, selector) {
     try { files = await readJbiFiles(source); }
     catch (error) { vscode.window.showErrorMessage(`INFORM-Quellordner konnte nicht gelesen werden: ${error.message}`); return; }
     if (!files.length) { vscode.window.showWarningMessage('Im gewählten Quellordner wurden keine JBI-Dateien gefunden.'); return; }
-    const index = visibleJobIndex(buildProjectIndex(files), studioProject);
+    const index = visibleJobIndex(buildProjectIndex(files, file => studioScope.deviceFor(vscode.Uri.file(file.path)) || {}), studioProject);
     const graph = analyzeJobGraph(index, vscode.workspace.getConfiguration('inform').get('project.entryJobs', []));
     const panel = vscode.window.createWebviewPanel('informJobGraph', `INFORM Jobgraph · ${path.basename(source.fsPath)}`, vscode.ViewColumn.Beside, { enableScripts: true });
     const nonce = Math.random().toString(36).slice(2);
@@ -351,6 +351,7 @@ function registerProjectFeatures(context, selector) {
       profile: config.get('controller.profile', 'yrc1000micro'),
       languageLevel: config.get('controller.languageLevel', 'expanded'),
       installedOptions: config.get('controller.installedOptions', []),
+      instructionOptions: file => studioScope.deviceFor(vscode.Uri.file(file.path)) || {},
       nameCoverage: model.nameCoverage
     });
     const targetSelection = await vscode.window.showOpenDialog({ title: 'Zielordner für INFORM-Projektdokumentation', defaultUri: source, canSelectFolders: true, canSelectFiles: false, canSelectMany: false });

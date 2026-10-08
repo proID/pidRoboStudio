@@ -267,12 +267,13 @@ function edit(device) {
   // Hidden inputs retain their assigned value across reset(); clear it explicitly.
   form.elements.namedItem('id').value = device?.id || '';
   for (const key of ['name', 'host', 'profile', 'port', 'monitorPort', 'folder', 'languageLevel']) if (device?.[key] !== undefined) form.elements.namedItem(key).value = device[key];
+  form.elements.namedItem('customInstructions').value = (device?.customInstructions || []).join(', ');
   form.elements.namedItem('readOnly').checked = device?.readOnly !== false;
   $('formTitle').textContent = device ? 'Roboter bearbeiten' : 'Roboter hinzufügen'; $('deviceEditor').hidden = false; render();
 }
 $('addDevice').onclick = $('welcomeAddDevice').onclick = () => edit(); $('editDevice').onclick = () => { closeMenus(); edit(state.devices.find(item => item.id === state.activeId)); };
 $('cancelEdit').onclick = () => { $('deviceEditor').hidden = true; render(); };
-  $('deviceForm').onsubmit = event => { event.preventDefault(); const device = Object.fromEntries(new FormData(event.target)); device.port = Number(device.port); device.monitorPort = Number(device.monitorPort); device.readOnly = event.target.elements.namedItem('readOnly').checked; send('saveDevice', { device, mode: event.target.dataset.mode }); };
+  $('deviceForm').onsubmit = event => { event.preventDefault(); const device = Object.fromEntries(new FormData(event.target)); device.port = Number(device.port); device.monitorPort = Number(device.monitorPort); device.customInstructions = String(device.customInstructions || '').split(/[\s,;]+/).filter(Boolean); device.readOnly = event.target.elements.namedItem('readOnly').checked; send('saveDevice', { device, mode: event.target.dataset.mode }); };
 window.addEventListener('message', event => {
   if (event.data.type !== 'state') return;
   const next = event.data.state;

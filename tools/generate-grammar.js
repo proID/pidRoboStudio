@@ -3,24 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const xmlPath = process.argv[2];
-if (!xmlPath) throw new Error('Usage: node tools/generate-grammar.js <motoman_INFORM.xml>');
-const xml = fs.readFileSync(xmlPath, 'utf8');
-
-function decodeXml(value) {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, decimal) => String.fromCodePoint(parseInt(decimal, 10)))
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'");
-}
-
-function group(name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`<Keywords\\s+name="${escaped}">([\\s\\S]*?)<\\/Keywords>`).exec(xml);
-  if (!match) throw new Error(`Missing XML keyword group: ${name}`);
-  return [...new Set(decodeXml(match[1]).split(/\s+/).filter(Boolean))];
-}
+// This reviewed manual catalog is also used by diagnostics and completion.
+// Importing a broad UDL here would reintroduce unsupported instructions.
+const { instructions, controls, specialInstructions, attachedInstructions, tags } = require('../resources/inform-keywords.json');
 
 function regexEscape(word) {
   return word.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
@@ -29,11 +14,6 @@ function regexEscape(word) {
 function alternation(words) {
   return [...words].sort((a, b) => b.length - a.length || a.localeCompare(b)).map(regexEscape).join('|');
 }
-
-const instructions = group('Keywords1');
-const controls = group('Keywords2');
-const controllerValues = group('Keywords4');
-const specialInstructions = group('Keywords7');
 
 const bounded = words => `(?<![A-Za-z0-9_$#])(?:${alternation(words)})(?![A-Za-z0-9_$#])`;
 const grammar = {
@@ -50,7 +30,8 @@ const grammar = {
     { include: '#controls' },
     { include: '#specialInstructions' },
     { include: '#instructions' },
-    { include: '#controllerValues' },
+    { include: '#attachedInstructions' },
+    { include: '#tags' },
     { include: '#numbers' },
     { include: '#operators' }
   ],
@@ -74,7 +55,8 @@ const grammar = {
     controls: { patterns: [{ name: 'keyword.control.yaskawa-inform', match: bounded(controls) }] },
     specialInstructions: { patterns: [{ name: 'support.function.special.yaskawa-inform', match: bounded(specialInstructions) }] },
     instructions: { patterns: [{ name: 'support.function.instruction.yaskawa-inform', match: bounded(instructions) }] },
-    controllerValues: { patterns: [{ name: 'constant.language.controller.yaskawa-inform', match: bounded(controllerValues) }] },
+    attachedInstructions: { patterns: [{ name: 'support.function.attached.yaskawa-inform', match: bounded(attachedInstructions) }] },
+    tags: { patterns: [{ name: 'keyword.other.tag.yaskawa-inform', match: bounded(tags) }] },
     numbers: { patterns: [{ name: 'constant.numeric.yaskawa-inform', match: '(?<![A-Za-z0-9_$])[-+]?(?:\\d+\\.\\d*|\\.\\d+|\\d+)(?:[Ee][-+]?\\d+)?(?![A-Za-z0-9_$])' }] },
     operators: { patterns: [{ name: 'keyword.operator.yaskawa-inform', match: '<>|>=|<=|=|>|<|[-+*/(),]' }] }
   }
@@ -82,7 +64,5 @@ const grammar = {
 
 const root = path.resolve(__dirname, '..');
 fs.mkdirSync(path.join(root, 'syntaxes'), { recursive: true });
-fs.mkdirSync(path.join(root, 'resources'), { recursive: true });
 fs.writeFileSync(path.join(root, 'syntaxes', 'yaskawa-inform.tmLanguage.json'), JSON.stringify(grammar, null, 2) + '\n');
-fs.writeFileSync(path.join(root, 'resources', 'udl-keywords.json'), JSON.stringify({ instructions, controls, controllerValues, specialInstructions }, null, 2) + '\n');
 console.log(`Generated grammar: ${instructions.length} instructions, ${controls.length} controls, ${specialInstructions.length} special instructions.`);

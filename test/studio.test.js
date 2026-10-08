@@ -559,6 +559,37 @@ async function fixture(t) {
   return { root, project, service, remote, client, writes: () => writes };
 }
 
+test('custom instructions persist per robot, normalize names and reject invalid lists without changing the project', async t => {
+  const { project, root } = await fixture(t);
+  await project.saveDevice({ ...project.device(), customInstructions: [' pstart ', 'PSTART', 'pwait', 'MY_CMD$'] });
+  await project.saveDevice({ ...device, id: 'r2', name: 'Robot 2', folder: 'robots/r2' });
+  const reopened = new StudioProject(); await reopened.open(root);
+  assert.deepEqual(reopened.device('r1').customInstructions, ['PSTART', 'PWAIT', 'MY_CMD$']);
+  assert.deepEqual(reopened.device('r2').customInstructions, []);
+  await reopened.saveDevice({ ...reopened.device('r1'), name: 'Renamed' });
+  assert.deepEqual(reopened.device('r1').customInstructions, ['PSTART', 'PWAIT', 'MY_CMD$']);
+  const manifest = path.join(root, 'proinform.project.json'), before = await fs.readFile(manifest, 'utf8');
+  for (const customInstructions of ['ARCON', ['ARCON V=10'], [null], [''], Array(257).fill('ARCON')]) {
+    await assert.rejects(reopened.saveDevice({ ...reopened.device('r1'), customInstructions }), /Zusätzliche INFORM-Befehle/);
+    assert.equal(await fs.readFile(manifest, 'utf8'), before);
+  }
+  await reopened.saveDevice({ ...reopened.device('r1'), customInstructions: [] });
+  await reopened.open(root);
+  assert.deepEqual(reopened.device('r1').customInstructions, []);
+});
+
+test('device properties save and clear custom instructions without affecting other robots', async t => {
+  const f = await fixture(t);
+  await f.project.saveDevice({ ...device, id: 'r2', name: 'Robot 2', folder: 'robots/r2', customInstructions: ['SETLOAD'] });
+  const app = await workspaceHarness(t, { folders: [f.root] }); await app.show();
+  await app.handle({ action: 'saveDevice', mode: 'edit', device: { id: 'r1', customInstructions: ['pstart', 'PWAIT'] } });
+  assert.deepEqual(app.notices, []);
+  assert.deepEqual(app.project.device('r1').customInstructions, ['PSTART', 'PWAIT']);
+  assert.deepEqual(app.project.device('r2').customInstructions, ['SETLOAD']);
+  await app.handle({ action: 'saveDevice', mode: 'edit', device: { id: 'r1', customInstructions: [] } });
+  assert.deepEqual(app.project.device('r1').customInstructions, []);
+});
+
 test('project validates device boundaries, overlapping roots and read-only defaults', () => {
   const validate = devices => validateProject({ version: 1, name: 'X', devices });
   assert.throws(() => validate([device, { ...device, id: 'r2', folder: 'robots/r1/nested' }]), /überlappen/);

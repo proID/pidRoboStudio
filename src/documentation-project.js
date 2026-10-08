@@ -7,7 +7,7 @@ const documentation = require('./documentation');
 const { unnamedSymbolGroups } = require('./unnamed-symbols');
 
 function buildDocumentationProject(files, aliases = new Map(), options = {}) {
-  const index = buildProjectIndex(files);
+  const index = buildProjectIndex(files, options.instructionOptions || options);
   const graph = analyzeJobGraph(index, options.entryJobs || []);
   const diagnostics = [];
   const controllerOptions = {

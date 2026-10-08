@@ -1,5 +1,7 @@
 'use strict';
 
+const { isInstruction, normalizeCustomInstructions } = require('./inform-catalog');
+
 const OPENERS = new Map([
   ['IFTHEN', 'ENDIF'], ['IFTHENEXP', 'ENDIF'],
   ['SWITCH', 'ENDSWITCH'], ['FOR', 'NEXT'],
@@ -25,7 +27,7 @@ function stripComment(line) {
 }
 
 function firstToken(line) {
-  const match = /^\s*([A-Za-z][A-Za-z0-9]*)\b/.exec(stripComment(line));
+  const match = /^\s*(\+?[A-Za-z][A-Za-z0-9_$]*)(?=\s|\(|$)/.exec(stripComment(line));
   return match ? match[1].toUpperCase() : '';
 }
 
@@ -61,16 +63,89 @@ function rangeOf(line, value, from = 0) {
   return { start: Math.max(0, start), end: Math.max(0, start) + value.length };
 }
 
+// The external-JBI project convention is independent of editor tab width and
+// the pendant's S2C693 display setting. Share it between linting and formatting.
+function controllerLayout(lines) {
+  const hasInstructionSection = lines.some(line => /^\s*\/\/INST\s*$/i.test(line));
+  const stack = [];
+  let section = '';
+  return lines.map(line => {
+    const prefix = /^\s*/.exec(line)[0];
+    const content = line.slice(prefix.length);
+    if (!content) return { kind: 'blank', content, prefix, expectedPrefix: '' };
+    if (/^\/{1,3}[A-Za-z]/.test(content)) {
+      if (/^\/JOB\s*$/i.test(content)) { section = ''; stack.length = 0; }
+      const header = /^\/\/(?!\/)([A-Za-z]+)/.exec(content);
+      if (header) { section = header[1].toUpperCase(); stack.length = 0; }
+      return { kind: 'header', content, prefix, expectedPrefix: '' };
+    }
+    if (hasInstructionSection ? section !== 'INST' : section === 'POS') return { kind: 'data', content, prefix };
+    const token = firstToken(content);
+    if (CLOSERS.has(token) && stack.at(-1) === token) stack.pop();
+    let depth = stack.length;
+    if ((IF_BRANCHES.has(token) && stack.at(-1) === 'ENDIF') ||
+        (SWITCH_BRANCHES.has(token) && stack.at(-1) === 'ENDSWITCH')) depth--;
+    const instructionSpace = depth > 0 && !content.startsWith("'") ? ' ' : '';
+    const expectedPrefix = '\t'.repeat(depth) + instructionSpace;
+    if (OPENERS.has(token)) stack.push(OPENERS.get(token));
+    return { kind: 'program', content, prefix, expectedPrefix, depth, instructionSpace };
+  });
+}
+
+// Only existing separators outside strings/comments are normalized. This does
+// not invent operand grammar or insert/remove separators around operators.
+function codeSpacingEdits(content) {
+  const edits = [];
+  let quoted = false;
+  for (let index = 0; index < content.length; index++) {
+    const character = content[index];
+    if (character === '"' && content[index - 1] !== '\\') quoted = !quoted;
+    if (character === "'" && !quoted) break;
+    if (!quoted && /\s/.test(character)) {
+      const start = index;
+      while (index + 1 < content.length && /\s/.test(content[index + 1])) index++;
+      const end = index + 1;
+      const value = end === content.length ? '' : ' ';
+      if (content.slice(start, end) !== value) edits.push({ start, end, value });
+    }
+  }
+  return edits;
+}
+
+function formattingDiagnostics(lines) {
+  const diagnostics = [];
+  controllerLayout(lines).forEach((layout, line) => {
+    if (layout.kind === 'blank' || layout.kind === 'data') return;
+    if (layout.prefix !== layout.expectedPrefix) {
+      const expectation = layout.expectedPrefix === '' ? 'keine Einrückung' :
+        `${layout.depth} Tabulator(en)${layout.instructionSpace ? ' und danach genau ein Leerzeichen' : ' ohne zusätzliches Leerzeichen'}`;
+      diagnostics.push({ line, start: 0, end: Math.max(1, layout.prefix.length), severity: 'warning', code: 'inform-indentation',
+        message: `JBI-Formatkonvention: Erwartet wird ${expectation}. Mit „Dokument formatieren“ korrigieren.` });
+    }
+    if (layout.kind !== 'program') return;
+    for (const edit of codeSpacingEdits(layout.content)) {
+      diagnostics.push({ line, start: layout.prefix.length + edit.start, end: layout.prefix.length + edit.end,
+        severity: 'warning', code: 'inform-spacing', message: edit.value === '' ?
+          'JBI-Formatkonvention: Leerzeichen oder Tabulatoren am Befehlsende entfernen. Mit „Dokument formatieren“ korrigieren.' :
+          'JBI-Formatkonvention: Zwischen Befehl und Argumenten genau ein Leerzeichen verwenden; keine Tabulatoren. Mit „Dokument formatieren“ korrigieren.' });
+    }
+  });
+  return diagnostics;
+}
+
 function analyze(text, options = {}) {
+  const customInstructions = normalizeCustomInstructions(options.customInstructions);
   const maxLabelLength = options.maxLabelLength ?? 8;
   const maxCommentLength = options.maxCommentLength ?? 32;
   const lines = text.split(/\r?\n/);
+  const hasInstructionSection = lines.some(line => /^\s*\/\/INST\s*$/i.test(line));
   const diagnostics = [];
   const stack = [];
   const labels = new Map();
   const labelReferences = [];
   const jobReferences = [];
   let instructionSection = false;
+  let section = '';
 
   const add = (line, value, message, severity = 'error', code = '') => {
     diagnostics.push({ line, ...rangeOf(lines[line], value), message, severity, code });
@@ -78,6 +153,9 @@ function analyze(text, options = {}) {
 
   for (let lineNumber = 0; lineNumber < lines.length; lineNumber++) {
     const line = lines[lineNumber];
+    if (/^\s*\/JOB\s*$/i.test(line)) section = '';
+    const sectionHeader = /^\s*\/\/(?!\/)([A-Za-z]+)/.exec(line);
+    if (sectionHeader) section = sectionHeader[1].toUpperCase();
     if (/^\s*\/\/(?!\/)/.test(line)) instructionSection = /^\s*\/\/INST\s*$/i.test(line);
     const finalEol = lineNumber === lines.length - 1 && line === '';
     if (instructionSection && !line.trim() && !finalEol) {
@@ -85,6 +163,15 @@ function analyze(text, options = {}) {
     }
     const codeLine = stripComment(line);
     const token = firstToken(line);
+    // Position records and metadata are not instructions. Headerless snippets
+    // are checked as well, but a complete JBI is checked only in //INST.
+    const inProgram = hasInstructionSection ? section === 'INST' : section !== 'POS';
+    if (inProgram && codeLine.trim() && !/^\s*[/*]/.test(codeLine)) {
+      const command = /^\s*(\S+)/.exec(codeLine)[1];
+      if (!token || !isInstruction(token, customInstructions)) {
+        add(lineNumber, token || command, `Unbekannter INFORM-Befehl „${token || command}“: im Befehlskatalog des Handbuchs Yaskawa 181276-1CD nicht als eigenständiger Befehl dokumentiert. Bei Bedarf in den Roboter-Eigenschaften unter „Zusätzliche INFORM-Befehle“ ergänzen.`, 'error', 'unknown-instruction');
+      }
+    }
     if (token === 'END') {
       if (lineNumber + 1 >= lines.length || lines[lineNumber + 1].trim() !== '') {
         add(lineNumber, token, 'Nach END muss eine Leerzeile folgen (abschließender Zeilenumbruch).', 'error', 'missing-end-blank-line');
@@ -162,40 +249,23 @@ function analyze(text, options = {}) {
   for (const reference of labelReferences) {
     if (!labels.has(reference.name)) diagnostics.push({ ...reference, message: `Label *${reference.name} ist in diesem Job nicht definiert.`, severity: 'error', code: 'unknown-label' });
   }
+  diagnostics.push(...formattingDiagnostics(lines));
   return { diagnostics, labels, labelReferences, jobReferences, lines };
 }
 
 function format(text, options = {}) {
   const eol = '\r\n';
-  const stack = [];
-  const formatted = [];
   const sourceLines = text.split(/\r?\n/);
   if (sourceLines.at(-1) === '') sourceLines.pop();
-
-  for (const original of sourceLines) {
-    const trimmedStart = original.trimStart();
-    const content = /^'\s*$/.test(trimmedStart) ? "' " : original.trim();
-    if (!content) { formatted.push(''); continue; }
-    if (/^\/{1,3}[A-Za-z]/.test(content)) { formatted.push(content); continue; }
-    const token = firstToken(content);
-    let depth;
-    if (CLOSERS.has(token)) {
-      if (stack.length) stack.pop();
-      depth = stack.length;
-    } else if (IF_BRANCHES.has(token)) {
-      depth = Math.max(0, stack.length - 1);
-    } else if (SWITCH_BRANCHES.has(token)) {
-      const ownSwitch = stack.at(-1)?.token === 'SWITCH' ? stack.at(-1) : null;
-      depth = Math.max(0, stack.length - 1);
-      if (ownSwitch) ownSwitch.caseActive = true;
-    } else {
-      depth = stack.length;
-    }
-    const indentation = '\t'.repeat(Math.max(0, depth));
-    const instructionSpace = depth > 0 && !content.startsWith("'") ? ' ' : '';
-    formatted.push(indentation + instructionSpace + formatControllerVariables(content));
-    if (OPENERS.has(token)) stack.push({ token, caseActive: false });
-  }
+  const formatted = controllerLayout(sourceLines).map((layout, index) => {
+    if (layout.kind === 'blank') return '';
+    if (layout.kind === 'data') return sourceLines[index];
+    if (layout.kind === 'header') return layout.content;
+    let content = layout.content;
+    for (const edit of codeSpacingEdits(content).reverse()) content = content.slice(0, edit.start) + edit.value + content.slice(edit.end);
+    if (/^'\s*$/.test(content)) content = "' ";
+    return layout.expectedPrefix + formatControllerVariables(content);
+  });
   return formatted.join(eol) + eol;
 }
 

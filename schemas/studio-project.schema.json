@@ -22,6 +22,7 @@
         "profile": { "enum": ["yrc1000", "yrc1000micro"] },
         "folder": { "type": "string", "description": "Relativer, exklusiver Datenordner dieses Roboters. Standard: Robots/<Name>/Data mit Unterordnern je Dateityp; Doks liegt daneben. Bestehende Quellordner bleiben unterstützt." },
         "languageLevel": { "enum": ["subset", "standard", "expanded"], "default": "expanded" },
+        "customInstructions": { "type": "array", "maxItems": 256, "uniqueItems": true, "items": { "type": "string", "maxLength": 64, "pattern": "^\\+?[A-Za-z][A-Za-z0-9_$]*$" }, "default": [], "description": "Zusätzliche INFORM-Befehlsnamen nur für diesen Roboter, z. B. PSTART, PWAIT oder SETLOAD. Ergänzt Vorschläge, Syntaxprüfung und Upload-Vorprüfung; definiert keine Parametersyntax." },
         "installedOptions": { "type": "array", "items": { "type": "string", "enum": ["servo-float", "axis-endless", "conditional-nwait", "search-in-motion", "coordinated-control", "point-variable"] }, "uniqueItems": true },
         "readOnly": { "type": "boolean", "default": true, "description": "Uploads auf diesen Roboter sperren" }
       }

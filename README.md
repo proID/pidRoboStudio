@@ -46,7 +46,7 @@ Positionsheader werden beim Speichern ausschließlich ergänzt, wenn direkt verw
 
 - Grafischer KOP-Editor für `CIOPRG.LST`: Kontakte, Parallelzweige, Zeit-/Zähl- und Rechenbausteine, Netzwerksuche, Querverweise und separat gespeicherte JSON-Kommentare. Systemlogik bleibt lesend; lokale Sicherungen und Konfliktprüfung schützen die Dateien. Bedienung und Grenzen: [Kontaktplan-Editor](docs/LADDER-EDITOR.md).
 
-- Syntax highlighting generated from the supplied `motoman_INFORM.xml` UDL.
+- Syntax highlighting, command completion and unknown-command diagnostics share a catalog verified against Yaskawa INFORM manual 181276-1CD.
 - Nested folding for `IFTHEN`/`IFTHENEXP`, `SWITCH`, `FOR`, `WHILE` and `WHILEEXP` blocks.
 - Highlighting for instructions, structured control words, comments, strings, numbers, operators, job headers, labels, signals, controller values and INFORM variables.
 - Direct, local, `$`, negative and indexed variable forms such as `I090`, `LI001`, `$B[1]`, `LPX001` and `-D001`.
@@ -59,6 +59,10 @@ Positionsheader werden beim Speichern ausschließlich ergänzt, wenn direkt verw
 - Document symbols and an INFORM formatter (`Format Document`) using YRC1000micro indentation, three-digit direct variables such as `D000`, CRLF, and final-line conventions.
 - Project-wide reference counts appear only when hovering a variable, position, signal, or register; the hover link opens all live locations without adding permanent editor decorations. Rebuild the remaining project index on demand with **INFORM: Projektindex und Verweise aktualisieren**.
 - Virtual variable names from `.inform-symbols.json`: inlay hints, hover text and alias completion without changing the JBI file.
+
+Die Syntaxprüfung kontrolliert auch die JBI-Formatkonvention: **ein Tabulator je Blockebene**, anschließend **ein Leerzeichen vor eingerückten Befehlen**; vor eingerückten Apostrophkommentaren steht kein zusätzliches Leerzeichen. `CASE` und `DEFAULT` stehen auf der Ebene ihres `SWITCH`, Header beginnen in Spalte 0. Zwischen Befehl und Argumenten wird genau ein Leerzeichen erwartet; Tabulatoren, mehrfache Trennleerzeichen und Leerzeichen am Befehlsende werden gemeldet. Zeichenketten, Kommentartexte und Positionsdaten werden dabei ausgespart. **Dokument formatieren** korrigiert die Einrückung und Trennzeichen, unabhängig von der eingestellten Tabulatorbreite des Editors.
+
+Diese Meldungen heißen `inform-indentation` und `inform-spacing` und sind standardmäßig **Formatwarnungen**. Das Handbuch beschreibt auf Seite 1-30 die einstellbare Anzeigeeinrückung über S2C693; daraus folgt keine allgemeine Vorschrift für Tabulatorbytes in externen JBI-Dateien. Die Prüfung verwendet deshalb die bestehende Projektkonvention. Formatwarnungen allein blockieren keinen Upload; unbekannte Befehle und strukturelle Syntaxfehler bleiben Fehler.
 
 ## Watchwerte und Programmprüfung (0.5.19)
 
@@ -194,7 +198,7 @@ All formats contain job summaries, static call edges, variables, positions, I/O 
 ## Development
 
 ```powershell
-node tools/generate-grammar.js C:\path\to\motoman_INFORM.xml
+node tools/generate-grammar.js
 npm test
 npx @vscode/vsce package --allow-missing-repository
 ```
@@ -202,6 +206,14 @@ npx @vscode/vsce package --allow-missing-repository
 Press `F5` in VS Code to launch an Extension Development Host when working from the source directory.
 
 ## Language details verified against 181276-1CD
+
+`resources/inform-keywords.json` records the command catalog and PDF page references for [Yaskawa 181276-1CD](https://www.motoman.com/getmedia/786c64c3-7824-4153-8f51-343e07f8a549/181276-1CD). By default, only documented commands are proposed at the start of an instruction. Unknown commands produce an `unknown-instruction` error, including commands from other option manuals that are absent from this manual. This applies to both controller profiles and to transfer preflight. Documented tags and attached instructions are proposed after the command and are not accepted as standalone commands. Comments, labels, job headers and position records are excluded from this command check. Instruction operands are not fully parsed by this check.
+
+To add commands for a particular robot, open its **⋯ → Eigenschaften → Zusätzliche INFORM-Befehle**, enter names such as `PSTART, PWAIT, SETLOAD` separated by commas or spaces, and select **Gerät speichern**. Entries are normalized to uppercase and duplicates are removed. No restart is needed: open editors, completion, project diagnostics, documentation and upload preflight use the same robot-specific list. Removing a name restores the unknown-command error. Commands belonging to another robot are not inherited when switching the active robot. This registers command names only; it does not define or validate their parameter syntax or bypass other diagnostics and transfer protections.
+
+The list is saved with the device in `proinform.project.json`, so it travels with the project. It can also be edited there as `"customInstructions": ["PSTART", "PWAIT", "SETLOAD"]` and reloaded with **Ansicht aktualisieren**. The source catalog does not need to be changed.
+
+The catalog also retains `END` (CALL job stack explanation), `AOUT` (GETARG example), and the optional `HSEN`, `SYSTART` and `STCH` instructions named in the GETS system-variable table. Their presence in this manual does not establish availability on a particular controller. Update the catalog with manual evidence and regenerate the grammar; the old broad UDL is no longer imported.
 
 The supplied YRC1000micro INFORM manual describes the structured forms `SWITCH`–`ENDSWITCH`, `WHILE`–`ENDWHILE`, `FOR`–`NEXT`, and `IFTHEN`–`ENDIF`. It also shows that external-device `.JBI` files serialize expression forms as `IFTHENEXP`, `ELSEIFEXP`, and `WHILEEXP`, with `ANDEXP`/`OREXP` for multiple conditions. The folding provider therefore supports both pendant-facing and external-file forms.
 

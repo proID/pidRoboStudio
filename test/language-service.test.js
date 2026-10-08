@@ -1,7 +1,11 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { analyze, format, formatControllerVariables, stripComment } = require('../src/language-service');
+const { analyze, firstToken, format, formatControllerVariables, stripComment } = require('../src/language-service');
+const { completionEntries, normalizeCustomInstructions } = require('../src/inform-catalog');
+const catalog = require('../resources/inform-keywords.json');
+const { preflight } = require('../src/transfer-preflight');
+const { buildProjectIndex } = require('../src/project-index');
 
 assert.equal(stripComment('SET S001 "apostrophe \' remains" \' comment'), 'SET S001 "apostrophe \' remains" ');
 assert.deepEqual(analyze('SET S001 "This apostrophe \' is inside a long string"').diagnostics, []);
@@ -27,7 +31,95 @@ const valid = [
   'END',
   ''
 ].join('\n');
-assert.deepEqual(analyze(valid).diagnostics, []);
+assert.deepEqual(analyze(format(valid)).diagnostics, []);
+
+// The same manual vocabulary drives completion and instruction diagnostics.
+const commandWords = [...catalog.instructions, ...catalog.controls, ...catalog.specialInstructions];
+assert.equal(new Set(commandWords).size, commandWords.length);
+for (const word of commandWords) {
+  assert.ok(Number.isInteger(catalog.manualPages[word]), `Manual evidence for ${word}`);
+  assert.ok(completionEntries('  ').some(entry => entry.word === word), `Completion for ${word}`);
+  for (const spelling of [word, word.toLowerCase()]) {
+    assert.deepEqual(analyze(`${spelling}\n`).diagnostics.filter(d => d.code === 'unknown-instruction'), [], spelling);
+  }
+}
+
+// Explicit regressions for the broad UDL's option commands and plausible typos.
+const unsupported = ['ARCON', 'ARCOF', 'SETTOOL', 'GETTOOL', 'MAKEPOS', 'PSTART', 'PWAIT',
+  'SPEEDON', 'SPEEDOF', 'FLOATON', 'TCPON', 'LOADJ', 'SAVEJ', 'INPUTB', 'ANDIF', 'ORIF',
+  'EI', 'DI', 'SMOOTH', 'COMM', 'SETLOAD', 'SHCKSET', 'SHCKRST', 'OPTON', 'OPTOF', 'DELAY',
+  'MOVX', '+MOVX', '+REFP', 'CHR', 'MID', 'CAT', 'MOVJ_EXTRA', 'MOVJ#', 'MOVJ$', '123BAD'];
+for (const word of unsupported) {
+  for (const prefix of ['', '  ', '  MO', 'MOVJ P000 ', 'SET I000 ']) {
+    assert.ok(!completionEntries(prefix).some(entry => entry.word === word), `${word} must not be suggested`);
+  }
+  for (const spelling of [word, word.toLowerCase()]) {
+    const diagnostics = analyze(`  ${spelling} P000\n`).diagnostics.filter(d => d.code === 'unknown-instruction');
+    assert.equal(diagnostics.length, 1, spelling);
+    assert.deepEqual({ ...diagnostics[0], message: undefined }, {
+      line: 0, start: 2, end: 2 + word.length, severity: 'error', code: 'unknown-instruction', message: undefined
+    });
+    assert.match(diagnostics[0].message, /181276-1CD/);
+  }
+}
+
+for (const word of ['CHR$', 'MID$', 'CAT$']) {
+  assert.equal(firstToken(`${word} S000 S001`), word);
+  assert.deepEqual(analyze(`${word} S000 S001`).diagnostics, []);
+}
+for (const word of ['ENWAIT', 'IF', '+MOVJ', 'VJ', 'ANDEXP', 'TSTART']) {
+  assert.ok(!completionEntries('').some(entry => entry.word === word));
+  assert.ok(completionEntries('MOVJ ').some(entry => entry.word === word));
+  assert.equal(analyze(word).diagnostics[0].code, 'unknown-instruction');
+}
+assert.deepEqual(analyze('MOVJ P000 VJ=10 +MOVL P001 V=50\nSETTM TM000 TSTART\n').diagnostics, []);
+assert.ok(completionEntries('').some(entry => entry.word === 'PRINT'));
+assert.ok(completionEntries('').some(entry => entry.word === 'CLS'));
+
+// User commands extend only the supplied robot's vocabulary and never disable other checks.
+const customOptions = { customInstructions: [' arcon ', 'ARCON', 'pstart', 'MY_CMD$'] };
+assert.deepEqual(normalizeCustomInstructions(customOptions.customInstructions), ['ARCON', 'PSTART', 'MY_CMD$']);
+assert.deepEqual(analyze('arcon\nPSTART JOB:WORK\nMY_CMD$ S000\n', customOptions).diagnostics, []);
+assert.equal(analyze('ARCON').diagnostics[0].code, 'unknown-instruction');
+assert.equal(analyze('MAKEPOS', customOptions).diagnostics[0].code, 'unknown-instruction');
+assert.ok(analyze('ARCON\nIFTHENEXP I000=1\n', customOptions).diagnostics.some(d => d.code === 'unclosed-block'));
+const customSuggestions = completionEntries('', [...customOptions.customInstructions, 'MOVJ']);
+assert.equal(customSuggestions.filter(entry => entry.word === 'ARCON').length, 1);
+assert.equal(customSuggestions.find(entry => entry.word === 'ARCON').kind, 'custom');
+assert.equal(customSuggestions.filter(entry => entry.word === 'MOVJ').length, 1);
+assert.ok(!completionEntries('MOVJ ', customOptions.customInstructions).some(entry => entry.word === 'ARCON'));
+for (const invalid of ['ARCON', null, {}, [''], ['ARCON V=1'], ['*LABEL'], ['//INST'], ['CMD;SET'], [7], ['A'.repeat(65)], Array(257).fill('ARCON')]) {
+  assert.throws(() => normalizeCustomInstructions(invalid), /Zusätzliche INFORM-Befehle/);
+}
+const customJob = '/JOB\n//NAME CUSTOM\n//INST\nNOP\nARCON\nEND\n';
+assert.doesNotThrow(() => preflight('CUSTOM.JBI', Buffer.from(customJob), customOptions));
+assert.throws(() => preflight('CUSTOM.JBI', Buffer.from(customJob), {}), /ARCON/);
+const customFiles = [{ path: '/r1/CUSTOM.JBI', text: customJob }, { path: '/r2/OTHER.JBI', text: customJob.replace('//NAME CUSTOM', '//NAME OTHER') }];
+const perRobot = file => file.path.startsWith('/r1/') ? customOptions : {};
+const customIndex = buildProjectIndex(customFiles, perRobot);
+assert.deepEqual(customIndex.jobs.get('CUSTOM').diagnostics, []);
+assert.equal(customIndex.jobs.get('OTHER').diagnostics[0].code, 'unknown-instruction');
+const customDocs = require('../src/documentation-project').buildDocumentationProject(customFiles, new Map(), { instructionOptions: perRobot });
+assert.deepEqual(customDocs.diagnostics.filter(d => d.code === 'unknown-instruction').map(d => d.job), ['OTHER']);
+
+for (const eol of ['\n', '\r\n']) {
+  const job = ['/JOB', '//NAME CHECK', '//POS', '///NPOS 1,1,1,0,0,0',
+    '///POSTYPE PULSE', 'C00000=0,0,0,0,0,0', 'BC00000=0', 'EC00000=0',
+    '//INST', '///ATTR SC,RW', 'NOP', "' ARCON SETTOOL MAKEPOS", '*ARCON',
+    'MSG "ARCON SETTOOL MAKEPOS"', 'CALL JOB:ARCON', 'SET S000 "ARCON"',
+    'MOVJ C00000 VJ=10', 'END', ''].join(eol);
+  assert.deepEqual(analyze(job).diagnostics, []);
+  const invalidJob = job.replace('MOVJ C00000 VJ=10', '  ARCON');
+  assert.deepEqual(analyze(invalidJob).diagnostics.filter(d => d.code === 'unknown-instruction').map(d => [d.line, d.start, d.end, d.code]), [[16, 2, 7, 'unknown-instruction']]);
+  assert.ok(buildProjectIndex([{ path: '/CHECK.JBI', text: invalidJob }]).jobs.get('CHECK').diagnostics.some(d => d.code === 'unknown-instruction'));
+  for (const profile of ['yrc1000', 'yrc1000micro']) {
+    assert.doesNotThrow(() => preflight('CHECK.JBI', Buffer.from(job), { profile }));
+    assert.throws(() => preflight('CHECK.JBI', Buffer.from(invalidJob), { profile }), /ARCON.*181276-1CD/);
+  }
+  // A second job or content after END must not hide unknown commands.
+  assert.equal(analyze(job + 'MAKEPOS' + eol).diagnostics.at(-1).code, 'unknown-instruction');
+  assert.equal(analyze(job + invalidJob).diagnostics.filter(d => d.severity === 'error').at(-1).code, 'unknown-instruction');
+}
 
 const invalid = [
   'IFTHENEXP I000=1',
@@ -101,7 +193,7 @@ for (const eol of ['\n', '\r\n']) {
     assert.equal(diagnostics[0].start, 0);
     assert.equal(diagnostics[0].end, 3);
   }
-  for (const ending of ['END' + eol, 'END' + eol + eol, 'END' + eol + ' \t', " END ' done" + eol]) {
+  for (const ending of ['END' + eol, 'END' + eol + eol, 'END' + eol + ' \t', "END ' done" + eol]) {
     assert.deepEqual(analyze(prefix + ending).diagnostics, []);
   }
   assert.deepEqual(analyze(prefix + "' END").diagnostics, []);
@@ -110,3 +202,43 @@ for (const eol of ['\n', '\r\n']) {
   const secondJob = prefix + 'END' + eol + eol + prefix + 'END';
   assert.deepEqual(analyze(secondJob).diagnostics.map(item => item.code), ['missing-end-blank-line']);
 }
+
+// Exact JBI indentation and separators, independent of the editor's tab width.
+const formatWarnings = text => analyze(text).diagnostics.filter(d => ['inform-indentation', 'inform-spacing'].includes(d.code));
+for (const eol of ['\n', '\r\n']) {
+  const source = ['/JOB', '//NAME SPACING', '//POS', '///NPOS 0,0,0,0,0,0',
+    'P00001=1.000,  2.000,3.000', '//INST', 'NOP', 'IFTHENEXP I000=1',
+    '    SWITCH I001', '    CASE 1', '\t NOP', '    DEFAULT',
+    "  'two  spaces\tkept  ", ' \t SET\tS000  "two  spaces\tand \' text"  ',
+    '    ENDSWITCH', 'ELSEIFEXP I000=2', '\t FOR I001=1 TO 2',
+    '\t\t WHILEEXP B000=ON', '\t\t\t NOP', '\t\t ENDWHILE', '\t NEXT I001',
+    'ELSE', '\t MY_CMD\tI000', 'ENDIF', 'END', ''].join(eol);
+  const output = format(source, { insertSpaces: true, tabSize: 8 });
+  const expectedLines = ['/JOB', '//NAME SPACING', '//POS', '///NPOS 0,0,0,0,0,0',
+    'P00001=1.000,  2.000,3.000', '//INST', 'NOP', 'IFTHENEXP I000=1',
+    '\t SWITCH I001', '\t CASE 1', '\t\t NOP', '\t DEFAULT',
+    "\t\t'two  spaces\tkept  ", '\t\t SET S000 "two  spaces\tand \' text"',
+    '\t ENDSWITCH', 'ELSEIFEXP I000=2', '\t FOR I001=1 TO 2',
+    '\t\t WHILEEXP B000=ON', '\t\t\t NOP', '\t\t ENDWHILE', '\t NEXT I001',
+    'ELSE', '\t MY_CMD I000', 'ENDIF', 'END', ''];
+  assert.equal(output, expectedLines.join('\r\n'));
+  assert.equal(format(output), output, 'formatting must be idempotent');
+  assert.deepEqual(formatWarnings(output), []);
+  assert.deepEqual(analyze(output, { customInstructions: ['MY_CMD'] }).diagnostics, []);
+  assert.ok(analyze(output).diagnostics.some(d => d.code === 'unknown-instruction'));
+  const warnings = formatWarnings(source);
+  assert.deepEqual(warnings.filter(d => d.code === 'inform-indentation').map(d => d.line), [8, 9, 10, 11, 12, 13, 14]);
+  assert.deepEqual(warnings.filter(d => d.code === 'inform-spacing').map(d => [d.line, d.start, d.end]), [[13, 6, 7], [13, 11, 13], [13, 37, 39], [22, 8, 9]]);
+  assert.ok(warnings.every(d => d.severity === 'warning'));
+  const options = { customInstructions: ['MY_CMD'] };
+  assert.ok(preflight('SPACING.JBI', Buffer.from(source), options).diagnostics.some(d => d.code === 'inform-spacing'));
+  const files = [{ path: '/SPACING.JBI', text: source }];
+  assert.ok(buildProjectIndex(files, options).jobs.get('SPACING').diagnostics.some(d => d.code === 'inform-indentation'));
+}
+assert.deepEqual(formatWarnings('  //INST\nNOP\n').map(d => [d.line, d.start, d.end]), [[0, 0, 2]]);
+assert.deepEqual(formatWarnings("IFTHENEXP B000=ON\n\t' comment\n\t NOP\nENDIF\n"), []);
+assert.deepEqual(formatWarnings("IFTHENEXP B000=ON\n\t ' comment\n\tNOP\nENDIF\n").map(d => d.line), [1, 2]);
+assert.equal(format('MSG  "say \\"hi\\"  here"  \' keep  tabs\t  \n'), 'MSG "say \\"hi\\"  here" \' keep  tabs\t  \r\n');
+assert.equal(format('MSG "unfinished  text  \n'), 'MSG "unfinished  text  \r\n', 'unfinished strings must not be trimmed');
+assert.equal(format("IFTHENEXP B000=ON\n\t'\n\t'   \nENDIF\n"), "IFTHENEXP B000=ON\n\t' \n\t' \nENDIF\n".replaceAll('\n', '\r\n'));
+console.log('INFORM whitespace diagnostics and formatting tests passed');

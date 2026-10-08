@@ -2,7 +2,7 @@
 
 const path = require('node:path');
 const vscode = require('vscode');
-const keywords = require('../resources/udl-keywords.json');
+const { completionEntries } = require('./inform-catalog');
 const { computeFoldingRanges } = require('./folding');
 const service = require('./language-service');
 const symbolMap = require('./symbol-map');
@@ -61,6 +61,7 @@ function optionsFromConfig(document) {
     profile: studioScope.deviceFor(document.uri)?.profile || config.get('controller.profile', 'yrc1000micro'),
     languageLevel: studioScope.deviceFor(document.uri)?.languageLevel || config.get('controller.languageLevel', 'expanded'),
     installedOptions: studioScope.deviceFor(document.uri)?.installedOptions || config.get('controller.installedOptions', []),
+    customInstructions: studioScope.deviceFor(document.uri)?.customInstructions || [],
     diagnosticRules: config.get('diagnostics.rules', {})
   };
 }
@@ -239,6 +240,9 @@ function activate(context) {
     })
   );
   vscode.workspace.textDocuments.forEach(refresh);
+  const projectChanged = () => vscode.workspace.textDocuments.forEach(refresh);
+  currentProject.on('change', projectChanged);
+  context.subscriptions.push({ dispose: () => currentProject.off('change', projectChanged) });
 
   const symbolWatcher = vscode.workspace.createFileSystemWatcher('**/.inform-symbols.json');
   const symbolsChanged = () => inlayChangeEmitter.fire();
@@ -251,17 +255,13 @@ function activate(context) {
     }
   }));
 
-  const completionItems = [
-    ...keywords.controls.map(word => [word, vscode.CompletionItemKind.Keyword, 'INFORM-Steuerwort']),
-    ...keywords.instructions.map(word => [word, vscode.CompletionItemKind.Function, 'INFORM-Befehl']),
-    ...keywords.specialInstructions.map(word => [word, vscode.CompletionItemKind.Function, 'INFORM-Spezialbefehl']),
-    ...keywords.controllerValues.map(word => [word, vscode.CompletionItemKind.Constant, 'INFORM-Controllerwert'])
-  ].map(([word, kind, detail]) => {
-    const item = new vscode.CompletionItem(word, kind);
-    item.detail = detail;
+  const completionItem = ({ word, kind }) => {
+    const item = new vscode.CompletionItem(word, ['instruction', 'custom'].includes(kind) ? vscode.CompletionItemKind.Function : vscode.CompletionItemKind.Keyword);
+    item.detail = kind === 'custom' ? 'Eigener INFORM-Befehl dieses Roboters' : kind === 'operand' ? 'INFORM-Zusatz / Tag' : kind === 'control' ? 'INFORM-Steuerwort' : 'INFORM-Befehl';
+    if (kind === 'custom') item.documentation = new vscode.MarkdownString('In den Roboter-Eigenschaften als zusätzlicher Befehl hinterlegt. Die Parametersyntax ist nicht definiert.');
     if (reference[word]) item.documentation = new vscode.MarkdownString(`**${reference[word][0]}**\n\n${reference[word][1]}`);
     return item;
-  });
+  };
 
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     async provideCompletionItems(document, position) {
@@ -284,7 +284,7 @@ function activate(context) {
         item.sortText = `0_${entry.name}`;
         return item;
       });
-      return [...aliases, ...completionItems];
+      return [...aliases, ...completionEntries(prefix, optionsFromConfig(document).customInstructions).map(completionItem)];
     }
   }, '*', ':'));
 

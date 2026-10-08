@@ -115,8 +115,12 @@ function registerHsesCommands(context, vscode, createClient = options => new Hse
     const extension = name.split('.').pop();
     const bytes = Buffer.from(await vscode.workspace.fs.readFile(source));
     if (bytes.length > 32 * 1024 * 1024) throw new Error('Die Datei überschreitet 32 MiB.');
+    const sourceDevice = currentProject.deviceFor(source.fsPath);
+    const targetDevices = devices.filter(device => device.host === client.host && device.port === client.port);
+    const targetDevice = sourceDevice?.host === client.host && sourceDevice?.port === client.port ? sourceDevice : targetDevices.length === 1 ? targetDevices[0] : undefined;
     const check = preflight(name, bytes, {
-      profile: config.get('controller.profile'), languageLevel: config.get('controller.languageLevel'), installedOptions: config.get('controller.installedOptions')
+      profile: config.get('controller.profile'), languageLevel: config.get('controller.languageLevel'), installedOptions: config.get('controller.installedOptions'),
+      customInstructions: targetDevice?.customInstructions || []
     });
     const files = await progress('HSES: Upload vorbereiten', signal => client.list(extension, signal));
     const exists = files.includes(name);

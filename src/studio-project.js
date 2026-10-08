@@ -49,11 +49,12 @@ function validateProject(value) {
     folders.push(normalized);
     const languageLevel = device.languageLevel || 'expanded';
     const installedOptions = device.installedOptions || [];
+    const customInstructions = require('./inform-catalog').normalizeCustomInstructions(device.customInstructions);
     if (!['subset', 'standard', 'expanded'].includes(languageLevel) || !Array.isArray(installedOptions) || installedOptions.some(option => typeof option !== 'string')) throw new Error('Ungültiger Sprachumfang/Optionen.');
     if (device.readOnly !== undefined && typeof device.readOnly !== 'boolean') throw new Error('readOnly muss ein Wahrheitswert sein.');
     const archivedJobs = normalizeFileRules(device.archivedJobs, true);
     const comparisonExcludedFiles = normalizeFileRules(device.comparisonExcludedFiles);
-    return { id: device.id, name: device.name.trim(), host: device.host, port, monitorPort, watches, profile: device.profile, folder: folder.replace(/\\/g, '/'), languageLevel, installedOptions, readOnly: device.readOnly !== false, archivedJobs, comparisonExcludedFiles };
+    return { id: device.id, name: device.name.trim(), host: device.host, port, monitorPort, watches, profile: device.profile, folder: folder.replace(/\\/g, '/'), languageLevel, installedOptions, customInstructions, readOnly: device.readOnly !== false, archivedJobs, comparisonExcludedFiles };
   });
   return { version: 1, name: value.name.trim(), devices };
 }

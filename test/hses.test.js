@@ -127,10 +127,10 @@ test('upload preflight rejects wrong job name and structural errors without chan
   assert.throws(() => preflight('TEST.JBI', Buffer.from('/JOB\n//NAME TEST\n//INST\nIFTHENEXP B000=1\nEND\n'), {}), /Prüfung fehlgeschlagen/);
 });
 
-function commandHarness({ confirm = true, changed = false, backupFails = false, trusted = true } = {}) {
+function commandHarness({ confirm = true, changed = false, backupFails = false, trusted = true, command = 'NOP' } = {}) {
   const uri = value => ({ path: value, fsPath: value, toString: () => value });
   const source = uri('/workspace/TEST.JBI');
-  const bytes = Buffer.from('/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\nEND\r\n');
+  const bytes = Buffer.from(`/JOB\r\n//NAME TEST\r\n//INST\r\n${command}\r\nEND\r\n`);
   const before = Buffer.from('/JOB\r\n//NAME TEST\r\n//INST\r\nNOP\r\nTIMER T=1.00\r\nEND\r\n');
   const writes = new Map();
   const errors = [];
@@ -181,6 +181,27 @@ function commandHarness({ confirm = true, changed = false, backupFails = false, 
   registerHsesCommands({ subscriptions: [], globalStorageUri: uri('/storage') }, vscode, () => client);
   return { run: () => commands.get('inform.hses.upload')(), download: () => commands.get('inform.hses.download')(), compare: () => commands.get('inform.hses.compare')(), vscode, client, writes, errors, uploads: () => uploads };
 }
+
+test('upload command uses custom instructions of the actual target and keeps read-only and structural checks', async t => {
+  const project = require('../src/studio-project').currentProject;
+  const old = { root: project.root, data: project.data, activeId: project.activeId };
+  t.after(() => Object.assign(project, old));
+  project.root = require('node:path').resolve('/workspace');
+  const target = { id: 'target', host: '127.0.0.1', port: 10041, folder: 'target', customInstructions: ['ARCON'], readOnly: false };
+  project.data = { devices: [target] };
+  const allowed = commandHarness({ command: 'ARCON' });
+  await allowed.run(); assert.deepEqual(allowed.errors, []); assert.equal(allowed.uploads(), 1);
+  for (const mutate of [
+    () => { target.customInstructions = []; project.data.devices.push({ ...target, id: 'other', host: '127.0.0.2', folder: '.', customInstructions: ['ARCON'] }); },
+    () => { target.customInstructions = ['ARCON']; target.readOnly = true; }
+  ]) {
+    mutate(); const denied = commandHarness({ command: 'ARCON' }); await denied.run();
+    assert.equal(denied.uploads(), 0); assert.equal(denied.errors.length, 1);
+  }
+  target.readOnly = false;
+  const broken = commandHarness({ command: 'ARCON\r\nIFTHENEXP I000=1' }); await broken.run();
+  assert.equal(broken.uploads(), 0); assert.match(broken.errors[0], /ENDIF/);
+});
 
 test('upload command backs up and verifies the confirmed snapshot', async () => {
   const harness = commandHarness();

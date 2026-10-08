@@ -32,7 +32,7 @@ function addUsage(map, key, usage, spelling) {
   target.usages.push(usage);
 }
 
-function buildProjectIndex(files) {
+function buildProjectIndex(files, options = {}) {
   const jobs = new Map();
   const variables = new Map();
   const signals = new Map();
@@ -40,7 +40,7 @@ function buildProjectIndex(files) {
     const text = file.text || '';
     const lines = text.split(/\r?\n/);
     const jobName = symbols.jobNameFromText(text, file.path).toUpperCase();
-    const analysis = language.analyze(text);
+    const analysis = language.analyze(text, typeof options === 'function' ? options(file) : options);
     const job = {
       name: jobName,
       path: file.path,
