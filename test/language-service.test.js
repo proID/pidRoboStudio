@@ -33,6 +33,51 @@ const valid = [
 ].join('\n');
 assert.deepEqual(analyze(format(valid)).diagnostics, []);
 
+// External structured conditions: validate every comparison, not just the
+// presence of an equals sign somewhere in the line (manual section 1.7.4).
+const conditionErrors = text => analyze(text).diagnostics.filter(d => d.code === 'inform-condition-syntax');
+const conditionBlock = (command, expression) => command === 'ELSEIFEXP' ?
+  `IFTHENEXP ON\nELSEIFEXP ${expression}\nENDIF\n` :
+  `${command} ${expression}\n${command === 'WHILEEXP' ? 'ENDWHILE' : 'ENDIF'}\n`;
+for (const command of ['IFTHENEXP', 'ELSEIFEXP', 'WHILEEXP']) {
+  for (const expression of ['B020=1', 'B020<>1', 'I000>0', 'LI001>=-2', 'D010<+1', 'R010<=1.380000E+02',
+    'IN#(1)=ON', 'IN#(I010)=OFF', 'B[LI001]=1', 'R[D[I000]]=-1.2E-03', 'IG#(I[1])=2',
+    'ON', 'OFF', '( ON )', 'on orexp off', 'B020 = 1',
+    'IN#(1)=ON ANDEXP B000=0', 'B000=1 ANDEXP ( I000=2 OREXP D000=3 )',
+    '((B020=1) OREXP OFF) ANDEXP (IN#(I010)=ON)',
+    'S000="two spaces ANDEXP ( = )"', 'S000="it\'s ON"', 'S000="say \\"ON\\""', 'S000=""',
+    "B020=1 ' B020 1", 'B020=1 ANDEXP S000="OREXP"']) {
+    assert.deepEqual(analyze(conditionBlock(command, expression)).diagnostics, [], `${command} ${expression}`);
+  }
+  for (const expression of ['', 'B020 1', 'B020', 'B020=', '=1', 'B020==1', 'B020!=1', 'B020=>1', 'B020><1',
+    'B020=1=2', 'B020=1 B021=2', 'B020=1 AND B021=2', 'B020=1 OR B021=2',
+    'B020=1 ANDEXP B021 2', 'B020 1 OREXP B021=2', 'B020 1 ANDEXP S000="="',
+    'B020=1 ANDEXP', 'OREXP B020=1', 'B020=1 ANDEXP OREXP B021=2',
+    '(B020=1', 'B020=1)', '( )', 'B020=1 ANDEXP (B021 2)',
+    'B020=1 OREXP (B021=2 ANDEXP)', 'IN#(1=ON', 'B[I000)=1', 'S000="unfinished', '"ON"',
+    "B020 1 ' =", 'ON OFF']) {
+    const errors = conditionErrors(conditionBlock(command, expression));
+    assert.equal(errors.length, 1, `${command} ${expression}`);
+    assert.equal(errors[0].severity, 'error');
+    assert.ok(errors[0].end > errors[0].start);
+  }
+}
+const missingComparison = conditionErrors('\t IFTHENEXP B020 1\n\t ENDIF\n')[0];
+assert.deepEqual([missingComparison.line, missingComparison.start, missingComparison.end], [0, 17, 18]);
+assert.match(missingComparison.message, /Vergleichsoperator fehlt/);
+assert.equal(conditionErrors('ifthenexp B020 1\nendif\n').length, 1);
+assert.deepEqual(conditionErrors("COMM IFTHENEXP B020 1\n' WHILEEXP B020 1\nMSG \"ELSEIFEXP B020 1\"\n"), []);
+assert.deepEqual(conditionErrors('/JOB\n//NAME META\n//POS\nIFTHENEXP B020 1\n//INST\nNOP\nEND\n'), []);
+assert.ok(format('IFTHENEXP B020 1\nENDIF\n').includes('B020 1'), 'formatter must not guess the intended operator');
+const conditionJob = '/JOB\n//NAME CONDITION\n//INST\nNOP\nIFTHENEXP B020 1\nENDIF\nEND\n';
+for (const profile of ['yrc1000', 'yrc1000micro']) {
+  assert.throws(() => preflight('CONDITION.JBI', Buffer.from(conditionJob), { profile }), /Vergleichsoperator fehlt/);
+  assert.doesNotThrow(() => preflight('CONDITION.JBI', Buffer.from(conditionJob.replace('B020 1', 'B020=1')), { profile }));
+}
+const conditionFiles = [{ path: '/CONDITION.JBI', text: conditionJob }];
+assert.ok(buildProjectIndex(conditionFiles).jobs.get('CONDITION').diagnostics.some(d => d.code === 'inform-condition-syntax'));
+assert.ok(require('../src/documentation-project').buildDocumentationProject(conditionFiles, new Map()).diagnostics.some(d => d.code === 'inform-condition-syntax'));
+
 // The same manual vocabulary drives completion and instruction diagnostics.
 const commandWords = [...catalog.instructions, ...catalog.controls, ...catalog.specialInstructions];
 assert.equal(new Set(commandWords).size, commandWords.length);

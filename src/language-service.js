@@ -1,6 +1,7 @@
 'use strict';
 
 const { isInstruction, normalizeCustomInstructions } = require('./inform-catalog');
+const { conditionSyntax } = require('./inform-condition');
 
 const OPENERS = new Map([
   ['IFTHEN', 'ENDIF'], ['IFTHENEXP', 'ENDIF'],
@@ -178,6 +179,8 @@ function analyze(text, options = {}) {
       if (!token || !isInstruction(token, customInstructions)) {
         add(lineNumber, token || command, `Unbekannter INFORM-Befehl „${token || command}“: nicht im geprüften Katalog aus Yaskawa 181276-1CD und den belegten Yaskawa-Ergänzungen enthalten. Bei Bedarf in den Roboter-Eigenschaften unter „Zusätzliche INFORM-Befehle“ ergänzen.`, 'error', 'unknown-instruction');
       }
+      const conditionError = conditionSyntax(codeLine);
+      if (conditionError) diagnostics.push({ line: lineNumber, ...conditionError });
     }
     if (token === 'END') {
       if (lineNumber + 1 >= lines.length || lines[lineNumber + 1].trim() !== '') {
