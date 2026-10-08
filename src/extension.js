@@ -3,6 +3,7 @@
 const path = require('node:path');
 const vscode = require('vscode');
 const { completionEntries, instructionSource } = require('./inform-catalog');
+const { systemJobFlags } = require('./job-context');
 const { computeFoldingRanges } = require('./folding');
 const service = require('./language-service');
 const symbolMap = require('./symbol-map');
@@ -261,7 +262,7 @@ function activate(context) {
     if (kind === 'custom') item.documentation = new vscode.MarkdownString('In den Roboter-Eigenschaften als zusätzlicher Befehl hinterlegt. Die Parametersyntax ist nicht definiert.');
     if (reference[word]) item.documentation = new vscode.MarkdownString(`**${reference[word][0]}**\n\n${reference[word][1]}`);
     const source = instructionSource(word);
-    if (source) item.documentation = new vscode.MarkdownString(`**${source.title}**\n\n${source.description}\n\n[Quelle: Yaskawa Knowledge Base](${source.url})${source.syntaxSource ? ` · [Syntax-Handbuch](${source.syntaxSource})` : ''}`);
+    if (source) item.documentation = new vscode.MarkdownString(`**${source.title}**\n\n${source.description}\n\n[Quelle: Yaskawa](${source.url})${source.syntaxSource ? ` · [Syntax-Handbuch](${source.syntaxSource})` : ''}`);
     return item;
   };
 
@@ -287,7 +288,8 @@ function activate(context) {
         item.sortText = `0_${entry.name}`;
         return item;
       });
-      return [...aliases, ...completionEntries(prefix, optionsFromConfig(document).customInstructions).map(completionItem)];
+      const systemJob = systemJobFlags(document.getText().split(/\r?\n/))[position.line];
+      return [...aliases, ...completionEntries(prefix, optionsFromConfig(document).customInstructions, { systemJob }).map(completionItem)];
     }
   }, '*', ':'));
 
@@ -316,7 +318,7 @@ function activate(context) {
       const found = wordAt(document, position);
       if (!found) return undefined;
       const source = instructionSource(found.word);
-      if (source) return new vscode.Hover(new vscode.MarkdownString(`### ${found.word.toUpperCase()} — ${source.title}\n\n${source.description}\n\n[Quelle: Yaskawa Knowledge Base](${source.url})${source.syntaxSource ? ` · [Syntax-Handbuch](${source.syntaxSource})` : ''}`), found.range);
+      if (source) return new vscode.Hover(new vscode.MarkdownString(`### ${found.word.toUpperCase()} — ${source.title}\n\n${source.description}\n\n[Quelle: Yaskawa](${source.url})${source.syntaxSource ? ` · [Syntax-Handbuch](${source.syntaxSource})` : ''}`), found.range);
       const entry = reference[found.word.toUpperCase()];
       if (!entry) return undefined;
       const markdown = new vscode.MarkdownString(`### ${found.word.toUpperCase()} — ${entry[0]}\n\n${entry[1]}\n\n_Quelle für Sprachformen: Yaskawa 181276-1CD._`);

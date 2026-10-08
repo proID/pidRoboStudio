@@ -43,7 +43,13 @@
     "STACK", "STEP", "T", "TF", "TL#", "TO", "TOOLW", "TRESET", "TSTART", "TSTOP",
     "UF#", "V", "VE", "VJ", "VMAX", "VR"
   ],
+  "systemInstructions": ["DELAY"],
   "supplementalSources": {
+    "DELAY": {
+      "title": "System-Job: DELAY",
+      "description": "In System-Jobs (///ATTR mit SY) zulässig. Beispiel: DELAY 50, bestätigt im bereitgestellten SYS_MAIN_LOOP.JBI. Yaskawa zeigt DELAY 100 im System-Job-Beispiel. Die Operandenprüfung ist noch nicht implementiert.",
+      "url": "https://www.yaskawa.eu.com/_downloads/download_d10227"
+    },
     "COMM": {
       "title": "Auskommentierte Programmzeile",
       "description": "COMM deaktiviert die nachfolgende Anweisung in einer externen JBI-Datei. Der Inhalt wird wie Kommentartext von Analyse und Umverdrahtung ausgenommen und beim Formatieren erhalten. ///COMM bezeichnet dagegen den Jobkommentar im Header.",

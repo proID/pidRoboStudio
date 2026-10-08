@@ -33,6 +33,32 @@ const valid = [
 ].join('\n');
 assert.deepEqual(analyze(format(valid)).diagnostics, []);
 
+const { systemJobFlags } = require('../src/job-context');
+const systemJob = '/JOB\n//NAME BACKGROUND\n//INST\n///ATTR SC,RW,SY\nNOP\nDELAY 50\nEND\n';
+const ordinaryJob = systemJob.replace('SC,RW,SY', 'SC,RW');
+assert.deepEqual(analyze(systemJob).diagnostics, []);
+assert.deepEqual(analyze(systemJob.toLowerCase()).diagnostics, []);
+assert.equal(analyze(ordinaryJob).diagnostics[0].code, 'unknown-instruction');
+assert.equal(analyze(ordinaryJob.replace('BACKGROUND', 'SYS_MAIN_LOOP')).diagnostics[0].code, 'unknown-instruction');
+for (const attr of ['SC,RW,SYSTEM', 'SC,RW,ASY', 'SC,RW,SY_EXTRA']) {
+  assert.equal(analyze(systemJob.replace('SC,RW,SY', attr)).diagnostics[0].code, 'unknown-instruction');
+}
+assert.deepEqual(analyze(systemJob + ordinaryJob).diagnostics.filter(d => d.code === 'unknown-instruction').map(d => d.line), [12]);
+assert.deepEqual(analyze(ordinaryJob + systemJob).diagnostics.filter(d => d.code === 'unknown-instruction').map(d => d.line), [5]);
+for (const fake of ["' ///ATTR SC,RW,SY", 'COMM ///ATTR SC,RW,SY', 'MSG "///ATTR SC,RW,SY"', '///ATTR SC,RW,SY']) {
+  assert.ok(analyze(ordinaryJob.replace('DELAY 50', fake + '\nDELAY 50')).diagnostics.some(d => d.code === 'unknown-instruction'));
+}
+assert.deepEqual(analyze(systemJob.replace('SC,RW,SY', 'SY, RW, SC')).diagnostics, []);
+const systemContext = { systemJob: systemJobFlags(systemJob.split('\n'))[5] };
+assert.equal(completionEntries('', [], systemContext).filter(entry => entry.word === 'DELAY').length, 1);
+assert.equal(completionEntries('', ['DELAY'], systemContext).filter(entry => entry.word === 'DELAY').length, 1);
+assert.ok(!completionEntries('').some(entry => entry.word === 'DELAY'));
+assert.ok(!completionEntries('SET ', [], systemContext).some(entry => entry.word === 'DELAY'));
+assert.doesNotThrow(() => preflight('BACKGROUND.JBI', Buffer.from(systemJob), {}));
+assert.throws(() => preflight('BACKGROUND.JBI', Buffer.from(ordinaryJob), {}), /DELAY/);
+assert.deepEqual(buildProjectIndex([{ path: '/BACKGROUND.JBI', text: systemJob }]).jobs.get('BACKGROUND').diagnostics, []);
+assert.deepEqual(require('../src/documentation-project').buildDocumentationProject([{ path: '/BACKGROUND.JBI', text: systemJob }], new Map()).diagnostics, []);
+
 // Pendant-facing names must not be accepted or suggested in external JBI.
 const whileExample = 'WHILE IN#(137)=OFF ANDEXP IN#(138)=OFF\n\t TIMER T=0.050\nENDWHILE\n';
 assert.deepEqual(analyze(whileExample).diagnostics.map(d => [d.code, d.severity, d.line, d.start, d.end]),

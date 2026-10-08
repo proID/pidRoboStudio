@@ -101,6 +101,22 @@ async function run() {
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     await fs.unlink(kbUri.fsPath);
     checks.push('Knowledge Base commands, version-aware help and inert COMM comments work in the editor');
+    const systemUri = vscode.Uri.file(path.join(robotOne, 'BACKGROUND.JBI'));
+    await fs.writeFile(systemUri.fsPath, '/JOB\n//NAME BACKGROUND\n//INST\n///ATTR SC,RW,SY\nNOP\nDELAY 50\nEND\n');
+    const systemDocument = await vscode.workspace.openTextDocument(systemUri);
+    await vscode.window.showTextDocument(systemDocument);
+    const delaySuggestions = async () => (await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', systemUri, new vscode.Position(5, 0))).items.filter(item => item.label === 'DELAY' && item.kind === vscode.CompletionItemKind.Function);
+    for (const system of [true, false, true]) {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(systemUri, new vscode.Range(3, 0, 3, systemDocument.lineAt(3).text.length), system ? '///ATTR SC,RW,SY' : '///ATTR SC,RW');
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      await waitForLines(systemUri, system ? [] : [5]);
+      assert.equal((await delaySuggestions()).length, system ? 1 : 0);
+    }
+    await systemDocument.save();
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await fs.unlink(systemUri.fsPath);
+    checks.push('DELAY diagnostics and completion follow live SY system-job attributes');
     const conditionUri = vscode.Uri.file(path.join(robotOne, 'CONDITION.JBI'));
     await fs.writeFile(conditionUri.fsPath, '/JOB\n//NAME CONDITION\n//INST\nNOP\nIFTHENEXP B020 1\nENDIF\nEND\n');
     const conditionDocument = await vscode.workspace.openTextDocument(conditionUri);

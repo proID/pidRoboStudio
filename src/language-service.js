@@ -2,6 +2,7 @@
 
 const { isInstruction, normalizeCustomInstructions, externalForm } = require('./inform-catalog');
 const { conditionSyntax } = require('./inform-condition');
+const { systemJobFlags } = require('./job-context');
 
 const OPENERS = new Map([
   ['IFTHEN', 'ENDIF'], ['IFTHENEXP', 'ENDIF'],
@@ -146,6 +147,7 @@ function analyze(text, options = {}) {
   const maxLabelLength = options.maxLabelLength ?? 8;
   const maxCommentLength = options.maxCommentLength ?? 32;
   const lines = text.split(/\r?\n/);
+  const systemJobs = systemJobFlags(lines);
   const hasInstructionSection = lines.some(line => /^\s*\/\/INST\s*$/i.test(line));
   const diagnostics = [];
   const stack = [];
@@ -179,7 +181,7 @@ function analyze(text, options = {}) {
       const replacement = externalForm(token);
       if (replacement) {
         add(lineNumber, token, `Ungültige externe JBI-Schreibweise „${token}“: „${replacement}“ verwenden (181276-1CD, Abschnitt 1.7.4).`, 'error', 'external-instruction-form');
-      } else if (!token || !isInstruction(token, customInstructions)) {
+      } else if (!token || !isInstruction(token, customInstructions, { systemJob: systemJobs[lineNumber] })) {
         add(lineNumber, token || command, `Unbekannter INFORM-Befehl „${token || command}“: nicht im geprüften Katalog aus Yaskawa 181276-1CD und den belegten Yaskawa-Ergänzungen enthalten. Bei Bedarf in den Roboter-Eigenschaften unter „Zusätzliche INFORM-Befehle“ ergänzen.`, 'error', 'unknown-instruction');
       }
       const conditionError = conditionSyntax(codeLine);

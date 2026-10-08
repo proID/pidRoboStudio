@@ -5,7 +5,8 @@ const path = require('node:path');
 
 // This reviewed manual catalog is also used by diagnostics and completion.
 // Importing a broad UDL here would reintroduce unsupported instructions.
-const { instructions, controls, specialInstructions, attachedInstructions, tags } = require('../resources/inform-keywords.json');
+const { instructions: generalInstructions, systemInstructions, controls, specialInstructions, attachedInstructions, tags } = require('../resources/inform-keywords.json');
+const instructions = [...generalInstructions, ...systemInstructions];
 
 function regexEscape(word) {
   return word.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');

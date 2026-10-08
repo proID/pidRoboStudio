@@ -22,9 +22,10 @@ function normalizeCustomInstructions(value = []) {
   return [...new Set(names)];
 }
 
-function isInstruction(word, customInstructions = []) {
+function isInstruction(word, customInstructions = [], context = {}) {
   if (externalForm(word)) return false;
-  return instructions.has(word.toUpperCase()) || customInstructions.includes(word.toUpperCase());
+  return instructions.has(word.toUpperCase()) || customInstructions.includes(word.toUpperCase()) ||
+    (context.systemJob === true && keywords.systemInstructions.includes(word.toUpperCase()));
 }
 
 function externalForm(word) {
@@ -32,11 +33,12 @@ function externalForm(word) {
   return Object.hasOwn(keywords.externalForms, name) ? keywords.externalForms[name] : undefined;
 }
 
-function completionEntries(prefix, customInstructions = []) {
+function completionEntries(prefix, customInstructions = [], context = {}) {
   if (!/^\s*\S*$/.test(prefix)) return operandEntries;
-  const custom = normalizeCustomInstructions(customInstructions).filter(word => !instructions.has(word) && !externalForm(word))
+  const system = context.systemJob === true ? keywords.systemInstructions.map(word => ({ word, kind: 'instruction' })) : [];
+  const custom = normalizeCustomInstructions(customInstructions).filter(word => !instructions.has(word) && !externalForm(word) && !system.some(entry => entry.word === word))
     .map(word => ({ word, kind: 'custom' }));
-  return [...commandEntries, ...custom];
+  return [...commandEntries, ...system, ...custom];
 }
 
 const instructionSource = word => keywords.supplementalSources[String(word).toUpperCase()];
