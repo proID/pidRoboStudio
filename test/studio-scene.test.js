@@ -47,7 +47,8 @@ async function sceneEditor(t,items){
  }
  const source=await fs.readFile(path.join(__dirname,'../frontend/scene-view.js'),'utf8');
  const compiled=require('esbuild').transformSync(source,{format:'cjs'}).code,module={exports:{}};
- vm.runInNewContext(compiled,{module,require:name=>name==='three'?THREE:require(name),document:{createElement:tag=>new Element(tag)}});
+ const viewerMcp=await import('../frontend/viewer-mcp.mjs');
+ vm.runInNewContext(compiled,{module,require:name=>name==='three'?THREE:name==='./viewer-mcp.mjs'?viewerMcp:require(name),document:{createElement:tag=>new Element(tag)}});
  const scene=new THREE.Scene(),robot=new THREE.Group(),tool=new THREE.Group(),messages=[];let fits=0;
  robot.links={tool};robot.add(tool);scene.add(robot);
  const editor=module.exports.createSceneTools(scene,robot,{links:['tool']},(action,args)=>messages.push({action,...args}),()=>fits++);
@@ -61,6 +62,14 @@ async function sceneEditor(t,items){
  const group=()=>[...scene.children,...tool.children].find(n=>n.children.some(c=>c.isMesh));
  return {editor,initial,scene,tool,messages,model,rows,input,button,group,fits:()=>fits,change(row,name,value){const n=input(row,name);n.value=value;n.oninput();}};
 }
+
+test('MCP scene snapshots expose unsaved STEP placement and visibility without a save',async t=>{
+ const ui=await sceneEditor(t),row=ui.rows()[0];
+ ui.change(row,'X [mm]',450);ui.change(row,'Yaw [°]',30);ui.editor.setVisible('part',false);
+ const item=ui.editor.snapshot()[0];assert.equal(item.position[0],450);assert.ok(Math.abs(item.rotation[2]-30)<1e-9);assert.equal(item.visible,false);assert.equal(item.anchor,'base');assert.equal(ui.messages.length,0);
+ ui.editor.update({...ui.initial});assert.equal(ui.editor.snapshot()[0].visible,false);
+ assert.throws(()=>ui.editor.setVisible('missing',true),/nicht geladen/);
+});
 
 test('STEP placement previews position, ZYX rotation, scale, anchor and visibility before saving',async t=>{
  const ui=await sceneEditor(t),row=ui.rows()[0],group=ui.group();

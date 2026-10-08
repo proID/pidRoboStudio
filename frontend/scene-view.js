@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {transformState} from './viewer-mcp.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const button=(label,fn)=>{const b=el('button',label);b.onclick=fn;return b;};
 const hint=text=>{const p=el('p',text);p.className='hint';return p;};
@@ -57,7 +58,7 @@ export function createSceneTools(scene,robot,data,send,fit,options={}){
       function preview(){try{const change=placement();place(objects.get(item.id),change);lastPreview=change;summary.textContent=saved.name+(visible.checked?'':' · ausgeblendet');message.textContent='';}catch(e){place(objects.get(item.id),lastPreview);message.textContent=e.message;}}
       inputs.forEach((input,i)=>{input.oninput=()=>{dirty.add(i);preview();};});
       anchor.onchange=()=>{dirty.add('anchor');preview();};visible.onchange=()=>{dirty.add('visible');preview();};
-      const editor={details,sync(next){
+      const editor={details,setVisible(value){visible.checked=value;dirty.add('visible');preview();},sync(next){
         // Keep local edits and focus when another model is saved or a scene refresh arrives.
         const incoming=values(next);
         inputs.forEach((input,i)=>{if(!dirty.has(i))input.value=incoming[i];if(input.value.trim()!==''&&Number(input.value)===incoming[i])dirty.delete(i);});
@@ -72,6 +73,8 @@ export function createSceneTools(scene,robot,data,send,fit,options={}){
     if(!sceneData?.models?.length)models.append(hint(options.world?'Noch kein Anlagenmodell. Über „STEP-Anlagenmodell hinzufügen“ eine STEP-/STP-Datei auswählen.':'Noch keine STEP-Modelle. Über „STEP am Roboter hinzufügen“ eine STEP-/STP-Datei auswählen.'));
   }
   return {root,
+    snapshot(){return (sceneData?.models||[]).map(item=>{const object=objects.get(item.id);return {id:item.id,name:item.name,anchor:object?.parent===scene?'base':Object.entries(robot.links).find(([,link])=>link===object?.parent)?.[0],attached:!!object?.parent,...(object?transformState(object):{})};});},
+    setVisible(id,value){const editor=editors.get(id);if(!editor)throw new Error('STEP-Modell nicht geladen.');editor.setVisible(value);},
     update(next,projection){
       if(next!==sceneData){const initial=sceneData===undefined;sceneData=next;objects.forEach(clear);objects=new Map();
         for(const item of next?.models||[]){

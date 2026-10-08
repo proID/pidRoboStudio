@@ -34,8 +34,41 @@ Die Konfiguration enthält keinen Token. Die pro Projekt erzeugte `connection.js
 | `robot_command` | Schreib-/Steueroperation aus dem Katalog mit **IDE-Bestätigung** für Ziel und Argumente; vorhandene Steuerprotokolle und Zustandsprüfungen verwenden |
 | `robot_delete_job` | JBI sichern, Namen/Ziel/Hash **in IDE bestätigen**, erneut lesen, löschen und Dateiliste prüfen |
 | `robot_model` | URDF-Modell, Gelenke und Achszuordnung lesen, ohne Mesh-Nutzdaten |
+| `viewer_scene` | Angezeigte 3D-Szene mit Kamera, Modellposen, Platzierungen, STEP-Sichtbarkeit, Geometriebezügen und gespeicherten Positionen lesen |
+| `viewer_camera` | Einpassen, Standardansicht oder Kameraposition setzen |
+| `viewer_pose` | Offlinepose über Gelenke, lokale IK oder eine gespeicherte Position setzen; Live-Nachführung des ausgewählten Geräts anhalten |
+| `viewer_targets` | Temporäre beschriftete Zielpunkte und Verbindungslinien darstellen oder leeren |
+| `viewer_visibility` | Roboter, STEP-Modelle, Cube-Zonen, TCP, Tool-Interferenz oder Kollisionsgeometrie ein-/ausblenden |
+| `viewer_capture` | Gerenderten Viewport als MCP-PNG-Bild mit Szenenmetadaten zurückgeben |
 
 Die Ressourcen `pidrobostudio://project` und `pidrobostudio://hses/catalog` liefern dieselben Informationen als JSON. Für alle unterstützten Online-Dateitypen `types: ["JBI", "DAT", "CND", "PRM", "SYS", "LST"]` verwenden.
+
+## 3D-Ansicht über MCP
+
+**Live & 3D** oder **Positionen & Bahn** muss sichtbar und fertig geladen sein. Alle `viewer_*`-Aufrufe benötigen die `deviceId` des ausgewählten Geräts. Die Werkzeuge arbeiten ausschließlich im lokalen Viewer, auch bei einem nur lesend konfigurierten Gerät. Sie senden keine Controllerbefehle, lesen keine neuen Roboterdaten und speichern keine Projektdateien. Darstellungsänderungen benötigen deshalb keine zusätzliche IDE-Bestätigung. Bestehende Freigaben für Dateiänderungen und Roboterbefehle bleiben unverändert.
+
+`viewer_scene` liefert den tatsächlichen Viewportzustand einschließlich ungespeicherter Platzierungen und Sichtbarkeit. `active` beschreibt die angezeigte Pose des ausgewählten Roboters; `robots` die Projektszene. `poseSource` unterscheidet Offlinepose, Livepose und eingefrorene Messwerte. `geometry` nennt geladene Werkzeuge/Frames und die Gültigkeit von TCP und Tool-Interferenz, `cubes` die tatsächlich darstellbaren Zonen. `positions` enthält bis zu 1000 gespeicherte Positionen mit Schlüsseln, Fehlergründen, Gesamtzahl und Kürzungskennzeichen. Weitere Positionen können mit bekanntem Schlüssel gezielt verwendet werden; Dateien sind über die Projektwerkzeuge lesbar. Mesh-Nutzdaten sind nicht enthalten.
+
+Beispiele (Geräte-ID ersetzen):
+
+```json
+{"name":"viewer_scene","arguments":{"deviceId":"r1"}}
+{"name":"viewer_camera","arguments":{"deviceId":"r1","action":"preset","preset":"top"}}
+{"name":"viewer_pose","arguments":{"deviceId":"r1","mode":"joints","joints":{"joint_1_s":0.2}}}
+{"name":"viewer_pose","arguments":{"deviceId":"r1","mode":"position","positionKey":"var:P20"}}
+{"name":"viewer_pose","arguments":{"deviceId":"r1","mode":"ik","link":"tool0","pose":[1080,0,1200,0,0,0]}}
+{"name":"viewer_visibility","arguments":{"deviceId":"r1","kind":"cubes","id":"r1","visible":true}}
+{"name":"viewer_targets","arguments":{"deviceId":"r1","frame":"robot","points":[{"label":"Start","xyz":[500,0,400]},{"label":"Ziel","xyz":[700,200,400]}],"connect":true}}
+{"name":"viewer_capture","arguments":{"deviceId":"r1","maxSize":1280}}
+```
+
+Gelenknamen aus `robot_model` oder `viewer_scene` übernehmen. Gelenkwerte sind Radiant bzw. Meter. XYZ und Kamerapositionen sind Millimeter, RPY-Winkel Grad in ZYX-Reihenfolge. Weltmatrizen sind spaltenweise gespeichert und verwenden Meter. `viewer_camera` unterstützt `fit`, `preset` (top/bottom/front/back/left/right/isometric) und `set` mit `position`, `target` und optionalem `zoom`. Standardansichten beziehen sich auf die gemeinsame Szene mit Z nach oben.
+
+`viewer_pose` hält zuerst die Live-Nachführung des ausgewählten Geräts an. Sie bleibt auch bei einer abgewiesenen Pose angehalten; die Modellpose bleibt bei ungültigen Gelenken oder fehlender IK-Konvergenz unverändert. Andere Roboter behalten ihren Anzeigemodus. Die freie IK bezieht sich auf den benannten URDF-Link, nicht automatisch auf den Controller-TCP. Gespeicherte kartesische Positionen berücksichtigen geladene Werkzeug- und Framebezüge. Pulspositionen benötigen eine bestätigte lokale Zuordnung; MCP löst hierfür keine YMConnect-Onlineumrechnung aus. Live-Nachführung lässt sich über die vorhandene Bedienung wieder einschalten.
+
+Zielpunkte verlangen einen expliziten Bezug: `scene` ist der Anlagenursprung, `robot` die URDF-Wurzel des ausgewählten Roboters. Eine leere Punktliste entfernt die Markierungen. Linien verbinden Ziele ohne MOVJ/MOVL/MOVC-Interpolation. Sichtbarkeit ist temporär; Modelle werden mit `kind: "model"`, `id` und `scope: "project"` oder `"device"` adressiert. TCP und Tool-Interferenz bleiben ohne gültigen Bezug unsichtbar. Ein-/Ausblenden der Kollisionsgeometrie führt keine Kollisionsprüfung aus. Temporäre Markierungen und Sichtbarkeit werden beim Neuaufbau des Viewers zurückgesetzt; bestehende UI-Speicheraktionen bleiben ausdrücklich bedienbar.
+
+Screenshots enthalten nur die gerenderte 3D-Fläche, keine angrenzenden Tabellen oder Bedienelemente. Die längste Kante ist standardmäßig höchstens 1280 Pixel, über `maxSize` zwischen 256 und 2048 wählbar; die Bilddaten sind auf 6 MiB Base64 begrenzt. Neben dem Bild werden Maße und Szenenmetadaten geliefert. Projekt-/Gerätewechsel, ausgeblendete Ansichten, Abbruch und Zeitüberschreitungen verwerfen ausstehende Antworten. Bereits sichtbare, lokale Änderungen werden bei nachträglichem Abbruch nicht rückgängig gemacht.
 
 ## Ablauf für KI-Änderungen
 

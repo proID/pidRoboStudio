@@ -17,6 +17,7 @@ const { transferComparedFile } = require('./studio-compare-actions');
 const { fileName } = require('./hses-client');
 const { isNameFile } = require('./name-sync');
 const studioScope = require('./studio-scope');
+const { createViewerBridge } = require('./viewer-bridge');
 
 function registerStudio(context, vscode) {
   let visibleTab = 'files', visibleScope, viewEpoch = 0, geometrySaves = Promise.resolve();
@@ -33,6 +34,9 @@ function registerStudio(context, vscode) {
     }
   }
   let panel, working = false, connectingAll, message = 'Bereit · Offline', actionEpoch = 0, treeKey;
+  const viewerScope = () => ({ root: project.root, deviceId: project.activeId, epoch: viewEpoch, visible: !!panel && panel.visible !== false && vscode.workspace.isTrusted && ['robot', 'positions'].includes(visibleTab) });
+  const viewerBridge = createViewerBridge({ scope: viewerScope, post: value => panel?.webview.postMessage(value) || false });
+  context.subscriptions.push(viewerBridge);
   const sessions = new Map();
   const comparisons = new Map();
   const plans = new Map();
@@ -85,7 +89,7 @@ function registerStudio(context, vscode) {
     } else { files = []; history = []; }
     publish();
   }
-  function resetSessions() { visibleScope = undefined; viewEpoch++; actionEpoch++; mcp.stop().catch(error => log.appendLine(error.message)); for (const item of sessions.values()) item.dispose(); sessions.clear(); engineering.reset(); robotTools.reset(); comparisons.clear(); plans.clear(); }
+  function resetSessions() { viewerBridge.cancel(); visibleScope = undefined; viewEpoch++; actionEpoch++; mcp.stop().catch(error => log.appendLine(error.message)); for (const item of sessions.values()) item.dispose(); sessions.clear(); engineering.reset(); robotTools.reset(); comparisons.clear(); plans.clear(); }
   const pendingKey = root => 'studio.openFolder.' + crypto.createHash('sha256').update(path.sep === '\\' ? root.toLowerCase() : root).digest('hex');
   async function workspaceRoots() {
     return Promise.all((vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => fs.realpath(folder.uri.fsPath).catch(() => path.resolve(folder.uri.fsPath))));
@@ -134,8 +138,8 @@ function registerStudio(context, vscode) {
     panel.webview.html = studioHtml({ nonce: crypto.randomBytes(24).toString('hex'), script: asset('studio.js'), engineeringScript: asset('studio-engineering.js'), robotScript: asset('robot-viewer.js'), style: asset('studio.css'), logo: asset('pidvision-logo.png'), cspSource: panel.webview.cspSource });
     panel.webview.onDidReceiveMessage(handle, undefined, context.subscriptions);
     let panelVisible = panel.visible !== false;
-    panel.onDidChangeViewState?.(() => { const visible = panel.visible !== false; if (visible === panelVisible) return; panelVisible = visible; viewEpoch++; syncDiagnosis(); publish(); }, undefined, context.subscriptions);
-    panel.onDidDispose(() => { actionEpoch++; visibleScope = undefined; visibleTab = 'files'; panel = undefined; mcp.stop().catch(error => log.appendLine(error.message)); engineering.pause(); robotTools.reset(); for (const item of sessions.values()) item.disconnect(); }, undefined, context.subscriptions);
+    panel.onDidChangeViewState?.(() => { const visible = panel.visible !== false; if (visible === panelVisible) return; panelVisible = visible; viewEpoch++; viewerBridge.cancel(); syncDiagnosis(); publish(); }, undefined, context.subscriptions);
+    panel.onDidDispose(() => { viewerBridge.cancel(); actionEpoch++; visibleScope = undefined; visibleTab = 'files'; panel = undefined; mcp.stop().catch(error => log.appendLine(error.message)); engineering.pause(); robotTools.reset(); for (const item of sessions.values()) item.disconnect(); }, undefined, context.subscriptions);
     if (!project.root) {
       const root = await initialRoot();
       if (root) { try { await open(root); } catch (error) { if (error.code !== 'ENOENT') { message = error.message; publish(); } } }
@@ -157,12 +161,13 @@ function registerStudio(context, vscode) {
   }
   async function handle(input, fromEditor = false) {
     if (!input || typeof input.action !== 'string') return;
+    if (input.action === 'viewerResponse') { viewerBridge.receive(input); return; }
     const editorRewire = fromEditor === true && input.action === 'rewire';
     if (input.action === 'viewTab') {
       if (!panel || !vscode.workspace.isTrusted || input.deviceId !== project.activeId || typeof input.tab !== 'string') return;
       const scope = JSON.stringify([project.root, project.activeId, input.tab]);
       if (visibleScope === scope) return;
-      visibleScope = scope; visibleTab = input.tab; viewEpoch++; syncDiagnosis();
+      viewerBridge.cancel(); visibleScope = scope; visibleTab = input.tab; viewEpoch++; syncDiagnosis();
       if (['variables', 'ios'].includes(input.tab)) {
         try { await engineering.handle({ action: 'readSymbols', tab: input.tab }, project.device()); }
         catch (error) { message = error.message; }
@@ -506,6 +511,13 @@ function registerStudio(context, vscode) {
   });
   const robotTools = createRobotTools({ project, vscode, context, service, session, publish, requireOnline, poller, poseInterval, poseSource, post: value => panel?.webview.postMessage(value), busy: () => working || !panel || [...sessions.values()].some(item => item.busy) });
   const mcp = createStudioMcp({ project, vscode, context, service, session, dirty, robotTools, plans, comparisons, requireOnline, publish,
+    viewerRequest: async (name, args, signal) => {
+      const scope = viewerScope();
+      if (!scope.visible || scope.deviceId !== args.deviceId) throw new Error('Live & 3D oder Positionen & Bahn für das ausgewählte Gerät sichtbar öffnen.');
+      if (signal?.aborted) throw new Error('3D-Anfrage abgebrochen.');
+      if (name === 'viewer_pose') { robotTools.setManual(project.device(), true); publish(); }
+      return viewerBridge.request(name, args, signal);
+    },
     pause: () => { engineering.pause(); robotTools.pause(); }, showTab: showTab => publish({ showTab }),
     preview: async (title, before, after) => {
       const key = crypto.randomBytes(12).toString('hex'), left = vscode.Uri.parse(`inform-snapshot:/${key}/before.JBI`), right = vscode.Uri.parse(`inform-snapshot:/${key}/after.JBI`);

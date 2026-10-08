@@ -1,5 +1,7 @@
 # Live & 3D: Roboter und Controllergeometrie
 
+Über [MCP](MCP.md#3d-ansicht-über-mcp) lässt sich die sichtbare Szene auslesen, die Kamera steuern, eine Offlinepose setzen, Geometrie ein-/ausblenden, Zielpunkte markieren und ein PNG des Viewports abrufen. Diese Werkzeuge verändern ausschließlich die lokale Darstellung.
+
 **Live & 3D** zeigt oberhalb des Viewers eine Diagnosekachel je verbundenem Roboter sowie für das ausgewählte Gerät. Die Kacheln enthalten Betriebsart, Programmstatus, Servo, aktiven Job, Controllerzeile und Alarm. Detaillierte Diagnose, Watchwerte und Aufzeichnungen bleiben unter **Mehr → Diagnose & Aufzeichnung** erreichbar. Bei sichtbarem Viewer werden die Achsen aller verbundenen Roboter automatisch gelesen; gültige Controllerwinkel oder bestätigte Pulszuordnungen führen die jeweiligen Modelle nach. **Positionen & Bahn** nutzt dieselbe Szene und automatische Achsabfrage.
 
 ## Modell von Hand bewegen

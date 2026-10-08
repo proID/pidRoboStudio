@@ -40,6 +40,7 @@ class Element{
  replaceChildren(...nodes){for(const n of [...this.children])n.remove();this.append(...nodes);}
 }
 async function frontend(name,dependencies){
+ dependencies['./viewer-mcp.mjs']=await import('../frontend/viewer-mcp.mjs');
  const source=await fs.readFile(path.join(__dirname,'../frontend',name),'utf8'),module={exports:{}};
  vm.runInNewContext(require('esbuild').transformSync(source,{format:'cjs'}).code,{module,require:n=>dependencies[n],document:{createElement:tag=>new Element(tag)},atob:s=>Buffer.from(s,'base64').toString('binary'),Blob,URL,TextDecoder});
  return module.exports;
@@ -72,6 +73,13 @@ test('project cubes include hidden robots, use distinct colors and place base/Us
  const checkbox=ui.root.children[0].children[1].children[0];checkbox.checked=false;checkbox.onchange();assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))),['robotCubeVisibility',{id:'r2',visible:false}]);assert.equal(scene.getObjectByName('project-cubes-r2').visible,false);
  const original=one.children[0].material.color.getHex();ui.update({...data,robots:[{...data.robots[0],included:false},{...data.robots[1],included:true}]});assert.equal(scene.getObjectByName('r1-cube-1').children[0].material.color.getHex(),original);
 });
+test('MCP robot visibility survives scene refresh and snapshots show placement and attachments',async t=>{
+ const f=await editor(t);let robot=f.ui.snapshot()[0];assert.equal(robot.position[0],2000);assert.equal(robot.models.length,2);
+ f.ui.setVisible('r2',false);f.ui.update({robots:[f.item],models:[]});assert.equal(f.ui.snapshot()[0].visible,false);
+ f.ui.setVisible('r2',true);robot=f.ui.snapshot()[0];assert.equal(robot.visible,true);assert.equal(robot.models.length,2);
+ assert.throws(()=>f.ui.setVisible('missing',true),/nicht in der Projektszene/);
+});
+
 test('secondary base and link STEP attachments follow robot placement exactly once, refresh and dispose',async t=>{
  const u=await editor(t),worldPosition=object=>{u.scene.updateMatrixWorld(true);return object.getWorldPosition(new u.THREE.Vector3());};
  const base=u.geometry(),tool=u.robot.links.tool.children[0];

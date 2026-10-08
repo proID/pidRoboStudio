@@ -10,7 +10,7 @@ const { StudioProject } = require('../src/studio-project');
 const { StudioService, hash } = require('../src/studio-service');
 const { RobotSession } = require('../src/studio-session');
 const { startSimulator } = require('../tools/studio-simulator');
-const { validateCall } = require('../src/mcp-contract');
+const { validateCall, TOOLS } = require('../src/mcp-contract');
 async function folder(t) { const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pid-mcp-')); t.after(() => fs.rm(root, { recursive: true, force: true })); return root; }
 async function fixture(t) {
   const root = await folder(t), sim = await startSimulator({ filePort: 0, monitorPort: 0, allowWrites: true }); t.after(() => sim.close());
@@ -23,7 +23,8 @@ async function fixture(t) {
   const options = { project, vscode, context: { extensionUri: { fsPath: path.resolve(__dirname, '..') } }, session: () => current,
     service: () => new StudioService({ device: d, root: project.folder(), storage: path.join(root, 'storage'), dirty: () => controls.dirty }),
     dirty: () => controls.dirty, busy: () => true, publish: () => {}, post: () => {}, requireOnline: s => { if (!s.connected) throw new Error('Offline'); },
-    plans: new Map(), comparisons: new Map(), showTab: () => {}, preview: async (...args) => controls.previews.push(args)
+    plans: new Map(), comparisons: new Map(), showTab: () => {}, preview: async (...args) => controls.previews.push(args),
+    viewerRequest: async (...args) => controls.viewerRequest(...args)
   };
   const robotTools = createRobotTools(options); t.after(() => robotTools.dispose()); options.robotTools = robotTools; options.pause = () => robotTools.pause();
   const invoke = createMcpTools(options);
@@ -33,6 +34,17 @@ async function fixture(t) {
 test('MCP rejects unknown tools, path traversal, extra host/policy fields and empty type filters', () => {
   for (const [name, args] of [['shell', {}], ['robot_connect', { deviceId: 'r', host: '192.168.11.90' }], ['project_read_file', { deviceId: 'r', name: '../MAIN.JBI' }], ['robot_compare', { deviceId: 'r', types: [] }], ['robot_command', { deviceId: 'r', operation: 'servo', args: { on: true }, readOnly: false }]]) assert.throws(() => validateCall(name, args));
 });
+test('3D tools work offline on read-only devices without controller access or IDE write approval', async t => {
+  const f = await fixture(t); let calls = 0;
+  f.controls.viewerRequest = async (name, args) => { calls++; return { name, deviceId: args.deviceId, localOnly: true }; };
+  for (const [name, args] of [['viewer_scene', {}], ['viewer_pose', { mode: 'joints', joints: { joint1: .1 } }], ['viewer_visibility', { kind: 'tcp', visible: false }]]) {
+    const result = await f.call(name, { deviceId: 'r', ...args }); assert.equal(result.localOnly, true);
+  }
+  assert.equal(calls, 3); assert.equal(f.controls.prompts.length, 0); assert.equal(f.current.connected, false); assert.equal(f.sim.requests.length, 0);
+  await f.project.saveDevice({ ...f.d, id: 'second', folder: 'second' });
+  await assert.rejects(f.call('viewer_scene', { deviceId: 'r' }), /ausgewählt/); assert.equal(calls, 3);
+});
+
 test('MCP project reads and analyses are device-scoped and respect unsaved edits and trust', async t => {
   const f = await fixture(t);
   assert.equal((await f.call('project_info')).devices[0].readOnly, true);
@@ -113,7 +125,12 @@ test('official MCP client initializes bundled stdio server and uses resources/to
   const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve(__dirname, '../src/vendor/mcp-server.cjs'), '--connection', bridge.file], stderr: 'pipe' });
   const client = new Client({ name: 'pid-test', version: '1.0.0' }); t.after(() => client.close());
   await client.connect(transport); assert.equal(client.getServerVersion().name, 'pidRoboStudio');
-  const tools = await client.listTools(); assert.equal(tools.tools.length, 17); assert.equal(tools.tools.find(t => t.name === 'robot_command').annotations.readOnlyHint, false);
+  const tools = await client.listTools(); assert.equal(tools.tools.length, TOOLS.length); assert.equal(tools.tools.find(t => t.name === 'robot_command').annotations.readOnlyHint, false);
+  assert.equal(tools.tools.filter(t => t.name.startsWith('viewer_')).length, 6);
+  f.controls.viewerRequest = async (name, args) => ({ image: { mimeType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=' }, width: 1, height: 1, scene: { deviceId: args.deviceId } });
+  const capture = await client.callTool({ name: 'viewer_capture', arguments: { deviceId: 'r' } });
+  assert.equal(capture.isError, undefined); assert.equal(capture.content[1].type, 'image'); assert.equal(capture.content[1].mimeType, 'image/png');
+  assert.equal(JSON.parse(capture.content[0].text).scene.deviceId, 'r'); assert.equal(f.sim.requests.length, 0);
   assert.equal((await client.listResources()).resources.length, 2); const resource = await client.readResource({ uri: 'pidrobostudio://project' }); assert.equal(JSON.parse(resource.contents[0].text).devices[0].host, '127.0.0.1');
   const read = await client.callTool({ name: 'project_read_file', arguments: { deviceId: 'r', name: 'MAIN.JBI' } }); assert.equal(read.isError, undefined); assert.match(JSON.parse(read.content[0].text).text, /\/JOB/);
   const denied = await client.callTool({ name: 'robot_command', arguments: { deviceId: 'r', operation: 'servo', args: { on: true } } }); assert.equal(denied.isError, true); assert.match(denied.content[0].text, /lesend/);

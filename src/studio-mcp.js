@@ -11,7 +11,7 @@ const { semantics, dependencies } = require('./studio-analysis');
 const { readModel } = require('./robot-model');
 const { HsesRobot, CATALOG, encode } = require('./hses-robot');
 
-function createMcpTools({ project, vscode, session, service, dirty, robotTools, plans, comparisons, requireOnline, pause, showTab, preview }) {
+function createMcpTools({ project, vscode, session, service, dirty, robotTools, plans, comparisons, requireOnline, pause, showTab, preview, viewerRequest }) {
   return async function invoke(input, signal) {
     if (input?.kind === 'resource') {
       const name = { 'pidrobostudio://project': 'project_info', 'pidrobostudio://hses/catalog': 'hses_catalog' }[input.uri];
@@ -31,12 +31,17 @@ function createMcpTools({ project, vscode, session, service, dirty, robotTools, 
     const confirm = async (title, detail) => {
       guard(); const answer = await vscode.window.showWarningMessage(`KI-Auftrag · ${title}`, { modal: true, detail }, 'Bestätigen'); guard(); return answer === 'Bestätigen';
     };
-    const abort = () => { pause(); if (d) session(d).cancel(); };
+    const abort = () => { if (name.startsWith('viewer_')) return; pause(); if (d) session(d).cancel(); };
     signal?.addEventListener('abort', abort, { once: true });
     try {
       guard();
       if (name === 'project_info') return { name: project.data.name, root, activeId: project.activeId, devices: project.data.devices.map(device => ({ ...device, connection: session(device).snapshot() })), policy: 'Änderungen nur nach IDE-Bestätigung; readOnly sperrt Roboter-Schreiben.' };
       if (name === 'hses_catalog') return CATALOG;
+      if (name.startsWith('viewer_')) {
+        if (project.device() !== d) throw new Error('Das Zielgerät muss in der IDE ausgewählt sein.');
+        if (!viewerRequest) throw new Error('3D-Anbindung nicht verfügbar.');
+        const result = await viewerRequest(name, args, signal); guard(); return result;
+      }
       const dir = project.folder(d), current = session(d), svc = service(d);
       const online = () => { guard(); requireOnline(current); };
       const run = (label, fn) => { online(); return current.run(label, (client, abortSignal) => { guard(); return fn(client, abortSignal); }); };

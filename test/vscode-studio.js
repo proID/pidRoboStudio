@@ -176,9 +176,11 @@ async function run() {
     const client = new Client({ name: 'native-test', version: '1.0.0' });
     try {
       await client.connect(new StdioClientTransport({ ...config.mcpServers.pidRoboStudio, stderr: 'pipe' }));
-      assert.equal((await client.listTools()).tools.length, 17);
+      assert.equal((await client.listTools()).tools.length, extensionModule.require('./mcp-contract').TOOLS.length);
       const info = await client.callTool({ name: 'project_info' }); assert.ok(!info.isError, JSON.stringify(info)); assert.equal(JSON.parse(info.content[0].text).devices.length, 2);
       const model = await client.callTool({ name: 'robot_model', arguments: { deviceId: currentProject.activeId } }); assert.ok(!model.isError, JSON.stringify(model)); assert.equal(JSON.parse(model.content[0].text).name, 'motoman_hc20');
+      const hiddenView = await client.callTool({ name: 'viewer_scene', arguments: { deviceId: currentProject.activeId } });
+      assert.equal(hiddenView.isError, true); assert.match(hiddenView.content[0].text, /sichtbar öffnen/);
       checks.push('official MCP client via bundled Electron runtime/stdio into live IDE: tools, project, HC20 model');
     } finally { await client.close(); await vscode.commands.executeCommand('inform.studio.mcp.stop'); }
     for (const robot of ['r1', 'r2']) {

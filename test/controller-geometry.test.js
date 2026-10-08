@@ -118,7 +118,7 @@ test('changing an active device endpoint or folder reloads the viewer and discar
   querySelector(selector){return this.querySelectorAll(selector)[0];}
  }
  const source=await fs.readFile(path.join(__dirname,'../frontend/robot-viewer.js'),'utf8'),compiled=require('esbuild').transformSync(source,{format:'cjs'}).code;
- const window={addEventListener:(name,fn)=>listeners[name]=fn};
+ const window={addEventListener:(name,fn)=>{const previous=listeners[name];listeners[name]=event=>{previous?.(event);fn(event);};}};
  vm.runInNewContext(compiled+'\nmakeViewer = createFakeViewer;',{
   require:()=>({}),window,setInterval(){},document:{createElement:tag=>new Element(tag)},
   createFakeViewer(){const v={jog:new Element('div'),cubeTools:new Element('div'),root:new Element('div'),actions:new Element('div'),projectTools:new Element('div'),overlayTools:new Element('div'),sceneTools:new Element('div'),dispose(){this.disposed=true;},scene(){},live(){},geometry(data){this.geometryData=data;}};viewers.push(v);return v;}
