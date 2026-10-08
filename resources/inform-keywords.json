@@ -19,9 +19,14 @@
     "TIMER", "VAL", "VAL2STR", "WAIT", "XOR"
   ],
   "controls": [
-    "CASE", "DEFAULT", "ELSE", "ELSEIF", "ELSEIFEXP", "ENDIF", "ENDSWITCH",
-    "ENDWHILE", "FOR", "IFTHEN", "IFTHENEXP", "NEXT", "SWITCH", "WHILE", "WHILEEXP"
+    "CASE", "DEFAULT", "ELSE", "ELSEIFEXP", "ENDIF", "ENDSWITCH",
+    "ENDWHILE", "FOR", "IFTHENEXP", "NEXT", "SWITCH", "WHILEEXP"
   ],
+  "externalForms": {
+    "IFTHEN": "IFTHENEXP",
+    "ELSEIF": "ELSEIFEXP",
+    "WHILE": "WHILEEXP"
+  },
   "specialInstructions": [
     "ADVINIT", "ADVSTOP", "AOUT", "HSEN", "SFTOF", "SFTON", "STCH",
     "SYSTART", "TOOLOF", "TOOLON", "WVOF", "WVON"

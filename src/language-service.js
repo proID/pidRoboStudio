@@ -1,6 +1,6 @@
 'use strict';
 
-const { isInstruction, normalizeCustomInstructions } = require('./inform-catalog');
+const { isInstruction, normalizeCustomInstructions, externalForm } = require('./inform-catalog');
 const { conditionSyntax } = require('./inform-condition');
 
 const OPENERS = new Map([
@@ -176,7 +176,10 @@ function analyze(text, options = {}) {
     const inProgram = hasInstructionSection ? section === 'INST' : section !== 'POS';
     if (inProgram && codeLine.trim() && !/^\s*[/*]/.test(codeLine)) {
       const command = /^\s*(\S+)/.exec(codeLine)[1];
-      if (!token || !isInstruction(token, customInstructions)) {
+      const replacement = externalForm(token);
+      if (replacement) {
+        add(lineNumber, token, `Ungültige externe JBI-Schreibweise „${token}“: „${replacement}“ verwenden (181276-1CD, Abschnitt 1.7.4).`, 'error', 'external-instruction-form');
+      } else if (!token || !isInstruction(token, customInstructions)) {
         add(lineNumber, token || command, `Unbekannter INFORM-Befehl „${token || command}“: nicht im geprüften Katalog aus Yaskawa 181276-1CD und den belegten Yaskawa-Ergänzungen enthalten. Bei Bedarf in den Roboter-Eigenschaften unter „Zusätzliche INFORM-Befehle“ ergänzen.`, 'error', 'unknown-instruction');
       }
       const conditionError = conditionSyntax(codeLine);

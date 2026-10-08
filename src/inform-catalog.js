@@ -23,16 +23,22 @@ function normalizeCustomInstructions(value = []) {
 }
 
 function isInstruction(word, customInstructions = []) {
+  if (externalForm(word)) return false;
   return instructions.has(word.toUpperCase()) || customInstructions.includes(word.toUpperCase());
+}
+
+function externalForm(word) {
+  const name = String(word).toUpperCase();
+  return Object.hasOwn(keywords.externalForms, name) ? keywords.externalForms[name] : undefined;
 }
 
 function completionEntries(prefix, customInstructions = []) {
   if (!/^\s*\S*$/.test(prefix)) return operandEntries;
-  const custom = normalizeCustomInstructions(customInstructions).filter(word => !instructions.has(word))
+  const custom = normalizeCustomInstructions(customInstructions).filter(word => !instructions.has(word) && !externalForm(word))
     .map(word => ({ word, kind: 'custom' }));
   return [...commandEntries, ...custom];
 }
 
 const instructionSource = word => keywords.supplementalSources[String(word).toUpperCase()];
 
-module.exports = { isInstruction, completionEntries, normalizeCustomInstructions, instructionSource };
+module.exports = { isInstruction, completionEntries, normalizeCustomInstructions, instructionSource, externalForm };

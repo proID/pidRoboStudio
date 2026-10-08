@@ -33,6 +33,36 @@ const valid = [
 ].join('\n');
 assert.deepEqual(analyze(format(valid)).diagnostics, []);
 
+// Pendant-facing names must not be accepted or suggested in external JBI.
+const whileExample = 'WHILE IN#(137)=OFF ANDEXP IN#(138)=OFF\n\t TIMER T=0.050\nENDWHILE\n';
+assert.deepEqual(analyze(whileExample).diagnostics.map(d => [d.code, d.severity, d.line, d.start, d.end]),
+  [['external-instruction-form', 'error', 0, 0, 5]]);
+assert.match(analyze(whileExample).diagnostics[0].message, /WHILEEXP/);
+assert.deepEqual(analyze(whileExample.replace('WHILE ', 'WHILEEXP ')).diagnostics, []);
+for (const [word, replacement, body] of [
+  ['WHILE', 'WHILEEXP', whileExample],
+  ['IFTHEN', 'IFTHENEXP', 'IFTHEN B020=1\nENDIF\n'],
+  ['ELSEIF', 'ELSEIFEXP', 'IFTHENEXP ON\nELSEIF B020=1\nENDIF\n']
+]) {
+  for (const spelling of [word, word.toLowerCase()]) {
+    const text = body.replace(word + ' ', spelling + ' ');
+    const errors = analyze(text, { customInstructions: [word] }).diagnostics;
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].code, 'external-instruction-form');
+    assert.match(errors[0].message, new RegExp(replacement));
+    assert.deepEqual(analyze(text.replace(spelling + ' ', replacement + ' ')).diagnostics, []);
+    for (const prefix of ['', word.slice(0, 2), 'MOVJ ']) {
+      assert.ok(!completionEntries(prefix, [word]).some(entry => entry.word === word));
+    }
+    assert.deepEqual(analyze(`COMM ${spelling} B020=1\n' ${spelling} B020=1\nMSG "${spelling}"\n`).diagnostics, []);
+  }
+}
+const whileJob = '/JOB\n//NAME LOOP\n//INST\nNOP\n' + whileExample + 'END\n';
+assert.throws(() => preflight('LOOP.JBI', Buffer.from(whileJob), {}), /WHILEEXP/);
+assert.doesNotThrow(() => preflight('LOOP.JBI', Buffer.from(whileJob.replace('WHILE ', 'WHILEEXP ')), {}));
+assert.ok(buildProjectIndex([{ path: '/LOOP.JBI', text: whileJob }]).jobs.get('LOOP').diagnostics.some(d => d.code === 'external-instruction-form'));
+assert.deepEqual(analyze('/JOB\n//POS\nWHILE IN#(137)=OFF\n//INST\nNOP\nEND\n').diagnostics.filter(d => d.code === 'external-instruction-form'), []);
+
 // External structured conditions: validate every comparison, not just the
 // presence of an equals sign somewhere in the line (manual section 1.7.4).
 const conditionErrors = text => analyze(text).diagnostics.filter(d => d.code === 'inform-condition-syntax');
