@@ -125,9 +125,10 @@ function createJobTextPanel(){
     const {source,activeLine}=viewerJobText(state),next=JSON.stringify([state.root,state.activeId,source?.name,source?.key,source?.text,source?.error]);
     if(next!==key){key=next;active=undefined;rows=[];code.replaceChildren();code.scrollTop=0;
       title.textContent=source?.name?'Job · '+source.name:'Jobtext';
-      if(typeof source?.text==='string')for(const [index,text]of source.text.split(/\r\n|\n|\r/).entries()){const row=el('div',undefined,'viewer-job-line'),number=el('span',String(index+1),'viewer-job-number'),content=el('code',text||' ');number.setAttribute('aria-hidden','true');row.append(number,content);code.append(row);rows.push(row);}
+      const controllerLines=new Map((source?.instructions||[]).map(item=>[item.line,item.controllerLine]));
+      if(typeof source?.text==='string')for(const [index,text]of source.text.split(/\r\n|\n|\r/).entries()){const row=el('div',undefined,'viewer-job-line'),controllerLine=controllerLines.get(index+1),number=el('span',controllerLine===undefined?'—':String(controllerLine),'viewer-job-number'),content=el('code',text||' ');number.title='Dateizeile '+(index+1)+(controllerLine===undefined?'':' · Controllerzeile '+controllerLine);number.setAttribute('aria-hidden','true');row.append(number,content);code.append(row);rows.push(row);}
     }
-    note.textContent=source?.error||(!source?'Noch kein aktiver Job gelesen.':activeLine===undefined?'Lokale Projektdatei · Keine aktuelle Zeile zugeordnet.':'Lokale Projektdatei · Aktive Controllerzeile markiert.');
+    note.textContent=source?.error||(!source?'Noch kein aktiver Job gelesen.':activeLine===undefined?'Lokale Projektdatei · Nummerierung ohne Header · Keine aktuelle Zeile zugeordnet.':'Lokale Projektdatei · Nummerierung ohne Header · Aktive Controllerzeile markiert.');
     const nextActive=Number.isInteger(activeLine)?rows[activeLine-1]:undefined;
     if(nextActive!==active){if(active){active.classList.remove('active');active.removeAttribute('aria-current');}active=nextActive;if(active){active.classList.add('active');active.setAttribute('aria-current','step');reveal();}}
     code.hidden=!rows.length;

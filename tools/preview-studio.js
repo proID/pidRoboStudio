@@ -155,7 +155,9 @@ window.previewMessages = []; function acquireVsCodeApi() { return { getState: ()
 const server = http.createServer((req, res) => {
   if (req.url === '/') {
     const html = studioHtml({ nonce: 'preview', script: '/studio.js', style: '/studio.css', cspSource: "'self'" }).replace('<script nonce="preview" src=', `<script nonce="preview">${mock}</script><script nonce="preview" src=`);
-    res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html); return;
+    // Mirror host defaults so code backgrounds cannot hide in the browser preview.
+    const hostStyles='<style nonce="preview">@layer vscode-default { code { color:var(--vscode-textPreformat-foreground,#d0d0d0); background-color:var(--vscode-textPreformat-background,#3c3c3c); padding:1px 3px; border-radius:4px; } }</style>';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html.replace('</head>',hostStyles+'</head>')); return;
   }
   if (['/studio-theme.css', '/file-groups.js', '/studio.js', '/studio-engineering.js', '/position-values.js', '/robot-viewer.js', '/studio.css', '/pidvision-logo.png'].includes(req.url)) { res.setHeader('Content-Type', req.url.endsWith('.png') ? 'image/png' : req.url.endsWith('.js') ? 'text/javascript' : 'text/css'); res.end(fs.readFileSync(path.join(__dirname, '..', 'resources', req.url.slice(1)))); return; }
   res.writeHead(404); res.end();
