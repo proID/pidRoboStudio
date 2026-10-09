@@ -8,7 +8,7 @@ import {createSceneTools} from './scene-view.js';
 import {createControllerOverlays} from './controller-overlays.js';
 import {createProjectCubes,robotColor} from './project-cubes.js';
 import {createLivePosition} from './live-position.mjs';
-import {viewerJobStatus,viewerJobText} from './viewer-job-status.mjs';
+import {viewerJobStatus,viewerJobText,viewerProgramLines} from './viewer-job-status.mjs';
 import {createJogControls} from './jog-controls.js';
 import {createViewerCommands,transformState} from './viewer-mcp.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -117,7 +117,7 @@ function updateJobStatus(){
 }
 function createJobTextPanel(){
   const root=el('section',undefined,'viewer-job-panel'),heading=el('div',undefined,'viewer-job-heading'),title=el('h3','Jobtext'),followLabel=el('label','Aktiver Zeile folgen '),follow=el('input'),note=el('p',undefined,'hint'),code=el('div',undefined,'viewer-job-code');
-  follow.type='checkbox';follow.checked=true;followLabel.append(follow);heading.append(title,followLabel);code.tabIndex=0;code.setAttribute('aria-label','Vollständiger Jobtext');root.append(heading,note,code);
+  follow.type='checkbox';follow.checked=true;followLabel.append(follow);heading.append(title,followLabel);code.tabIndex=0;code.setAttribute('aria-label','Jobprogramm ohne Header');root.append(heading,note,code);
   let key,rows=[],active;
   function reveal(){if(active&&follow.checked){const top=active.offsetTop;if(top<code.scrollTop||top+active.offsetHeight>code.scrollTop+code.clientHeight)code.scrollTop=Math.max(0,top-code.clientHeight/2);}}
   follow.onchange=reveal;
@@ -125,8 +125,7 @@ function createJobTextPanel(){
     const {source,activeLine}=viewerJobText(state),next=JSON.stringify([state.root,state.activeId,source?.name,source?.key,source?.text,source?.error]);
     if(next!==key){key=next;active=undefined;rows=[];code.replaceChildren();code.scrollTop=0;
       title.textContent=source?.name?'Job · '+source.name:'Jobtext';
-      const controllerLines=new Map((source?.instructions||[]).map(item=>[item.line,item.controllerLine]));
-      if(typeof source?.text==='string')for(const [index,text]of source.text.split(/\r\n|\n|\r/).entries()){const row=el('div',undefined,'viewer-job-line'),controllerLine=controllerLines.get(index+1),number=el('span',controllerLine===undefined?'—':String(controllerLine),'viewer-job-number'),content=el('code',text||' ');number.title='Dateizeile '+(index+1)+(controllerLine===undefined?'':' · Controllerzeile '+controllerLine);number.setAttribute('aria-hidden','true');row.append(number,content);code.append(row);rows.push(row);}
+      for(const {text,line,controllerLine}of viewerProgramLines(source)){const row=el('div',undefined,'viewer-job-line'),number=el('span',controllerLine===undefined?'—':String(controllerLine),'viewer-job-number'),content=el('code',text||' ');number.title='Dateizeile '+line+(controllerLine===undefined?'':' · Controllerzeile '+controllerLine);number.setAttribute('aria-hidden','true');row.append(number,content);code.append(row);rows[line-1]=row;}
     }
     note.textContent=source?.error||(!source?'Noch kein aktiver Job gelesen.':activeLine===undefined?'Lokale Projektdatei · Nummerierung ohne Header · Keine aktuelle Zeile zugeordnet.':'Lokale Projektdatei · Nummerierung ohne Header · Aktive Controllerzeile markiert.');
     const nextActive=Number.isInteger(activeLine)?rows[activeLine-1]:undefined;

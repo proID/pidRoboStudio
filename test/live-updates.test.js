@@ -332,3 +332,12 @@ test('job text marks mapped source lines only for fresh matching controller jobs
  state.engineering.sample.job.line=1;state.engineering.sample.job.name='OTHER';assert.equal(viewerJobText(state,now).activeLine,undefined);
  state.engineering.sample.job.name='MAIN';state.connection.state='offline';assert.equal(viewerJobText(state,now).activeLine,undefined);assert.equal(viewerJobText(state,now).source.text,'/JOB');
 });
+
+test('job window hides headers and retains controller numbers and source-line highlight mapping',async()=>{
+ const {viewerProgramLines,viewerJobText}=await import('../frontend/viewer-job-status.mjs');
+ const source={name:'MAIN',text:'/JOB\n//NAME MAIN\n//POS\n///NPOS 0,0,0,0,0,0\n//INST\n///ATTR SC,RW\nNOP\nWAIT IN#(1)=ON\nEND\n',instructions:[{line:7,controllerLine:0},{line:8,controllerLine:1},{line:9,controllerLine:2}]};
+ const lines=viewerProgramLines(source);assert.deepEqual(lines,[{text:'NOP',line:7,controllerLine:0},{text:'WAIT IN#(1)=ON',line:8,controllerLine:1},{text:'END',line:9,controllerLine:2}]);
+ const state={connection:{state:'online'},engineering:{activeJob:source,sample:{quality:'good',at:new Date().toISOString(),job:{name:'MAIN',line:1}}}};
+ assert.equal(lines.find(item=>item.line===viewerJobText(state).activeLine).controllerLine,1);
+ assert.deepEqual(viewerProgramLines({text:'/JOB\n//NAME EMPTY'}),[]);
+});
