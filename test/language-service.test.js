@@ -159,7 +159,9 @@ assert.ok(require('../src/documentation-project').buildDocumentationProject(cond
 const commandWords = [...catalog.instructions, ...catalog.controls, ...catalog.specialInstructions];
 assert.equal(new Set(commandWords).size, commandWords.length);
 for (const word of commandWords) {
-  assert.ok(Number.isInteger(catalog.manualPages[word]) || catalog.supplementalSources[word]?.url.startsWith('https://knowledge.motoman.com/'), `Yaskawa evidence for ${word}`);
+  assert.ok(Number.isInteger(catalog.manualPages[word]) || catalog.supplementalSources[word]?.url?.startsWith('https://knowledge.motoman.com/') ||
+    (catalog.supplementalSources[word]?.sourceType === 'user-provided-yaskawa-job' &&
+      require('./fixtures/controller-export-regressions.json').some(sample => sample.text.split('\n').some(line => firstToken(line) === word))), `Yaskawa evidence for ${word}`);
   assert.ok(completionEntries('  ').some(entry => entry.word === word), `Completion for ${word}`);
   for (const spelling of [word, word.toLowerCase()]) {
     assert.deepEqual(analyze(`${spelling}\n`).diagnostics.filter(d => d.code === 'unknown-instruction'), [], spelling);
@@ -169,7 +171,7 @@ for (const word of commandWords) {
 // Explicit regressions for the broad UDL's option commands and plausible typos.
 const unsupported = ['ARCON', 'ARCOF', 'SETTOOL', 'GETTOOL', 'MAKEPOS', 'PSTART', 'PWAIT',
   'SPEEDON', 'SPEEDOF', 'FLOATON', 'TCPON', 'LOADJ', 'SAVEJ', 'INPUTB', 'ANDIF', 'ORIF',
-  'EI', 'DI', 'SHCKSET', 'SHCKRST', 'OPTON', 'OPTOF', 'DELAY', 'COMM_EXTRA', 'COMMON', 'COMM#', 'SETLOADX',
+  'EI', 'DI', 'SHCKSET', 'SHCKRST', 'OPTONX', 'OPTOFX', 'DELAY', 'COMM_EXTRA', 'COMMON', 'COMM#', 'SETLOADX',
   'MOVX', '+MOVX', '+REFP', 'CHR', 'MID', 'CAT', 'MOVJ_EXTRA', 'MOVJ#', 'MOVJ$', '123BAD'];
 for (const word of unsupported) {
   for (const prefix of ['', '  ', '  MO', 'MOVJ P000 ', 'SET I000 ']) {
@@ -369,7 +371,7 @@ for (const eol of ['\n', '\r\n']) {
   const expectedLines = ['/JOB', '//NAME SPACING', '//POS', '///NPOS 0,0,0,0,0,0',
     'P00001=1.000,  2.000,3.000', '//INST', 'NOP', 'IFTHENEXP I000=1',
     '\t SWITCH I001 CASE 0', '\t CASE 1', '\t\t NOP', '\t DEFAULT',
-    "\t\t'two  spaces\tkept  ", '\t\t SET S000 "two  spaces\tand \' text"',
+    "\t\t'two  spaces\tkept  ", '\t\t SET S000  "two  spaces\tand \' text"',
     '\t ENDSWITCH', 'ELSEIFEXP I000=2', '\t FOR I001=1 TO 2',
     '\t\t WHILEEXP B000=ON', '\t\t\t NOP', '\t\t ENDWHILE', '\t NEXT I001',
     'ELSE', '\t MY_CMD I000', 'ENDIF', 'END', ''];
@@ -380,7 +382,7 @@ for (const eol of ['\n', '\r\n']) {
   assert.ok(analyze(output).diagnostics.some(d => d.code === 'unknown-instruction'));
   const warnings = formatWarnings(source);
   assert.deepEqual(warnings.filter(d => d.code === 'inform-indentation').map(d => d.line), [8, 9, 10, 11, 12, 13, 14]);
-  assert.deepEqual(warnings.filter(d => d.code === 'inform-spacing').map(d => [d.line, d.start, d.end]), [[13, 6, 7], [13, 11, 13], [13, 37, 39], [22, 8, 9]]);
+  assert.deepEqual(warnings.filter(d => d.code === 'inform-spacing').map(d => [d.line, d.start, d.end]), [[13, 6, 7], [13, 37, 39], [22, 8, 9]]);
   assert.ok(warnings.every(d => d.severity === 'warning'));
   const options = { customInstructions: ['MY_CMD'] };
   assert.ok(preflight('SPACING.JBI', Buffer.from(source), options).diagnostics.some(d => d.code === 'inform-spacing'));
@@ -393,4 +395,16 @@ assert.deepEqual(formatWarnings("IFTHENEXP B000=ON\n\t ' comment\n\tNOP\nENDIF\n
 assert.equal(format('MSG  "say \\"hi\\"  here"  \' keep  tabs\t  \n'), 'MSG "say \\"hi\\"  here" \' keep  tabs\t  \r\n');
 assert.equal(format('MSG "unfinished  text  \n'), 'MSG "unfinished  text  \r\n', 'unfinished strings must not be trimmed');
 assert.equal(format("IFTHENEXP B000=ON\n\t'\n\t'   \nENDIF\n"), "IFTHENEXP B000=ON\n\t' \n\t' \nENDIF\n".replaceAll('\n', '\r\n'));
+for (const eol of ['\n', '\r\n']) {
+  for (const line of ['SET D140  EXPRESS D140 * 1000', 'SET D140 EXPRESS D140 * 1000',
+    'SET D140  1', 'SET LD000  1', 'SET D[I000]  1', 'SET S000  "two  spaces"', 'set d140  1']) {
+    assert.deepEqual(formatWarnings(line + eol), [], line);
+    assert.equal(format(line + eol), line + '\r\n', line);
+  }
+}
+for (const line of ['SET  D140  1', 'SET D140   1', 'SET D140\t1', 'SET D140  1  ',
+  'ADD D140  1', 'SETX D140  1', 'SET D140  EXPRESS D140  * 1000']) {
+  assert.ok(formatWarnings(line + '\n').length, line);
+  assert.deepEqual(formatWarnings(format(line + '\n')), [], line);
+}
 console.log('INFORM whitespace diagnostics and formatting tests passed');

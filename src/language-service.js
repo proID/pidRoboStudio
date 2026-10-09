@@ -3,6 +3,7 @@
 const { isInstruction, normalizeCustomInstructions, externalForm } = require('./inform-catalog');
 const { conditionSyntax } = require('./inform-condition');
 const { instructionSyntax } = require('./inform-syntax');
+const { tokenize, variable } = require('./inform-operands');
 const { systemJobFlags } = require('./job-context');
 
 const OPENERS = new Map([
@@ -105,6 +106,10 @@ function controllerLayout(lines) {
 // not invent operand grammar or insert/remove separators around operators.
 function codeSpacingEdits(content) {
   if (isCommentOut(content)) return [];
+  // Controller exports may use two ASCII spaces after a SET destination.
+  // Accept and preserve either one or two; other separators stay normalized.
+  const target = /^SET\s/i.test(content) ? tokenize(content).tokens[1] : null;
+  const targetEnd = target && variable(target.value) ? target.end : -1;
   const edits = [];
   let quoted = false;
   for (let index = 0; index < content.length; index++) {
@@ -115,6 +120,7 @@ function codeSpacingEdits(content) {
       const start = index;
       while (index + 1 < content.length && /\s/.test(content[index + 1])) index++;
       const end = index + 1;
+      if (start === targetEnd && end < content.length && content.slice(start, end) === '  ') continue;
       const value = end === content.length ? '' : ' ';
       if (content.slice(start, end) !== value) edits.push({ start, end, value });
     }
@@ -137,7 +143,7 @@ function formattingDiagnostics(lines) {
       diagnostics.push({ line, start: layout.prefix.length + edit.start, end: layout.prefix.length + edit.end,
         severity: 'warning', code: 'inform-spacing', message: edit.value === '' ?
           'JBI-Formatkonvention: Leerzeichen oder Tabulatoren am Befehlsende entfernen. Mit „Dokument formatieren“ korrigieren.' :
-          'JBI-Formatkonvention: Zwischen Befehl und Argumenten genau ein Leerzeichen verwenden; keine Tabulatoren. Mit „Dokument formatieren“ korrigieren.' });
+          'JBI-Formatkonvention: Zwischen Befehl und Argumenten ein Leerzeichen verwenden; nach der SET-Zielvariable sind auch zwei zulässig. Keine Tabulatoren zwischen Argumenten. Mit „Dokument formatieren“ korrigieren.' });
     }
   });
   return diagnostics;

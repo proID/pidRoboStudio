@@ -55,6 +55,8 @@
     "MULMAT",
     "NOP",
     "NOT",
+    "OPTOF",
+    "OPTON",
     "OR",
     "PAUSE",
     "PRINT",
@@ -154,6 +156,7 @@
     "ENTRY",
     "FPT",
     "FREQ",
+    "FUNC",
     "GRPNO",
     "HIGH",
     "HPSRCH",
@@ -190,6 +193,7 @@
     "PD",
     "PDF#",
     "PL",
+    "PRM1",
     "PRMNO",
     "QUE",
     "RADIX",
@@ -248,6 +252,18 @@
       "url": "https://knowledge.motoman.com/hc/en-us/articles/24943774676242-Missing-INFORM-Commands",
       "syntaxSource": "https://www.motoman.com/getmedia/9fd7788c-4de0-4c2b-a353-62d50e0d16a3/203585-1CD#page=80",
       "evidence": "Yaskawa 203585-1CD (HW2482094), section 3.3.1, pages 80-81. Knowledge Base supplies minimum software versions and S2C1596 prerequisite."
+    },
+    "OPTOF": {
+      "title": "Yaskawa-Optionsbefehl OPTOF",
+      "description": "Bestätigte Schreibweise: OPTOF. Befehlsname und Tags werden erkannt; die vollständige optionsabhängige Parametersyntax ist noch nicht geprüft.",
+      "sourceType": "user-provided-yaskawa-job",
+      "evidence": "Quelle: vom Nutzer bereitgestellter Yaskawa-Job PLTZON (///ATTR SC,RW,MC; ///DATE 2024/07/29 10:05), bestätigt am 09.10.2026."
+    },
+    "OPTON": {
+      "title": "Yaskawa-Optionsbefehl OPTON",
+      "description": "Bestätigte Schreibweise: OPTON FUNC=203 PRM1=1. Befehlsname und Tags werden erkannt; die vollständige optionsabhängige Parametersyntax ist noch nicht geprüft.",
+      "sourceType": "user-provided-yaskawa-job",
+      "evidence": "Quelle: vom Nutzer bereitgestellter Yaskawa-Job PLTZOF (///ATTR SC,RW,MC; ///DATE 2024/07/29 10:05), bestätigt am 09.10.2026."
     }
   },
   "manualPages": {

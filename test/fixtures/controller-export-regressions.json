@@ -1,0 +1,14 @@
+[
+  {
+    "name": "PICK",
+    "text": "/JOB\n//NAME PICK\n//INST\nNOP\nIFTHENEXP IN#(161)=OFF\n\t'Determine Modulo 2\n\t CALL JOB:FC_MODULO ARGFB032 ARGF2\n\t'Restore caller job / step\n\t DOUT OGU#(2) 0\n\t DOUT OGU#(1) 101\n\t GETS D143 $RV\n\t'Determine offset x\n\t IFTHENEXP D143=1\n\t\t SET D140 D041\n\t ELSE\n\t\t SET D140 0\n\t ENDIF\n\t'Determine offset y\n\t SET B084 EXPRESS 8 - B032\n\t SET B084 EXPRESS B084 / 2\n\t SET D141 EXPRESS D040 * B084\n\t'Determine offset z\n\t SET D142 B031\n\t SET D142  EXPRESS D142 * D042\n\t'Express in mm\n\t SET D140  EXPRESS D140 * 1000\n\t SET D141  EXPRESS D141 * 1000\n\t SET D142  EXPRESS D142 * 1000\n\t'WritePositionPick\nENDIF\nEND\n"
+  },
+  {
+    "name": "PLTZON",
+    "text": "/JOB\n//NAME PLTZON\n//POS\n///NPOS 0,0,0,0,0,0\n//INST\n///DATE 2024/07/29 10:05\n///ATTR SC,RW,MC\n///GROUP1 RB1\n///LVARS 0,0,0,0,0,0,0,0\nNOP\nOPTOF\nEND\n"
+  },
+  {
+    "name": "PLTZOF",
+    "text": "/JOB\n//NAME PLTZOF\n//POS\n///NPOS 0,0,0,0,0,0\n//INST\n///DATE 2024/07/29 10:05\n///ATTR SC,RW,MC\n///GROUP1 RB1\n///LVARS 0,0,0,0,0,0,0,0\nNOP\nOPTON FUNC=203 PRM1=1\nEND\n"
+  }
+]

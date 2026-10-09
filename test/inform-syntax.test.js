@@ -70,6 +70,9 @@ const valid = [
   'DIALOG B000 DIALSB B001 B002 S000 B003 B004 S001 DIALSB B005 B006 S002',
   'CALL JOB:CHECK (1, "a,b", LP000) UF#(1) IF B000=1', 'CALL JET#(1) ENTRY=2',
   'CALL JOB:CHECK ARGFP001 UF#(1)', 'CALL JOB:CHECK ARGFLP000 ARGFD000 UF#(D001)',
+  'CALL JOB:FC_MODULO ARGFB032 ARGF2',
+  'CALL JOB:CHECK ARGF-2 ARGF1.5 ARGF"a,b c" ARGFLP000 UF#(1) IF B000=1',
+  'CALL JOB:CHECK ARGF1 ARGF2 ARGF3 ARGF4 ARGF5 ARGF6 ARGF7 ARGF8',
   'CALL B000', 'JUMP LABEL:S000 LBLST=1 LBLDF=0', 'JUMP QUE',
   'JUMP *DONE IFEXPRESS IN#(1)=ON AND IN#(2)=OFF\n*DONE',
   'MOVJ C00000 VJ=10', 'MOVJ P000 VJ=I000 CHK', 'MOVL P001 V=50 ENWAIT DIS=1.0',
@@ -99,6 +102,8 @@ const invalid = [
   'CALL JOB:TEST (1,,2)', 'CALL JOB:TEST (1,2,3,4,5,6,7,8,9)',
   'DIALOG B000 DIALSB B001 B002 S000', 'DIALOG B000 DIALSB 1 2 "x" 3 4 "OK"',
   'SETUALM 8009 "COLLISION RECOVERY FAILED"', 'SETUALM 7999 0', 'SETUALM 8000 0 SMODE=3',
+  'CALL JOB:CHECK ARGF1 ARGF2 ARGF3 ARGF4 ARGF5 ARGF6 ARGF7 ARGF8 ARGF9',
+  'CALL JOB:CHECK ARGFBANANE', 'CALL JOB:CHECK ARGF2 3', 'CALL JOB:CHECK ARGF1.2.3',
   'CALL JOB:CHECK ARGF', 'SET D000 EXPRESS', 'SET D000 EXPRESS D001 +',
   'FOR I000=1 TO 2 STEP\nNEXT I000', 'FOR I000=1 TO 2 3\nNEXT I000',
   'WAIT B000>1', 'WAIT IG#(1)>2', 'WAIT IN#(1)=I000', 'WAIT IGU#(1)=B000',
@@ -112,6 +117,19 @@ const invalid = [
 for (const body of invalid) {
   assert.ok(errors(job(body)).length, body);
   assert.throws(() => preflight('CHECK.JBI', Buffer.from(job(body)), options), undefined, body);
+  checked++;
+}
+
+// User-supplied controller exports: analyze their original spacing before formatting.
+for (const sample of require('./fixtures/controller-export-regressions.json')) {
+  for (const profile of ['yrc1000', 'yrc1000micro']) {
+    const opts = { ...options, profile };
+    assert.deepEqual(analyze(sample.text, opts).diagnostics, [], sample.name);
+    assert.deepEqual(analyzeController(sample.text, opts).diagnostics, [], sample.name);
+    assert.doesNotThrow(() => preflight(sample.name + '.JBI', Buffer.from(sample.text), opts), sample.name);
+  }
+  assert.equal(format(sample.text), sample.text.replaceAll('\n', '\r\n'), sample.name);
+  assert.equal(format(format(sample.text)), format(sample.text), sample.name);
   checked++;
 }
 
@@ -140,7 +158,7 @@ for (const body of ['DOUT', 'PAUSE IF B000 1', 'NOT B000', 'MOVJ P001 VJ=20 TRAP
   assert.ok(buildDocumentationProject(files, new Map()).diagnostics.some(d => d.severity === 'error'), body);
   for (const profile of ['yrc1000', 'yrc1000micro']) assert.throws(() => preflight('CHECK.JBI', Buffer.from(text), { ...options, profile }));
 }
-for (const word of ['LOW', 'HIGH', 'IGH#', 'SOUT#', 'DIALSB', 'KIND', 'FREQ']) {
+for (const word of ['LOW', 'HIGH', 'IGH#', 'SOUT#', 'DIALSB', 'KIND', 'FREQ', 'FUNC', 'PRM1']) {
   assert.ok(completionEntries('SETREG ').some(entry => entry.word === word));
   assert.ok(!completionEntries('').some(entry => entry.word === word));
 }

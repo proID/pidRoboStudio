@@ -112,9 +112,22 @@ Beim Abgleich der Syntaxprüfung am 09.10.2026 wurden 41 bereitgestellte YRC1000
 | `SET D000 EXPRESS (D001-1)*50+400` | Arithmetischer Ausdruck mit dem gespeicherten `EXPRESS`-Marker; unter anderem in `SYS_RCP_LOAD.JBI` und `SYS_RCP_SAVE.JBI` vorhanden. |
 | `SET I000 TM000`, `SET D000 EXPRESS TM000` | Timerwert als numerische Quelle; direkte Form in `SYS_MAIN_LOOP.JBI`, Ausdrucksform in `SYS_INTERFACE.JBI` vorhanden. |
 | `FOR I000 START=0 TO 24` … `NEXT I000` | Externe FOR-Schreibweise mit `START=`; in den beiden Rezeptjobs vorhanden. Leerzeichen nach `START=` werden toleriert. |
-| `CALL JOB:SUB ARGFP001 UF#(1)` | Gespeicherter Argumentmarker `ARGF` unmittelbar vor der Variable; `ARGFP`, `ARGFLP` und `ARGFD` in den bereitgestellten Aufrufen vorhanden. Mehrere Argumente besitzen jeweils einen Marker. |
+| `CALL JOB:SUB ARGFP001 UF#(1)` | Gespeicherter Argumentmarker `ARGF` unmittelbar vor dem Argument (Variable oder Konstante); `ARGFP`, `ARGFLP` und `ARGFD` in den bereitgestellten Aufrufen vorhanden. Mehrere Argumente besitzen jeweils einen Marker. |
+| `CALL JOB:FC_MODULO ARGFB032 ARGF2` | Vom Nutzer bestätigter Controller-Aufruf vom 09.10.2026: Bytevariable `B032` und numerische Konstante `2`. `ARGF` ist kein Variablentyp; die Argumenttypen entsprechen `CALL`, einschließlich Zahlen- und Zeichenkettenkonstanten. |
+| `SET D140  EXPRESS D140 * 1000` | Der Controller erzeugt nach der SET-Zielvariable auch zwei ASCII-Leerzeichen. Ein oder zwei Leerzeichen sind dort zulässig und bleiben beim Formatieren erhalten; diese Doppelung erzeugt keine Formatwarnung. |
 
-Diese Formen wurden anhand lokaler Dateien bestätigt; damit ist keine allgemeine Freigabe für andere Firmwarestände verbunden. Die übrigen Abschnitte behalten die Darstellung des Handbuchs bei. Robo Studio prüft beide beschriebenen Darstellungen, ohne beim Formatieren automatisch zwischen ihnen umzuschreiben.
+Diese Formen wurden anhand lokaler Dateien und der vom Nutzer bereitgestellten Controller-Auszüge bestätigt; damit ist keine allgemeine Freigabe für andere Firmwarestände verbunden. Die übrigen Abschnitte behalten die Darstellung des Handbuchs bei. Robo Studio prüft beide beschriebenen Darstellungen, ohne beim Formatieren automatisch zwischen ihnen umzuschreiben.
+
+### 1.7 Ergänzende Befehle aus bereitgestellten Yaskawa-Jobs
+
+Die am 09.10.2026 bereitgestellten Jobs enthalten folgende bestätigte Befehlsformen. Beide besitzen `///ATTR SC,RW,MC` ohne Systemjob-Attribut `SY` und `///DATE 2024/07/29 10:05`.
+
+| Job | Bestätigte Anweisung |
+| --- | --- |
+| `PLTZON` | `OPTOF` |
+| `PLTZOF` | `OPTON FUNC=203 PRM1=1` |
+
+Robo Studio erkennt `OPTON` und `OPTOF` sowie die Tags `FUNC` und `PRM1`. Diese Beispiele ergänzen den Katalog unabhängig vom Grundhandbuch 181276-1CD. Die vollständige optionsabhängige Parametersyntax, die Bedeutung von Funktion 203 und ihre Wertebereiche sind damit nicht festgelegt; weitere Operanden werden nicht anhand einer aus diesen Einzelbeispielen abgeleiteten Grammatik abgewiesen.
 
 <a id="io"></a>
 ## 2. I/O-Befehle

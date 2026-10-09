@@ -158,6 +158,7 @@ rule('DIALOG', 'DIALOG B DIALSB B B S B B S [weitere DIALSB B B S [B B S]]', a =
   return count > 0;
 });
 
+const callArgument = either(t.numeric, t.text, t.pvar);
 function callOrJump(a, jump) {
   if (!a.length) return false;
   let i = 1;
@@ -166,13 +167,13 @@ function callOrJump(a, jump) {
     if (!jump && /^\(.*\)$/.test(a[i] || '')) {
       // Strings may contain commas; tokenize arguments without evaluating them.
       const args = a[i++].slice(1, -1).split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
-      if (args.length < 1 || args.length > 8 || args.some(v => !either(t.numeric, t.text, t.pvar)(v.trim()))) return false;
+      if (args.length < 1 || args.length > 8 || args.some(v => !callArgument(v.trim()))) return false;
     } else if (!jump && /^ARGF/i.test(a[i] || '')) {
-      // External spelling confirmed by CALL ... ARGFD0052 ARGFD0101 and
-      // ARGFP001 / ARGFLP000 in the supplied Storage Card, not pendant syntax.
+      // External arguments use the same value types as pendant arguments.
+      // Confirmed export: CALL JOB:FC_MODULO ARGFB032 ARGF2.
       let count = 0;
       while (/^ARGF/i.test(a[i] || '')) {
-        if (++count > 8 || !either(t.nvar, t.svar, t.pvar)(a[i++].slice(4))) return false;
+        if (++count > 8 || !callArgument(a[i++].slice(4))) return false;
       }
     }
   } else if (jump && (/^\*[A-Z0-9_$-]+$/i.test(target) ||

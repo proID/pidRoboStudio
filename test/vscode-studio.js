@@ -192,6 +192,7 @@ async function run() {
     };
     for (const [broken, corrected] of [
       ['NOT B000', 'NOT B000 255'],
+      ['CALL JOB:TEST ARGFB032 ARGF', 'CALL JOB:TEST ARGFB032 ARGF2'],
       ['SETREG MREG#(1) LOW R000', 'SETREG MREG#(1) LOW I000'],
       ['PAUSE IF B000 1', 'PAUSE IF B000=1'],
       ['WAIT FOR(IN#(1)ON)', 'WAIT FOR(IN#(1)=ON)'],
@@ -207,6 +208,29 @@ async function run() {
       while (syntaxErrors().length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
       assert.deepEqual(syntaxErrors(), [], corrected);
     }
+    for (const sample of require('./fixtures/controller-export-regressions.json')) {
+      // Reuse an existing target in the synthetic project for the CALL example.
+      const body = sample.text.slice(sample.text.indexOf('NOP\n') + 4, sample.text.lastIndexOf('END\n')).replace('JOB:FC_MODULO', 'JOB:TEST');
+      await replaceSyntax('NOT B000');
+      let deadline = Date.now() + 5000;
+      while (!syntaxErrors().length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+      assert.ok(syntaxErrors().length);
+      await replaceSyntax(body.trimEnd());
+      deadline = Date.now() + 5000;
+      const issues = () => vscode.languages.getDiagnostics(syntaxUri).filter(item => item.severity <= vscode.DiagnosticSeverity.Warning);
+      while (issues().length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+      assert.deepEqual(issues(), [], sample.name);
+    }
+    const optionCompletions = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', syntaxUri, new vscode.Position(4, 0));
+    for (const name of ['OPTON', 'OPTOF']) {
+      const item = optionCompletions.items.find(item => item.label === name);
+      assert.ok(item, name);
+      assert.ok(item.documentation.value.includes('Yaskawa-Job'), name);
+      assert.ok(!item.documentation.value.includes('undefined'), name);
+    }
+    const optionHover = await vscode.commands.executeCommand('vscode.executeHoverProvider', syntaxUri, new vscode.Position(4, 2));
+    assert.ok(optionHover.some(hover => hover.contents.some(content => content.value.includes('FUNC=203 PRM1=1'))));
+    checks.push('controller CALL constants, SET spacing and OPTON/OPTOF exports have no editor errors or warnings; option completion and hover show job evidence');
     await syntaxDocument.save();
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     await fs.unlink(syntaxUri.fsPath);
@@ -219,13 +243,13 @@ async function run() {
     formatEditor.options = { tabSize: 8, insertSpaces: true };
     const whitespaceWarnings = () => vscode.languages.getDiagnostics(formatUri).filter(item => ['inform-indentation', 'inform-spacing'].includes(item.code));
     const whitespaceDeadline = Date.now() + 5000;
-    while (whitespaceWarnings().length !== 3 && Date.now() < whitespaceDeadline) await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(whitespaceWarnings().length, 3);
+    while (whitespaceWarnings().length !== 2 && Date.now() < whitespaceDeadline) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(whitespaceWarnings().length, 2);
     assert.ok(whitespaceWarnings().every(item => item.severity === vscode.DiagnosticSeverity.Warning));
     // Exercise the user-facing action, which applies both text and EOL edits.
     // The executeFormatDocumentProvider command cannot round-trip an EOL edit.
     await vscode.commands.executeCommand('editor.action.formatDocument');
-    assert.ok(formatDocument.getText().includes('\r\n\t SET S000 "two  spaces"\r\n'));
+    assert.ok(formatDocument.getText().includes('\r\n\t SET S000  "two  spaces"\r\n'));
     const formattedDeadline = Date.now() + 5000;
     while (whitespaceWarnings().length && Date.now() < formattedDeadline) await new Promise(resolve => setTimeout(resolve, 50));
     assert.deepEqual(whitespaceWarnings(), []);
