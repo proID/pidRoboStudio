@@ -48,7 +48,7 @@ function parseJob(text, name = '') {
     const motion = /^(MOVJ|MOVL|MOVC|MOVS|IMOV)\b/.test(code);
     add(motion ? 'motion' : 'logic', code);
     const targets = [...masked.matchAll(/\b(C|P|BC|EC|BP)(\d+)\b/g)].map(match => canonicalPosition(match[0]));
-    result.instructions.push({ line: index + 1, controllerLine: instructionNumber - 1, text: code, motion, targets });
+    result.instructions.push({ line: index + 1, controllerLine: instructionNumber, text: code, motion, targets });
     const call = /\b(CALL|JUMP)\s+JOB:([A-Za-z0-9_$-]+)(?=\s|$)/.exec(masked);
     if (call) result.calls.push({ target: call[2].toUpperCase(), line: index + 1 });
     else if (/\b(CALL|JUMP)\s+(?!\*)/.test(masked)) result.unresolved.push({ line: index + 1, text: code });
