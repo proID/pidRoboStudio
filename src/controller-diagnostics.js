@@ -2,12 +2,13 @@
 
 const { findVariables, maskStringsAndComment } = require('./symbol-map');
 const { firstToken } = require('./language-service');
+const { languageLevels } = require('../resources/inform-keywords.json');
+const { tokenize, int } = require('./inform-operands');
 
 const PROFILES = {
   yrc1000micro: { id: 'yrc1000micro', label: 'YRC1000micro', mregReadMax: 999, mregWriteMax: 599, timerMax: 59, toolMax: 63, positionMax: 127 },
   yrc1000: { id: 'yrc1000', label: 'YRC1000', mregReadMax: 999, mregWriteMax: 599, timerMax: 59, toolMax: 63, positionMax: 127 }
 };
-const ADVANCED_ONLY = new Set(['SETTM', 'SETREG', 'GETREG', 'IFTHENEXP', 'ELSEIFEXP', 'WHILEEXP']);
 const OPTIONAL_TAGS = [
   { pattern: /\bSPDL\s*=/i, option: 'servo-float', label: 'SPDL', page: 250 },
   { pattern: /\bMTE?\s*=/i, option: 'axis-endless', label: 'MT/MTE', page: 252 },
@@ -43,9 +44,11 @@ function analyzeController(text, options = {}) {
     const code = maskStringsAndComment(raw);
     const token = firstToken(code);
     if (!token) continue;
-    if (languageLevel === 'subset' && ADVANCED_ONLY.has(token)) {
+    const availability = languageLevels[token];
+    // NOP is automatically registered at the start of every job, including SUBSET.
+    if (availability && token !== 'NOP' && !availability.levels.includes(languageLevel)) {
       const start = code.toUpperCase().indexOf(token);
-      add(lineNumber, start, start + token.length, `${token} ist laut Handbuch in SUBSET nicht verfügbar; erforderlich ist STANDARD oder EXPANDED.`, 'error', 'controller-language-level', token === 'SETTM' ? 124 : token === 'SETREG' ? 237 : token === 'GETREG' ? 239 : 19);
+      add(lineNumber, start, start + token.length, `${token} ist in ${languageLevel.toUpperCase()} nicht verfügbar; zulässig: ${availability.levels.join(', ').toUpperCase()}.`, 'error', 'controller-language-level', availability.page);
     }
 
     for (const variable of findVariables(code)) {
@@ -102,11 +105,10 @@ function analyzeController(text, options = {}) {
       }
     }
     if (token === 'SETREG') {
-      const operands = /^\s*SETREG\s+MREG#\([^)]*\)\s+(\S+)/i.exec(code);
-      const source = operands?.[1];
-      if (source && !/^(?:(?:LI|I)(?:\d+|\[[^\]]+\])|[+-]?\d+)$/i.test(source)) {
-        const start = code.indexOf(source, code.toUpperCase().indexOf('MREG#'));
-        add(lineNumber, start, start + source.length, 'SETREG erwartet als Quelldaten eine I-/LI-Variable oder Ganzzahlkonstante.', 'error', 'controller-setreg-source-type', 237);
+      const operands = tokenize(code).tokens;
+      const source = /^(LOW|HIGH)$/i.test(operands[2]?.value || '') ? operands[3] : operands[2];
+      if (source && !int(source.value)) {
+        add(lineNumber, source.start, source.end, 'SETREG erwartet als Quelldaten eine I-/LI-Variable oder Ganzzahlkonstante.', 'error', 'controller-setreg-source-type', 237);
       }
     }
   }

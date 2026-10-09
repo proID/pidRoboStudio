@@ -15,7 +15,7 @@ const valid = [
   '//NAME TEST',
   'IFTHENEXP I000=1',
   'FOR I001=1 TO 2',
-  'SWITCH I001',
+  'SWITCH I001 CASE 0',
   'CASE 1',
   'JUMP *DONE',
   'DEFAULT',
@@ -185,9 +185,9 @@ for (const word of unsupported) {
   }
 }
 
-for (const word of ['CHR$', 'MID$', 'CAT$']) {
-  assert.equal(firstToken(`${word} S000 S001`), word);
-  assert.deepEqual(analyze(`${word} S000 S001`).diagnostics, []);
+for (const [word, operands] of [['CHR$', 'S000 65'], ['MID$', 'S000 S001 1'], ['CAT$', 'S000 S001 S002']]) {
+  assert.equal(firstToken(`${word} ${operands}`), word);
+  assert.deepEqual(analyze(`${word} ${operands}`).diagnostics, []);
 }
 for (const word of ['ENWAIT', 'IF', '+MOVJ', 'VJ', 'ANDEXP', 'TSTART']) {
   assert.ok(!completionEntries('').some(entry => entry.word === word));
@@ -360,7 +360,7 @@ const formatWarnings = text => analyze(text).diagnostics.filter(d => ['inform-in
 for (const eol of ['\n', '\r\n']) {
   const source = ['/JOB', '//NAME SPACING', '//POS', '///NPOS 0,0,0,0,0,0',
     'P00001=1.000,  2.000,3.000', '//INST', 'NOP', 'IFTHENEXP I000=1',
-    '    SWITCH I001', '    CASE 1', '\t NOP', '    DEFAULT',
+    '    SWITCH I001 CASE 0', '    CASE 1', '\t NOP', '    DEFAULT',
     "  'two  spaces\tkept  ", ' \t SET\tS000  "two  spaces\tand \' text"  ',
     '    ENDSWITCH', 'ELSEIFEXP I000=2', '\t FOR I001=1 TO 2',
     '\t\t WHILEEXP B000=ON', '\t\t\t NOP', '\t\t ENDWHILE', '\t NEXT I001',
@@ -368,7 +368,7 @@ for (const eol of ['\n', '\r\n']) {
   const output = format(source, { insertSpaces: true, tabSize: 8 });
   const expectedLines = ['/JOB', '//NAME SPACING', '//POS', '///NPOS 0,0,0,0,0,0',
     'P00001=1.000,  2.000,3.000', '//INST', 'NOP', 'IFTHENEXP I000=1',
-    '\t SWITCH I001', '\t CASE 1', '\t\t NOP', '\t DEFAULT',
+    '\t SWITCH I001 CASE 0', '\t CASE 1', '\t\t NOP', '\t DEFAULT',
     "\t\t'two  spaces\tkept  ", '\t\t SET S000 "two  spaces\tand \' text"',
     '\t ENDSWITCH', 'ELSEIFEXP I000=2', '\t FOR I001=1 TO 2',
     '\t\t WHILEEXP B000=ON', '\t\t\t NOP', '\t\t ENDWHILE', '\t NEXT I001',

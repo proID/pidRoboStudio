@@ -1,0 +1,780 @@
+{
+  "source": "docs/INFORM-BEFEHLE-SYNTAX.md; Yaskawa 181276-1CD revision RE-CKI-A468 3",
+  "note": "Targeted counterexamples, not an accuracy benchmark. Pure analysis only; no controller execution.",
+  "cases": [
+    {
+      "id": "missing-DOUT",
+      "body": "DOUT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-DIN",
+      "body": "DIN",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-WAIT",
+      "body": "WAIT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-PULSE",
+      "body": "PULSE",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-ANTOUT",
+      "body": "ANTOUT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-JUMP",
+      "body": "JUMP",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-CALL",
+      "body": "CALL",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-TIMER",
+      "body": "TIMER",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-MSG",
+      "body": "MSG",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-INPUT",
+      "body": "INPUT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SETUALM",
+      "body": "SETUALM",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-DIALOG",
+      "body": "DIALOG",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SETTM",
+      "body": "SETTM",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-CLEAR",
+      "body": "CLEAR",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-INC",
+      "body": "INC",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-DEC",
+      "body": "DEC",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SET",
+      "body": "SET",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-ADD",
+      "body": "ADD",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SUB",
+      "body": "SUB",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-MUL",
+      "body": "MUL",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-DIV",
+      "body": "DIV",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-CNVRT",
+      "body": "CNVRT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-AND",
+      "body": "AND",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-OR",
+      "body": "OR",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-NOT",
+      "body": "NOT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-XOR",
+      "body": "XOR",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-MFRAME",
+      "body": "MFRAME",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SETE",
+      "body": "SETE",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-GETE",
+      "body": "GETE",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-GETS",
+      "body": "GETS",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SQRT",
+      "body": "SQRT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SIN",
+      "body": "SIN",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-COS",
+      "body": "COS",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-ATAN",
+      "body": "ATAN",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-MULMAT",
+      "body": "MULMAT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-INVMAT",
+      "body": "INVMAT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-GETPOS",
+      "body": "GETPOS",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-VAL",
+      "body": "VAL",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-VAL2STR",
+      "body": "VAL2STR",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-ASC",
+      "body": "ASC",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-CHR$",
+      "body": "CHR$",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-MID$",
+      "body": "MID$",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-LEN",
+      "body": "LEN",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-CAT$",
+      "body": "CAT$",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-STRSTR",
+      "body": "STRSTR",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-GETARG",
+      "body": "GETARG",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-GETNAME",
+      "body": "GETNAME",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SETFILE",
+      "body": "SETFILE",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-GETFILE",
+      "body": "GETFILE",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SETREG",
+      "body": "SETREG",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-GETREG",
+      "body": "GETREG",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-GETPRM",
+      "body": "GETPRM",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SETPRM",
+      "body": "SETPRM",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-MSHIFT",
+      "body": "MSHIFT",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-SFTON",
+      "body": "SFTON",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-WVON",
+      "body": "WVON",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-REFP",
+      "body": "REFP",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "missing-IMOV",
+      "body": "IMOV",
+      "expected": "invalid",
+      "reason": "Pflichtoperanden aus der MD-Syntax fehlen."
+    },
+    {
+      "id": "setreg-low-valid",
+      "body": "SETREG MREG#(1) LOW I000",
+      "expected": "valid",
+      "reason": "MD SETREG: LOW vor der Quelle ist zulässig."
+    },
+    {
+      "id": "setreg-high-valid",
+      "body": "SETREG MREG#(1) HIGH 255",
+      "expected": "valid",
+      "reason": "MD SETREG: HIGH vor einer Ganzzahlkonstante ist zulässig."
+    },
+    {
+      "id": "msg-label-literal",
+      "body": "MSG \"JUMP *MISSING\"",
+      "expected": "valid",
+      "reason": "MD MSG: Inhalt der Meldung ist Text, kein aktiver Sprung."
+    },
+    {
+      "id": "subset-if-valid",
+      "body": "IFTHENEXP B000=1\nENDIF",
+      "expected": "valid",
+      "reason": "Handbuch PDF 119: IFTHEN in SUBSET verfügbar.",
+      "options": {
+        "languageLevel": "subset"
+      }
+    },
+    {
+      "id": "subset-while-valid",
+      "body": "WHILEEXP B000=1\nENDWHILE",
+      "expected": "valid",
+      "reason": "Handbuch PDF 117: WHILE in SUBSET verfügbar.",
+      "options": {
+        "languageLevel": "subset"
+      }
+    },
+    {
+      "id": "standard-advinit-invalid",
+      "body": "ADVINIT",
+      "expected": "invalid",
+      "reason": "MD ADVINIT: nur EXPANDED.",
+      "options": {
+        "languageLevel": "standard"
+      }
+    },
+    {
+      "id": "subset-dec-invalid",
+      "body": "DEC I000",
+      "expected": "invalid",
+      "reason": "Handbuch PDF 132: DEC nicht in SUBSET.",
+      "options": {
+        "languageLevel": "subset"
+      }
+    },
+    {
+      "id": "next-missing-counter",
+      "body": "FOR I000=1 TO 3\nNEXT",
+      "expected": "invalid",
+      "reason": "MD NEXT: Zähler erforderlich."
+    },
+    {
+      "id": "next-wrong-counter",
+      "body": "FOR I000=1 TO 3\nNEXT I001",
+      "expected": "invalid",
+      "reason": "MD NEXT: derselbe Zähler wie FOR."
+    },
+    {
+      "id": "for-wrong-type",
+      "body": "FOR R000=1 TO 3\nNEXT R000",
+      "expected": "invalid",
+      "reason": "MD FOR: I oder LI, keine Realvariable."
+    },
+    {
+      "id": "for-missing-range",
+      "body": "FOR I000\nNEXT I000",
+      "expected": "invalid",
+      "reason": "MD FOR: Startwert und TO-Endwert fehlen."
+    },
+    {
+      "id": "switch-missing-case",
+      "body": "SWITCH I000\nENDSWITCH",
+      "expected": "invalid",
+      "reason": "MD SWITCH: erste CASE-Angabe erforderlich."
+    },
+    {
+      "id": "switch-wrong-type",
+      "body": "SWITCH R000 CASE 1\nENDSWITCH",
+      "expected": "invalid",
+      "reason": "MD SWITCH: I oder LI."
+    },
+    {
+      "id": "case-missing-value",
+      "body": "SWITCH I000 CASE 1\nCASE\nENDSWITCH",
+      "expected": "invalid",
+      "reason": "MD CASE: Fallwert fehlt."
+    },
+    {
+      "id": "pause-invalid-if",
+      "body": "PAUSE IF B000 1",
+      "expected": "invalid",
+      "reason": "MD IF: Vergleichsoperator fehlt."
+    },
+    {
+      "id": "wait-invalid-for",
+      "body": "WAIT FOR(IN#(1)ON)",
+      "expected": "invalid",
+      "reason": "MD FOREXPRESS: Vergleichsoperator fehlt."
+    },
+    {
+      "id": "wait-empty-forexpress",
+      "body": "WAIT FOREXPRESS",
+      "expected": "invalid",
+      "reason": "MD FOREXPRESS: Bedingung fehlt."
+    },
+    {
+      "id": "logic-invalid-comparison",
+      "body": "SET FL0000 LOGICEXP(IN#(1)ON)",
+      "expected": "invalid",
+      "reason": "MD LOGICEXP: Vergleichsoperator fehlt."
+    },
+    {
+      "id": "motion-invalid-until",
+      "body": "MOVL P001 V=50.0 UNTIL IN#(1)ON",
+      "expected": "invalid",
+      "reason": "MD UNTIL: Gleichheitszeichen fehlt."
+    },
+    {
+      "id": "wait-invalid-bit-operator",
+      "body": "WAIT IN#(1)>ON",
+      "expected": "invalid",
+      "reason": "MD WAIT: Einzelsignal nur mit =."
+    },
+    {
+      "id": "if-invalid-bit-operator",
+      "body": "IFTHENEXP IN#(1)>ON\nENDIF",
+      "expected": "invalid",
+      "reason": "MD Vergleich: Einzelsignal nur mit =."
+    },
+    {
+      "id": "if-invalid-identifiers",
+      "body": "IFTHENEXP ELEFANT=BAUM\nENDIF",
+      "expected": "invalid",
+      "reason": "MD Vergleich: keine gültigen Operandentypen."
+    },
+    {
+      "id": "wait-invalid-time-type",
+      "body": "WAIT IN#(1)=ON T=BANANE",
+      "expected": "invalid",
+      "reason": "MD WAIT: Zeitkonstante oder I/LI-Variable."
+    },
+    {
+      "id": "wait-invalid-time-range",
+      "body": "WAIT IN#(1)=ON T=1000.000",
+      "expected": "invalid",
+      "reason": "MD WAIT: höchstens 65.535 Sekunden."
+    },
+    {
+      "id": "timer-negative",
+      "body": "TIMER T=-1",
+      "expected": "invalid",
+      "reason": "MD TIMER: positive Zeit ab 0.001 s."
+    },
+    {
+      "id": "timer-invalid-type",
+      "body": "TIMER T=S000",
+      "expected": "invalid",
+      "reason": "MD TIMER: kein Stringoperand."
+    },
+    {
+      "id": "dout-invalid-signal-range",
+      "body": "DOUT OT#(99999) ON",
+      "expected": "invalid",
+      "reason": "Handbuch PDF 46: OT# 1 bis 4096."
+    },
+    {
+      "id": "din-invalid-target",
+      "body": "DIN I000 IN#(1)",
+      "expected": "invalid",
+      "reason": "MD DIN: B-/LB-Ziel für einen Eingang."
+    },
+    {
+      "id": "gete-invalid-target",
+      "body": "GETE B000 P001 (1)",
+      "expected": "invalid",
+      "reason": "MD GETE: D-/LD-Ziel erforderlich."
+    },
+    {
+      "id": "sete-invalid-element",
+      "body": "SETE P001 (0) 100",
+      "expected": "invalid",
+      "reason": "MD SETE: Element 1 bis 255."
+    },
+    {
+      "id": "getarg-global-target",
+      "body": "GETARG I000 IARG#(1)",
+      "expected": "invalid",
+      "reason": "MD GETARG: lokale Zielvariable erforderlich."
+    },
+    {
+      "id": "not-missing-source",
+      "body": "NOT B000",
+      "expected": "invalid",
+      "reason": "MD NOT: zwei Operanden."
+    },
+    {
+      "id": "settm-invalid-action",
+      "body": "SETTM TM000 BANANE",
+      "expected": "invalid",
+      "reason": "MD SETTM: ungültiger Aktions-/Wertoperand."
+    },
+    {
+      "id": "getreg-invalid-trailer",
+      "body": "GETREG I000 MREG#(1) BANANE",
+      "expected": "invalid",
+      "reason": "MD GETREG: optional nur LOW/HIGH."
+    },
+    {
+      "id": "movj-invalid-v-tag",
+      "body": "MOVJ P001 V=10",
+      "expected": "invalid",
+      "reason": "MD MOVJ: VJ statt V."
+    },
+    {
+      "id": "movj-invalid-trailer",
+      "body": "MOVJ P001 VJ=20 TSTART",
+      "expected": "invalid",
+      "reason": "MD MOVJ: TSTART ist kein Bewegungstag."
+    },
+    {
+      "id": "movj-fractional-pl",
+      "body": "MOVJ P001 VJ=20 PL=1.5",
+      "expected": "invalid",
+      "reason": "MD PL: Positionierstufe, kein gebrochener Wert."
+    },
+    {
+      "id": "movj-malformed-vj",
+      "body": "MOVJ P001 VJ=20XYZ",
+      "expected": "invalid",
+      "reason": "MD VJ: ungültiger Zahlenoperand."
+    },
+    {
+      "id": "imov-missing-frame",
+      "body": "IMOV P001 V=50",
+      "expected": "invalid",
+      "reason": "MD IMOV: Roboterzweig benötigt Koordinatensystem."
+    },
+    {
+      "id": "enwait-missing-operand",
+      "body": "MOVJ P001 VJ=20 ENWAIT",
+      "expected": "invalid",
+      "reason": "MD ENWAIT: T= oder DIS= erforderlich."
+    },
+    {
+      "id": "trap-unknown-label",
+      "body": "MOVJ P001 VJ=20 TRAP *MISSING",
+      "expected": "invalid",
+      "reason": "MD TRAP: Sprungziel muss im Job existieren."
+    },
+    {
+      "id": "macro-only-getprm",
+      "body": "GETPRM D000 KIND=5 PRMNO=67",
+      "expected": "valid",
+      "reason": "Syntax gültig. Makroregistrierung und aktivierte Option sind aus SC,RW allein nicht bestimmbar; kein unbelegter Ablehnungsgrund."
+    },
+    {
+      "id": "unterminated-message",
+      "body": "MSG \"offener Text",
+      "expected": "invalid",
+      "reason": "MD MSG: schließendes Anführungszeichen erforderlich."
+    },
+    {
+      "id": "dout-valid",
+      "body": "DOUT OT#(1) ON",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "din-valid",
+      "body": "DIN B000 IN#(1)",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "wait-valid",
+      "body": "WAIT IN#(1)=ON T=1.000",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "timer-valid",
+      "body": "TIMER T=0.500",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "setreg-valid",
+      "body": "SETREG MREG#(599) I001",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "getreg-valid",
+      "body": "GETREG I001 MREG#(999) LOW",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "settm-valid",
+      "body": "SETTM TM059 TSTART",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "next-valid",
+      "body": "FOR I000=1 TO 3\nNEXT I000",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "switch-valid",
+      "body": "SWITCH I000 CASE 1\nDEFAULT\nENDSWITCH",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "if-valid",
+      "body": "IFTHENEXP IN#(1)=ON ANDEXP B000=0\nENDIF",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "until-valid",
+      "body": "MOVL P001 V=50.0 UNTIL IN#(1)=ON",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "comm-inactive",
+      "body": "COMM UNSINN IN#(1)OFF",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "supplement-setload",
+      "body": "SETLOAD TL#(1) TOOLW=8.000",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "supplement-smooth",
+      "body": "SMOOTH NEUTRAL",
+      "expected": "valid",
+      "reason": "Positivkontrolle mit dokumentierter/bestätigter Form."
+    },
+    {
+      "id": "unknown-command",
+      "body": "MOVX P001",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "external-alias",
+      "body": "WHILE IN#(1)=ON\nENDWHILE",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "wait-missing-equals",
+      "body": "WAIT IN#(1)ON",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "if-missing-equals",
+      "body": "IFTHENEXP B000 1\nENDIF",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "block-missing-close",
+      "body": "IFTHENEXP ON",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "jump-unknown-label",
+      "body": "JUMP *MISSING",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "setreg-range",
+      "body": "SETREG MREG#(600) I000",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "getreg-wrong-target",
+      "body": "GETREG D000 MREG#(1)",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "settm-wrong-target",
+      "body": "SETTM I000 TSTART",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "motion-vj-range",
+      "body": "MOVJ P001 VJ=101",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "motion-acc-range",
+      "body": "MOVJ P001 VJ=20 ACC=19",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    },
+    {
+      "id": "standalone-attachment",
+      "body": "UNTIL IN#(1)=ON",
+      "expected": "invalid",
+      "reason": "Negativkontrolle für vorhandene Prüfung."
+    }
+  ]
+}

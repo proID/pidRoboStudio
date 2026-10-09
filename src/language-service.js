@@ -2,6 +2,7 @@
 
 const { isInstruction, normalizeCustomInstructions, externalForm } = require('./inform-catalog');
 const { conditionSyntax } = require('./inform-condition');
+const { instructionSyntax } = require('./inform-syntax');
 const { systemJobFlags } = require('./job-context');
 
 const OPENERS = new Map([
@@ -186,6 +187,10 @@ function analyze(text, options = {}) {
       }
       const conditionError = conditionSyntax(codeLine);
       if (conditionError) diagnostics.push({ line: lineNumber, ...conditionError });
+      else {
+        const operandError = instructionSyntax(codeLine);
+        if (operandError) diagnostics.push({ line: lineNumber, ...operandError });
+      }
     }
     if (token === 'END') {
       if (lineNumber + 1 >= lines.length || lines[lineNumber + 1].trim() !== '') {
@@ -213,12 +218,14 @@ function analyze(text, options = {}) {
       }
     }
 
-    for (const match of codeLine.matchAll(/\bJUMP\s+\*([A-Za-z0-9_$-]+)/gi)) {
+    // Quoted message text cannot create job or label references.
+    const referenceLine = inProgram ? codeLine.replace(/"(?:[^"\\]|\\.)*(?:"|$)/g, match => " ".repeat(match.length)) : "";
+    for (const match of referenceLine.matchAll(/\b(?:JUMP|TRAP)\s+\*([A-Za-z0-9_$-]+)/gi)) {
       const name = match[1].toUpperCase();
       const start = match.index + match[0].lastIndexOf(match[1]);
       labelReferences.push({ name, line: lineNumber, start, end: start + match[1].length });
     }
-    for (const match of codeLine.matchAll(/\b(?:CALL|JUMP)\s+JOB:([A-Za-z0-9_$-]+)/gi)) {
+    for (const match of referenceLine.matchAll(/\b(?:CALL|JUMP)\s+JOB:([A-Za-z0-9_$-]+)/gi)) {
       const name = match[1].toUpperCase();
       const start = match.index + match[0].lastIndexOf(match[1]);
       jobReferences.push({ name, line: lineNumber, start, end: start + match[1].length });
@@ -254,7 +261,8 @@ function analyze(text, options = {}) {
       } else {
         if (token === 'NEXT' && top.loopVariable) {
           const nextVariable = /^\s*NEXT(?:\s+([^\s']+))?/i.exec(codeLine)?.[1]?.toUpperCase() ?? '';
-          if (nextVariable && nextVariable !== top.loopVariable) add(lineNumber, nextVariable, `NEXT verwendet ${nextVariable}, der FOR-Block verwendet ${top.loopVariable}.`, 'warning', 'next-variable');
+          const canonical = value => value.replace(/\d+/g, digits => String(Number(digits))).replace(/\s/g, '');
+          if (nextVariable && canonical(nextVariable) !== canonical(top.loopVariable)) add(lineNumber, nextVariable, `NEXT verwendet ${nextVariable}, der FOR-Block verwendet ${top.loopVariable}.`, 'error', 'next-variable');
         }
         stack.pop();
       }

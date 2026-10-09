@@ -8,19 +8,92 @@
     "notes": "PDF page numbers are one-based. Commands come from chapter 2, with block terminators and external JBI forms from 1.7. END is explained on page 83. AOUT appears in the GETARG example on page 229; HSEN, SYSTART and STCH are named as optional instructions in the system-variable table on page 193. Attached instructions and tags are not standalone commands."
   },
   "instructions": [
-    "ABORT", "ADD", "AND", "ANTOUT", "ASC", "ATAN", "CALL", "CAT$",
-    "CHR$", "CLEAR", "CLS", "CNVRT", "COMM", "COS", "CWAIT", "DEC", "DIALOG",
-    "DIN", "DIV", "DOUT", "END", "GETARG", "GETE", "GETFILE", "GETNAME",
-    "GETPOS", "GETPRM", "GETREG", "GETS", "IMOV", "INC", "INPUT", "INVMAT",
-    "JUMP", "LEN", "MFRAME", "MID$", "MOVC", "MOVJ", "MOVL", "MOVS",
-    "MSG", "MSHIFT", "MUL", "MULMAT", "NOP", "NOT", "OR", "PAUSE",
-    "PRINT", "PULSE", "REFP", "RET", "SET", "SETE", "SETFILE", "SETLOAD", "SETPRM",
-    "SETREG", "SETTM", "SETUALM", "SIN", "SMOOTH", "SPEED", "SQRT", "STRSTR", "SUB",
-    "TIMER", "VAL", "VAL2STR", "WAIT", "XOR"
+    "ABORT",
+    "ADD",
+    "AND",
+    "ANTOUT",
+    "ASC",
+    "ATAN",
+    "CALL",
+    "CAT$",
+    "CHR$",
+    "CLEAR",
+    "CLS",
+    "CNVRT",
+    "COMM",
+    "COS",
+    "CWAIT",
+    "DEC",
+    "DIALOG",
+    "DIN",
+    "DIV",
+    "DOUT",
+    "END",
+    "GETARG",
+    "GETE",
+    "GETFILE",
+    "GETNAME",
+    "GETPOS",
+    "GETPRM",
+    "GETREG",
+    "GETS",
+    "IMOV",
+    "INC",
+    "INPUT",
+    "INVMAT",
+    "JUMP",
+    "LEN",
+    "MFRAME",
+    "MID$",
+    "MOVC",
+    "MOVJ",
+    "MOVL",
+    "MOVS",
+    "MSG",
+    "MSHIFT",
+    "MUL",
+    "MULMAT",
+    "NOP",
+    "NOT",
+    "OR",
+    "PAUSE",
+    "PRINT",
+    "PULSE",
+    "REFP",
+    "RET",
+    "SET",
+    "SETE",
+    "SETFILE",
+    "SETLOAD",
+    "SETPRM",
+    "SETREG",
+    "SETTM",
+    "SETUALM",
+    "SIN",
+    "SMOOTH",
+    "SPEED",
+    "SQRT",
+    "STRSTR",
+    "SUB",
+    "TIMER",
+    "VAL",
+    "VAL2STR",
+    "WAIT",
+    "XOR"
   ],
   "controls": [
-    "CASE", "DEFAULT", "ELSE", "ELSEIFEXP", "ENDIF", "ENDSWITCH",
-    "ENDWHILE", "FOR", "IFTHENEXP", "NEXT", "SWITCH", "WHILEEXP"
+    "CASE",
+    "DEFAULT",
+    "ELSE",
+    "ELSEIFEXP",
+    "ENDIF",
+    "ENDSWITCH",
+    "ENDWHILE",
+    "FOR",
+    "IFTHENEXP",
+    "NEXT",
+    "SWITCH",
+    "WHILEEXP"
   ],
   "externalForms": {
     "IFTHEN": "IFTHENEXP",
@@ -28,22 +101,128 @@
     "WHILE": "WHILEEXP"
   },
   "specialInstructions": [
-    "ADVINIT", "ADVSTOP", "AOUT", "HSEN", "SFTOF", "SFTON", "STCH",
-    "SYSTART", "TOOLOF", "TOOLON", "WVOF", "WVON"
+    "ADVINIT",
+    "ADVSTOP",
+    "AOUT",
+    "HSEN",
+    "SFTOF",
+    "SFTON",
+    "STCH",
+    "SYSTART",
+    "TOOLOF",
+    "TOOLON",
+    "WVOF",
+    "WVON"
   ],
   "attachedInstructions": [
-    "DIALSB", "ENWAIT", "FOREXPRESS", "IF", "IFEXPRESS", "LOGICEXP", "RELEXPR",
-    "TRAP", "UNTIL", "+IMOV", "+MOVC", "+MOVJ", "+MOVL", "+MOVS"
+    "DIALSB",
+    "ENWAIT",
+    "FOREXPRESS",
+    "IF",
+    "IFEXPRESS",
+    "LOGICEXP",
+    "RELEXPR",
+    "TRAP",
+    "UNTIL",
+    "+IMOV",
+    "+MOVC",
+    "+MOVJ",
+    "+MOVL",
+    "+MOVS"
   ],
   "tags": [
-    "ACC", "ADDRATIO", "AG#", "AND", "ANDEXP", "AO#", "ASRCH", "AT#", "BF", "CR",
-    "DEC", "HPSRCH", "IARG#", "IG#", "IGU#", "IN#", "JOB", "LABEL",
-    "MREG#", "MT", "MTE", "MTF", "NEUTRAL", "NSRCH", "NWAIT", "OFF", "OG#", "OGU#",
-    "ON", "OR", "OREXP", "OT#", "PD", "PL", "RF", "RIN#", "SPDL", "SRCH",
-    "STACK", "STEP", "T", "TF", "TL#", "TO", "TOOLW", "TRESET", "TSTART", "TSTOP",
-    "UF#", "V", "VE", "VJ", "VMAX", "VR"
+    "ACC",
+    "ADDRATIO",
+    "AG#",
+    "ALL",
+    "AMP",
+    "AND",
+    "ANDEXP",
+    "ANGL",
+    "ANT",
+    "ANTDIS",
+    "AO#",
+    "ASRCH",
+    "AT#",
+    "BF",
+    "CHK",
+    "COORD",
+    "CR",
+    "DEC",
+    "DIR",
+    "DIS",
+    "ENTRY",
+    "FPT",
+    "FREQ",
+    "GRPNO",
+    "HIGH",
+    "HPSRCH",
+    "IARG#",
+    "IG#",
+    "IGH#",
+    "IGU#",
+    "IN#",
+    "JET#",
+    "JOB",
+    "KIND",
+    "LABEL",
+    "LBLDF",
+    "LBLST",
+    "LOW",
+    "MAX",
+    "MIN",
+    "MPF",
+    "MREG#",
+    "MT",
+    "MTE",
+    "MTF",
+    "NEUTRAL",
+    "NSRCH",
+    "NWAIT",
+    "OFF",
+    "OG#",
+    "OGH#",
+    "OGU#",
+    "ON",
+    "OR",
+    "OREXP",
+    "OT#",
+    "PD",
+    "PDF#",
+    "PL",
+    "PRMNO",
+    "QUE",
+    "RADIX",
+    "RF",
+    "RIN#",
+    "SIN#",
+    "SMODE",
+    "SOUT#",
+    "SPDL",
+    "SRCH",
+    "STACK",
+    "STEP",
+    "STEP#",
+    "T",
+    "TF",
+    "TL#",
+    "TO",
+    "TOOLW",
+    "TRESET",
+    "TSTART",
+    "TSTOP",
+    "UF#",
+    "UUF#",
+    "V",
+    "VE",
+    "VJ",
+    "VMAX",
+    "VR",
+    "WEV#"
   ],
-  "systemInstructions": ["DELAY"],
+  "systemInstructions": [
+    "DELAY"
+  ],
   "supplementalSources": {
     "DELAY": {
       "title": "System-Job: DELAY",
@@ -72,31 +251,797 @@
     }
   },
   "manualPages": {
-    "DOUT": 45, "DIN": 49, "WAIT": 53, "PULSE": 58, "ANTOUT": 62,
-    "JUMP": 67, "CALL": 71, "END": 83, "TIMER": 86, "RET": 89,
-    "NOP": 92, "PAUSE": 93, "CWAIT": 94, "MSG": 95, "INPUT": 96,
-    "ADVINIT": 98, "ADVSTOP": 99, "PRINT": 100, "CLS": 104, "ABORT": 105,
-    "SETUALM": 106, "DIALOG": 108, "SWITCH": 112, "CASE": 113,
-    "DEFAULT": 115, "WHILE": 117, "FOR": 118, "IFTHEN": 119,
-    "ELSEIF": 120, "ELSE": 122, "SETTM": 124, "CLEAR": 126,
-    "INC": 130, "DEC": 132, "SET": 134, "ADD": 143, "SUB": 150,
-    "MUL": 157, "DIV": 164, "CNVRT": 171, "AND": 174, "OR": 176,
-    "NOT": 178, "XOR": 180, "MFRAME": 182, "SETE": 186, "GETE": 189,
-    "GETS": 191, "HSEN": 193, "SYSTART": 193, "STCH": 193,
-    "SQRT": 198, "SIN": 200, "COS": 202, "ATAN": 204,
-    "MULMAT": 206, "INVMAT": 208, "GETPOS": 209, "VAL": 210,
-    "VAL2STR": 213, "ASC": 215, "CHR$": 217, "MID$": 219,
-    "LEN": 222, "CAT$": 224, "STRSTR": 226, "GETARG": 228,
-    "AOUT": 229, "GETNAME": 230, "SETFILE": 232, "GETFILE": 235,
-    "SETREG": 237, "GETREG": 239, "GETPRM": 240, "SETPRM": 242,
-    "MOVJ": 244, "MOVL": 257, "MOVC": 268, "MOVS": 278,
-    "IMOV": 287, "SPEED": 294, "REFP": 297, "SFTON": 304,
-    "SFTOF": 308, "MSHIFT": 310, "WVON": 349, "WVOF": 354,
-    "TOOLON": 356, "TOOLOF": 357, "ENDIF": 33, "ENDSWITCH": 33,
-    "ENDWHILE": 33, "NEXT": 33, "IFTHENEXP": 43, "ELSEIFEXP": 43,
-    "WHILEEXP": 44, "IF": 313, "UNTIL": 325, "ENWAIT": 327,
-    "DIALSB": 329, "IFEXPRESS": 332, "FOREXPRESS": 333,
-    "LOGICEXP": 334, "RELEXPR": 335, "TRAP": 347,
-    "+MOVJ": 255, "+MOVL": 255, "+MOVC": 255, "+MOVS": 255, "+IMOV": 293
+    "DOUT": 45,
+    "DIN": 49,
+    "WAIT": 53,
+    "PULSE": 58,
+    "ANTOUT": 62,
+    "JUMP": 67,
+    "CALL": 71,
+    "END": 83,
+    "TIMER": 86,
+    "RET": 89,
+    "NOP": 92,
+    "PAUSE": 93,
+    "CWAIT": 94,
+    "MSG": 95,
+    "INPUT": 96,
+    "ADVINIT": 98,
+    "ADVSTOP": 99,
+    "PRINT": 100,
+    "CLS": 104,
+    "ABORT": 105,
+    "SETUALM": 106,
+    "DIALOG": 108,
+    "SWITCH": 112,
+    "CASE": 113,
+    "DEFAULT": 115,
+    "WHILE": 117,
+    "FOR": 118,
+    "IFTHEN": 119,
+    "ELSEIF": 120,
+    "ELSE": 122,
+    "SETTM": 124,
+    "CLEAR": 126,
+    "INC": 130,
+    "DEC": 132,
+    "SET": 134,
+    "ADD": 143,
+    "SUB": 150,
+    "MUL": 157,
+    "DIV": 164,
+    "CNVRT": 171,
+    "AND": 174,
+    "OR": 176,
+    "NOT": 178,
+    "XOR": 180,
+    "MFRAME": 182,
+    "SETE": 186,
+    "GETE": 189,
+    "GETS": 191,
+    "HSEN": 193,
+    "SYSTART": 193,
+    "STCH": 193,
+    "SQRT": 198,
+    "SIN": 200,
+    "COS": 202,
+    "ATAN": 204,
+    "MULMAT": 206,
+    "INVMAT": 208,
+    "GETPOS": 209,
+    "VAL": 210,
+    "VAL2STR": 213,
+    "ASC": 215,
+    "CHR$": 217,
+    "MID$": 219,
+    "LEN": 222,
+    "CAT$": 224,
+    "STRSTR": 226,
+    "GETARG": 228,
+    "AOUT": 229,
+    "GETNAME": 230,
+    "SETFILE": 232,
+    "GETFILE": 235,
+    "SETREG": 237,
+    "GETREG": 239,
+    "GETPRM": 240,
+    "SETPRM": 242,
+    "MOVJ": 244,
+    "MOVL": 257,
+    "MOVC": 268,
+    "MOVS": 278,
+    "IMOV": 287,
+    "SPEED": 294,
+    "REFP": 297,
+    "SFTON": 304,
+    "SFTOF": 308,
+    "MSHIFT": 310,
+    "WVON": 349,
+    "WVOF": 354,
+    "TOOLON": 356,
+    "TOOLOF": 357,
+    "ENDIF": 33,
+    "ENDSWITCH": 33,
+    "ENDWHILE": 33,
+    "NEXT": 33,
+    "IFTHENEXP": 43,
+    "ELSEIFEXP": 43,
+    "WHILEEXP": 44,
+    "IF": 313,
+    "UNTIL": 325,
+    "ENWAIT": 327,
+    "DIALSB": 329,
+    "IFEXPRESS": 332,
+    "FOREXPRESS": 333,
+    "LOGICEXP": 334,
+    "RELEXPR": 335,
+    "TRAP": 347,
+    "+MOVJ": 255,
+    "+MOVL": 255,
+    "+MOVC": 255,
+    "+MOVS": 255,
+    "+IMOV": 293
+  },
+  "languageLevels": {
+    "DOUT": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 45
+    },
+    "DIN": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 49
+    },
+    "PULSE": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 58
+    },
+    "ANTOUT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 62
+    },
+    "JUMP": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 67
+    },
+    "CALL": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 71
+    },
+    "TIMER": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 86
+    },
+    "RET": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 89
+    },
+    "NOP": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 92
+    },
+    "PAUSE": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 93
+    },
+    "CWAIT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 94
+    },
+    "MSG": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 95
+    },
+    "INPUT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 96
+    },
+    "ADVINIT": {
+      "levels": [
+        "expanded"
+      ],
+      "page": 98
+    },
+    "ADVSTOP": {
+      "levels": [
+        "expanded"
+      ],
+      "page": 99
+    },
+    "PRINT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 100
+    },
+    "CLS": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 104
+    },
+    "ABORT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 105
+    },
+    "SETUALM": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 106
+    },
+    "DIALOG": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 108
+    },
+    "SWITCH": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 112
+    },
+    "CASE": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 113
+    },
+    "DEFAULT": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 115
+    },
+    "WHILEEXP": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 117
+    },
+    "FOR": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 118
+    },
+    "IFTHENEXP": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 119
+    },
+    "ELSEIFEXP": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 120
+    },
+    "ELSE": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 122
+    },
+    "SETTM": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 124
+    },
+    "CLEAR": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 126
+    },
+    "INC": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 130
+    },
+    "DEC": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 132
+    },
+    "SET": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 134
+    },
+    "ADD": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 143
+    },
+    "SUB": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 150
+    },
+    "MUL": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 157
+    },
+    "DIV": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 164
+    },
+    "CNVRT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 171
+    },
+    "AND": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 174
+    },
+    "OR": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 176
+    },
+    "NOT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 178
+    },
+    "XOR": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 180
+    },
+    "MFRAME": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 182
+    },
+    "SETE": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 186
+    },
+    "GETE": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 189
+    },
+    "GETS": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 191
+    },
+    "SQRT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 198
+    },
+    "SIN": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 200
+    },
+    "COS": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 202
+    },
+    "ATAN": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 204
+    },
+    "MULMAT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 206
+    },
+    "INVMAT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 208
+    },
+    "GETPOS": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 209
+    },
+    "VAL": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 210
+    },
+    "VAL2STR": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 213
+    },
+    "ASC": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 215
+    },
+    "CHR$": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 217
+    },
+    "MID$": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 219
+    },
+    "LEN": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 222
+    },
+    "CAT$": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 224
+    },
+    "STRSTR": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 226
+    },
+    "GETARG": {
+      "levels": [
+        "expanded"
+      ],
+      "page": 228
+    },
+    "GETNAME": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 230
+    },
+    "SETFILE": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 232
+    },
+    "GETFILE": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 235
+    },
+    "SETREG": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 237
+    },
+    "GETREG": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 239
+    },
+    "GETPRM": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 240
+    },
+    "SETPRM": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 242
+    },
+    "MOVJ": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 244
+    },
+    "MOVL": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 257
+    },
+    "MOVC": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 268
+    },
+    "MOVS": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 278
+    },
+    "IMOV": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 287
+    },
+    "SPEED": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 294
+    },
+    "REFP": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 297
+    },
+    "SFTON": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 304
+    },
+    "SFTOF": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 308
+    },
+    "MSHIFT": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 310
+    },
+    "WVON": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 349
+    },
+    "WVOF": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 354
+    },
+    "TOOLON": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 356
+    },
+    "TOOLOF": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 357
+    },
+    "IF": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 313
+    },
+    "UNTIL": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 325
+    },
+    "ENWAIT": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 327
+    },
+    "DIALSB": {
+      "levels": [
+        "standard",
+        "expanded"
+      ],
+      "page": 329
+    },
+    "IFEXPRESS": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 332
+    },
+    "FOREXPRESS": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 333
+    },
+    "LOGICEXP": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 334
+    },
+    "RELEXPR": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 335
+    },
+    "TRAP": {
+      "levels": [
+        "subset",
+        "standard",
+        "expanded"
+      ],
+      "page": 347
+    }
   }
 }

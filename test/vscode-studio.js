@@ -178,6 +178,40 @@ async function run() {
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     await fs.unlink(conditionUri.fsPath);
     checks.push('missing condition operator is an editor error and clears immediately after correction');
+    {
+    const syntaxUri = vscode.Uri.file(path.join(robotOne, 'OPERANDS.JBI'));
+    const syntaxJob = body => '/JOB\n//NAME OPERANDS\n//INST\nNOP\n' + body + '\nEND\n';
+    await fs.writeFile(syntaxUri.fsPath, syntaxJob('NOT B000'));
+    const syntaxDocument = await vscode.workspace.openTextDocument(syntaxUri);
+    await vscode.window.showTextDocument(syntaxDocument);
+    const syntaxErrors = () => vscode.languages.getDiagnostics(syntaxUri).filter(item => item.severity === vscode.DiagnosticSeverity.Error);
+    const replaceSyntax = async body => {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(syntaxUri, new vscode.Range(syntaxDocument.positionAt(0), syntaxDocument.positionAt(syntaxDocument.getText().length)), syntaxJob(body));
+      assert.ok(await vscode.workspace.applyEdit(edit));
+    };
+    for (const [broken, corrected] of [
+      ['NOT B000', 'NOT B000 255'],
+      ['SETREG MREG#(1) LOW R000', 'SETREG MREG#(1) LOW I000'],
+      ['PAUSE IF B000 1', 'PAUSE IF B000=1'],
+      ['WAIT FOR(IN#(1)ON)', 'WAIT FOR(IN#(1)=ON)'],
+      ['MOVJ P001 VJ=20 PL=1.5', 'MOVJ P001 VJ=20 PL=1'],
+      ['FOR I000=1 TO 2\nNEXT', 'FOR I000=1 TO 2\nNEXT I000']
+    ]) {
+      await replaceSyntax(broken);
+      let deadline = Date.now() + 5000;
+      while (!syntaxErrors().length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+      assert.ok(syntaxErrors().length, broken);
+      await replaceSyntax(corrected + '\nMSG "JUMP *MISSING"');
+      deadline = Date.now() + 5000;
+      while (syntaxErrors().length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+      assert.deepEqual(syntaxErrors(), [], corrected);
+    }
+    await syntaxDocument.save();
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await fs.unlink(syntaxUri.fsPath);
+    checks.push('typed operands, SETREG LOW, attached conditions, motion tags and NEXT counters refresh in the live editor; quoted JUMP remains text');
+    }
     const formatUri = vscode.Uri.file(path.join(robotOne, 'FORMAT.JBI'));
     await fs.writeFile(formatUri.fsPath, '/JOB\n//NAME FORMAT\n//INST\nNOP\nIFTHENEXP B000=ON\n    SET\tS000  "two  spaces"\nENDIF\nEND\n');
     const formatDocument = await vscode.workspace.openTextDocument(formatUri);

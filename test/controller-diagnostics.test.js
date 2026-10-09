@@ -19,7 +19,7 @@ const codes = analyzeController(invalid, { profile: 'yrc1000micro', languageLeve
 for (const code of ['controller-timer-range', 'controller-settm-value-range', 'controller-settm-target-type', 'controller-mreg-range', 'controller-setreg-source-type', 'controller-getreg-target-type', 'controller-tool-range', 'controller-position-range', 'controller-variable-language-level', 'controller-motion-vj-range', 'controller-motion-pl-range', 'controller-motion-acc-range', 'controller-motion-dec-range', 'controller-option-required']) assert.ok(codes.includes(code), code);
 
 const subset = analyzeController('SETTM TM000 TSTART\nIFTHENEXP I000=1\nENDIF', { profile: 'yrc1000micro', languageLevel: 'subset' });
-assert.equal(subset.diagnostics.filter(item => item.code === 'controller-language-level').length, 2);
+assert.equal(subset.diagnostics.filter(item => item.code === 'controller-language-level').length, 1);
 assert.ok(subset.diagnostics.every(item => item.message.includes('[YRC1000micro/SUBSET]')));
 assert.deepEqual(analyzeController('MSG "TM999 MREG#(9999)" \' TL#(99)').diagnostics, []);
 assert.deepEqual(analyzeController('MOVJ LP001 VJ=50 SPDL=0', { languageLevel: 'expanded', installedOptions: ['servo-float'] }).diagnostics, []);
