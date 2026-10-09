@@ -13,7 +13,7 @@ async function readViewerJob(folder,name,previous){
     if(previous?.key===key&&previous.name===name)return previous;
     const text=decodeVarname(await fs.readFile(file)).text,job=parseJob(text,filename);
     if(job.name.toUpperCase()!==String(name).toUpperCase())return {name,error:'Jobname im Dateikopf stimmt nicht mit dem aktiven Job überein.'};
-    return {name,filename,key,text,instructions:job.instructions.map(({line,controllerLine})=>({line,controllerLine}))};
+    return {name,filename,key,text,instructions:job.controllerLines};
   }catch(error){return {name,error:'Jobtext nicht verfügbar: '+error.message};}
 }
 module.exports={readViewerJob};

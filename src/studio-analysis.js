@@ -11,7 +11,7 @@ const normalize = line => line.split(/("(?:""|[^"\r\n])*")/).map((part, i) => i 
 const canonicalPosition = name => name.replace(/^(C|P|BC|EC|BP)(\d+)$/, (_, type, number) => type + Number(number));
 
 function parseJob(text, name = '') {
-  const result = { name: jobNameFromText(text, name), groups: Object.fromEntries(Object.keys(CATEGORIES).map(key => [key, []])), positions: [], calls: [], unresolved: [], instructions: [], tools: [], frames: [] };
+  const result = { name: jobNameFromText(text, name), groups: Object.fromEntries(Object.keys(CATEGORIES).map(key => [key, []])), positions: [], calls: [], unresolved: [], instructions: [], controllerLines: [], tools: [], frames: [] };
   const context = { type: 'UNKNOWN', frame: 'UNKNOWN', tool: null, user: null, configuration: '' };
   let section = '', instructionNumber = 0;
   for (const [index, raw] of text.split(/\r\n|\n|\r/).entries()) {
@@ -40,11 +40,13 @@ function parseJob(text, name = '') {
       continue;
     }
     if (line.startsWith('/') || section !== '//INST') { add('unknown'); continue; }
+    // Controller line numbers include standalone comments in the program body.
+    instructionNumber++;
+    result.controllerLines.push({ line: index + 1, controllerLine: instructionNumber });
     if (line.startsWith("'")) { add('comments'); continue; }
     const comment = commentStart(line); if (comment >= 0) add('comments', line.slice(comment));
     const code = normalize(stripComment(line)); const masked = maskStringsAndComment(line);
     if (!code) continue;
-    instructionNumber++;
     const motion = /^(MOVJ|MOVL|MOVC|MOVS|IMOV)\b/.test(code);
     add(motion ? 'motion' : 'logic', code);
     const targets = [...masked.matchAll(/\b(C|P|BC|EC|BP)(\d+)\b/g)].map(match => canonicalPosition(match[0]));
