@@ -109,10 +109,13 @@ function controllerLayout(lines) {
 // not invent operand grammar or insert/remove separators around operators.
 function codeSpacingEdits(content) {
   if (isCommentOut(content)) return [];
-  // Controller exports may use two ASCII spaces after a SET destination.
-  // Accept and preserve either one or two; other separators stay normalized.
-  const target = /^SET\s/i.test(content) ? tokenize(content).tokens[1] : null;
+  // Preserve confirmed export padding after SET/DIV destinations, after DIV,
+  // and before scientific constants in SET EXPRESS calculations.
+  const tokens = /^(?:SET|DIV)\s/i.test(content) ? tokenize(content).tokens : [];
+  const target = tokens[1];
   const targetEnd = target && variable(target.value) ? target.end : -1;
+  const divEnd = /^DIV$/i.test(tokens[0]?.value || '') ? tokens[0].end : -1;
+  const expression = /^SET$/i.test(tokens[0]?.value || '') && /^EXPRESS$/i.test(tokens[2]?.value || '') ? tokens[2].end : -1;
   const edits = [];
   let quoted = false;
   for (let index = 0; index < content.length; index++) {
@@ -123,7 +126,11 @@ function codeSpacingEdits(content) {
       const start = index;
       while (index + 1 < content.length && /\s/.test(content[index + 1])) index++;
       const end = index + 1;
-      if (start === targetEnd && end < content.length && content.slice(start, end) === '  ') continue;
+      if (end < content.length && content.slice(start, end) === '  ') {
+        const scientificConstant = expression >= 0 && start > expression &&
+          /^[+\-]?(?:\d+(?:\.\d*)?|\.\d+)E[+\-]?\d+(?=\s|[)*/+\-]|$)/i.test(content.slice(end));
+        if (start === targetEnd || start === divEnd || scientificConstant) continue;
+      }
       const value = end === content.length ? '' : ' ';
       if (content.slice(start, end) !== value) edits.push({ start, end, value });
     }
@@ -146,7 +153,7 @@ function formattingDiagnostics(lines) {
       diagnostics.push({ line, start: layout.prefix.length + edit.start, end: layout.prefix.length + edit.end,
         severity: 'warning', code: 'inform-spacing', message: edit.value === '' ?
           'JBI-Formatkonvention: Leerzeichen oder Tabulatoren am Befehlsende entfernen. Mit „Dokument formatieren“ korrigieren.' :
-          'JBI-Formatkonvention: Zwischen Befehl und Argumenten ein Leerzeichen verwenden; nach der SET-Zielvariable sind auch zwei zulässig. Keine Tabulatoren zwischen Argumenten. Mit „Dokument formatieren“ korrigieren.' });
+          'JBI-Formatkonvention: Ein Leerzeichen verwenden; zwei sind nach DIV, nach SET-/DIV-Zielvariablen und vor Exponentialkonstanten in SET EXPRESS zulässig. Keine Tabulatoren zwischen Argumenten. Mit „Dokument formatieren“ korrigieren.' });
     }
   });
   return diagnostics;
