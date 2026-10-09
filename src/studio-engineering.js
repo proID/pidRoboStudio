@@ -6,6 +6,7 @@ const { symbolAddress, symbolWrite, readSymbol } = require('./symbol-values');
 const { writableWatches, prepareWatchWrites } = require('./watch-write');
 const { atomicJson } = require('./studio-project');
 const { randomUUID } = require('node:crypto');
+const {readViewerJob}=require('./viewer-job');
 const {SIGNAL_LAMPS}=require('./robot-signal-lamps');
 const { HsesMonitor, watchList } = require('./hses-monitor');
 const { StudioStore, exportArchive, importArchive, restoreArchiveBaselines } = require('./studio-store');
@@ -58,7 +59,7 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
     const state = get(device); const sample = state.sample?.finished && Date.now() - Date.parse(state.sample.finished) > Math.max(5000, pollInterval(monitorInterval(),1000)*3) ? unknown('Werte veraltet') : state.sample;
     const intervalMs = pollInterval(monitorInterval(), 1000);
     const symbolValues = Object.fromEntries(Object.entries(state.symbolValues || {}).map(([key, value]) => [key, now() - Date.parse(value.at) > Math.max(5000, intervalMs * 3) ? { ...value, quality: 'unknown', reason: 'Wert veraltet' } : value]));
-    return { signalLampDefinitions:SIGNAL_LAMPS, enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, trace: state.trace?.summary(), playback: state.playback, symbolValues, symbolPolling: { enabled: !!state.catalogVisible && !!session(device).connected, count: state.catalogKeys?.length || 0, intervalMs }, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
+    return { signalLampDefinitions:SIGNAL_LAMPS, enabled: state.enabled, watches: state.watches, writableWatches: writableWatches(state.watches, device.profile), writeResult: state.writeResult, sample, activeJob: state.activeJob, trace: state.trace?.summary(), playback: state.playback, symbolValues, symbolPolling: { enabled: !!state.catalogVisible && !!session(device).connected, count: state.catalogKeys?.length || 0, intervalMs }, symbols: state.symbols, inspection: state.inspection, projection: state.projection, baseline: state.baseline, help: state.help, waits: sample.quality === 'unknown' ? [] : state.waits, semantic: state.semantic?.reportId === comparison?.(device.id)?.id ? state.semantic : undefined };
   }
   function cachedPositionValues(device) {
     const state = states.get(device.id);
@@ -111,6 +112,9 @@ function createEngineering({ project, vscode, context, service, session, dirty, 
         value.name = typeof match?.[1] === 'string' ? match[1] : match?.[1]?.name;
       }
       if (!current()) return;
+      const activeJob=await readViewerJob(project.folder(device),result.job?.name,state.activeJob);
+      if (!current()) return;
+      state.activeJob=activeJob;
       state.sample = { ...result, intervalMs, durationMs: Date.now()-start, actualIntervalMs: state.lastStart === undefined ? undefined : start-state.lastStart };
       state.lastStart = start;
       if(result.quality==='unknown')state.next=Date.now()+5000;

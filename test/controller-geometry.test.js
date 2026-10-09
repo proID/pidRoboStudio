@@ -107,6 +107,7 @@ test('base-coordinate magazine zones render without mistaking the coordinate num
 
 test('changing an active device endpoint or folder reloads the viewer and discards its cached geometry',async()=>{
  const vm=require('node:vm'),listeners={},viewers=[],messages=[];
+ const jobStatus=await import('../frontend/viewer-job-status.mjs');
  class Element{
   constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.attributes={};}
   get parentNode(){return this.parent;}
@@ -120,7 +121,7 @@ test('changing an active device endpoint or folder reloads the viewer and discar
  const source=await fs.readFile(path.join(__dirname,'../frontend/robot-viewer.js'),'utf8'),compiled=require('esbuild').transformSync(source,{format:'cjs'}).code;
  const window={addEventListener:(name,fn)=>{const previous=listeners[name];listeners[name]=event=>{previous?.(event);fn(event);};}};
  vm.runInNewContext(compiled+'\nmakeViewer = createFakeViewer;',{
-  require:()=>({}),window,setInterval(){},document:{createElement:tag=>new Element(tag)},
+  require:name=>name==='./viewer-job-status.mjs'?jobStatus:{},window,setInterval(){},document:{createElement:tag=>new Element(tag)},
   createFakeViewer(){const v={jog:new Element('div'),cubeTools:new Element('div'),root:new Element('div'),actions:new Element('div'),projectTools:new Element('div'),overlayTools:new Element('div'),sceneTools:new Element('div'),dispose(){this.disposed=true;},scene(){},live(){},geometry(data){this.geometryData=data;}};viewers.push(v);return v;}
  });
  const device={id:'r',host:'127.0.0.1',port:10040,monitorPort:10041,profile:'yrc1000',folder:'robots/r'},state={root:'project',activeId:'r',devices:[device],robot:{},busy:false},context={tab:'robot',root:new Element('main'),state,send:action=>messages.push(action)};

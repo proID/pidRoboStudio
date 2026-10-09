@@ -138,7 +138,8 @@ test('automatic pose reads discard late replies after hiding the viewer',async t
 
 test('parallel diagnostics retain each robot sample and stopping one robot discards only its late reply',async t=>{
  const {createEngineering}=require('../src/studio-engineering');
- const devices=[{id:'first'},{id:'second'}],project={activeId:'first',device:()=>devices[0],folder:()=>os.tmpdir()};
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'pid-parallel-diagnosis-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const devices=[{id:'first'},{id:'second'}],project={root,activeId:'first',device:()=>devices[0],folder:()=>root};
  const poller=new LivePoller({autoStart:false,now:()=>Number.MAX_SAFE_INTEGER});t.after(()=>poller.dispose());let release,slow=false;
  const engine=createEngineering({project,vscode:{window:{}},session:()=>({connected:true,run:async(_,fn)=>fn()}),poller,publish(){},monitorFactory:d=>({sample:async()=>{const result={quality:'good',values:[],finished:new Date().toISOString(),job:{name:d.id}};if(slow)return new Promise(resolve=>{release=()=>resolve(result);});return result;}})});t.after(()=>engine.dispose());
  engine.setVisible(devices,true);await poller.tick();await poller.tick();
@@ -308,4 +309,26 @@ test('visible polling erases failed values, backs off and recovers without resta
  f.read(async()=>42);f.advance(4000);await f.poller.tick();assert.equal(f.engine.view(f.device).symbolValues.B0.value,42);
  f.engine.setCatalogVisible(f.device,false);await f.poller.tick();assert.deepEqual(f.engine.view(f.device).symbolValues,{});
  f.engine.setCatalogVisible(f.device,true,'variables');f.keys(['B1']);await f.poller.tick();assert.equal(f.engine.view(f.device).symbolValues.B1.value,42);
+});
+
+test('viewer job status follows the selected robot and expires controller data without confusing step and line',async()=>{
+ const {viewerJobStatus}=await import('../frontend/viewer-job-status.mjs');
+ const now=Date.now(),state={activeId:'r1',devices:[{id:'r1',name:'Roboter 1'},{id:'r2',name:'Roboter 2'}],connection:{state:'online'},engineering:{sample:{quality:'good',at:new Date(now).toISOString(),job:{name:'MAIN',step:0,line:12}}}};
+ assert.deepEqual(viewerJobStatus(state,now),{robot:'Roboter 1',name:'MAIN',step:0,line:12,quality:'Live'});
+ assert.equal(viewerJobStatus(state,now+5001).name,'Unbekannt');
+ state.connection.state='offline';assert.equal(viewerJobStatus(state,now).step,'—');
+ state.connection.state='online';state.activeId='r2';state.engineering={sample:{quality:'partial',at:new Date(now).toISOString(),job:{name:'HANDLING',step:7,line:23}}};
+ assert.equal(viewerJobStatus(state,now).robot,'Roboter 2');assert.equal(viewerJobStatus(state,now).step,7);
+ delete state.engineering.sample.job;assert.equal(viewerJobStatus(state,now).name,'Unbekannt');
+ state.engineering.sample.quality='unknown';assert.equal(viewerJobStatus(state,now).quality,'Keine aktuellen Werte');
+});
+
+test('job text marks mapped source lines only for fresh matching controller jobs',async()=>{
+ const {viewerJobText}=await import('../frontend/viewer-job-status.mjs'),now=Date.now();
+ const state={activeId:'r',devices:[{id:'r',name:'R'}],connection:{state:'online'},engineering:{sample:{quality:'good',at:new Date(now).toISOString(),job:{name:'MAIN',line:1,step:99}},activeJob:{name:'MAIN',text:'/JOB',instructions:[{controllerLine:1,line:7}]}}};
+ assert.equal(viewerJobText(state,now).activeLine,7);
+ assert.equal(viewerJobText(state,now+5001).activeLine,undefined);
+ state.engineering.sample.job.line=9;assert.equal(viewerJobText(state,now).activeLine,undefined);
+ state.engineering.sample.job.line=1;state.engineering.sample.job.name='OTHER';assert.equal(viewerJobText(state,now).activeLine,undefined);
+ state.engineering.sample.job.name='MAIN';state.connection.state='offline';assert.equal(viewerJobText(state,now).activeLine,undefined);assert.equal(viewerJobText(state,now).source.text,'/JOB');
 });

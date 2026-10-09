@@ -8,11 +8,13 @@ import {createSceneTools} from './scene-view.js';
 import {createControllerOverlays} from './controller-overlays.js';
 import {createProjectCubes,robotColor} from './project-cubes.js';
 import {createLivePosition} from './live-position.mjs';
+import {viewerJobStatus,viewerJobText} from './viewer-job-status.mjs';
 import {createJogControls} from './jog-controls.js';
 import {createViewerCommands,transformState} from './viewer-mcp.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let sceneData={models:[]},projectSceneData,geometryData,positionsData;
 let context,model,viewer,modelKey,requestKey,formKey,controlForm,liveAt,modelPanel,robotRoot,pulseView,values={},sliders=new Map();
+let jobTextView;
 let scopeRoot,cameraState;const livePositions=new Map();let livePositionScope;
 function updateLivePositions(){if(context?.tab!=='robot')return;if(livePositionScope!==context.state.root){livePositions.clear();livePositionScope=context.state.root;}const items=context.state.liveDevices||[{id:context.state.activeId,robot:context.state.robot}];const ids=new Set();for(const item of items){const host=window.pidEngineering?.positionHost?.(item.id);if(!host)continue;ids.add(item.id);let display=livePositions.get(item.id);if(!display){display=createLivePosition();livePositions.set(item.id,display);}if(display.root.parentNode!==host)host.replaceChildren(display.root);const data=projectSceneData?.robots.find(r=>r.id===item.id);const robot=item.id===context.state.activeId?context.state.robot:item.robot;const matches=data?.model?.id===robot?.model?.id;display.update(robot?.live,matches?data?.model:undefined,item.id===context.state.activeId?geometryData||data?.geometry:data?.geometry);}for(const id of livePositions.keys())if(!ids.has(id))livePositions.delete(id);}
 
@@ -33,7 +35,7 @@ const button=(text,fn)=>{const b=el('button',text);b.onclick=fn;return b;};
 const hint=text=>el('p',text,'hint');
 function robotAction(label,action){const b=button(label,()=>send(action));b.dataset.robotAction=action;return b;}
 function send(action,args={}){context.send(action,args);}
-function dispose(){cameraState=viewer?.camera?.()||cameraState;viewer?.dispose();viewer=undefined;modelPanel=undefined;robotRoot=undefined;pulseView=undefined;sliders.clear();liveAt=undefined;}
+function dispose(){jobTextView=undefined;cameraState=viewer?.camera?.()||cameraState;viewer?.dispose();viewer=undefined;modelPanel=undefined;robotRoot=undefined;pulseView=undefined;sliders.clear();liveAt=undefined;}
 function makeViewer(data){
   let scenery,overlays,projectModels,projectRobots,projectCubes,jog,commands;
   const deviceId=context.state.activeId;let projectFitted=!!cameraState;
@@ -107,13 +109,43 @@ function livePulses(){
   }};
 }
 function fold(title,...content){const details=el('details',undefined,'scene-section');details.append(el('summary',title),...content);return details;}
+function updateJobStatus(){
+  const host=robotRoot?.querySelector('[data-viewer-job]');if(!host)return;
+  jobTextView?.update(context.state);
+  const status=viewerJobStatus(context.state);
+  for(const [key,value] of Object.entries(status)){const node=host.querySelector('[data-job-'+key+']');if(node&&node.textContent!==String(value))node.textContent=String(value);}
+}
+function createJobTextPanel(){
+  const root=el('section',undefined,'viewer-job-panel'),heading=el('div',undefined,'viewer-job-heading'),title=el('h3','Jobtext'),followLabel=el('label','Aktiver Zeile folgen '),follow=el('input'),note=el('p',undefined,'hint'),code=el('div',undefined,'viewer-job-code');
+  follow.type='checkbox';follow.checked=true;followLabel.append(follow);heading.append(title,followLabel);code.tabIndex=0;code.setAttribute('aria-label','Vollständiger Jobtext');root.append(heading,note,code);
+  let key,rows=[],active;
+  function reveal(){if(active&&follow.checked){const top=active.offsetTop;if(top<code.scrollTop||top+active.offsetHeight>code.scrollTop+code.clientHeight)code.scrollTop=Math.max(0,top-code.clientHeight/2);}}
+  follow.onchange=reveal;
+  return {root,update(state){
+    const {source,activeLine}=viewerJobText(state),next=JSON.stringify([state.root,state.activeId,source?.name,source?.key,source?.text,source?.error]);
+    if(next!==key){key=next;active=undefined;rows=[];code.replaceChildren();code.scrollTop=0;
+      title.textContent=source?.name?'Job · '+source.name:'Jobtext';
+      if(typeof source?.text==='string')for(const [index,text]of source.text.split(/\r\n|\n|\r/).entries()){const row=el('div',undefined,'viewer-job-line'),number=el('span',String(index+1),'viewer-job-number'),content=el('code',text||' ');number.setAttribute('aria-hidden','true');row.append(number,content);code.append(row);rows.push(row);}
+    }
+    note.textContent=source?.error||(!source?'Noch kein aktiver Job gelesen.':activeLine===undefined?'Lokale Projektdatei · Keine aktuelle Zeile zugeordnet.':'Lokale Projektdatei · Aktive Controllerzeile markiert.');
+    const nextActive=Number.isInteger(activeLine)?rows[activeLine-1]:undefined;
+    if(nextActive!==active){if(active){active.classList.remove('active');active.removeAttribute('aria-current');}active=nextActive;if(active){active.classList.add('active');active.setAttribute('aria-current','step');reveal();}}
+    code.hidden=!rows.length;
+  }};
+}
 function scenePanel(){
   const panel=el('section',undefined,'engineering-card project-scene');panel.append(el('h3','Anlagenansicht'));
   const data=model||{root:'base',links:['base'],joints:[],assets:{},urdf:'<robot name="scene"><link name="base"/></robot>'};
   viewer=makeViewer(data);
   const setup=fold('Robotermodell einrichten',robotAction('HC20-Modell wählen','robotPreset'),robotAction('URDF importieren','robotImport'),fold('Weitere Modelloptionen',robotAction('Demo-Modell','robotDemo')));
   const projectSettings=fold('Roboter im Projekt & Anlagenmodell',robotAction('STEP-Anlagenmodell hinzufügen','robotProjectSceneImport'),viewer.projectTools,setup);
-  panel.append(viewer.root,viewer.actions,viewer.cubeTools,projectSettings,
+  const job=el('section',undefined,'viewer-job-status');job.dataset.viewerJob='true';job.setAttribute('aria-label','Aktueller Roboter · Job und Schritt');
+  for(const [key,label] of [['robot','Roboter'],['name','Aktiver Job'],['step','Aktiver Schritt'],['line','Controllerzeile'],['quality','Status']]){const cell=el('div'),value=el('strong','—');value.setAttribute('data-job-'+key,'');cell.append(el('span',label),value);job.append(cell);}
+  const settings=fold('Einstellungen · 3D-Viewer');settings.className+=' viewer-settings';settings.dataset.viewerSettings='true';
+  const content=el('div',undefined,'viewer-settings-content');settings.append(content);
+  jobTextView=createJobTextPanel();
+  panel.append(viewer.root,job,jobTextView.root,settings);
+  content.append(viewer.actions,fold('Überwachungsräume',viewer.cubeTools),projectSettings,
     fold('Controllergeometrie · '+(context.state.devices.find(d=>d.id===context.state.activeId)?.name||'Roboter'),viewer.overlayTools),
     fold('Geometrie und Zielpunkte des ausgewählten Roboters',viewer.sceneTools,button('STEP am Roboter hinzufügen',()=>send('robotSceneImport'))));
   if(model){
@@ -121,7 +153,7 @@ function scenePanel(){
   const mapping=el('details');mapping.append(el('summary','Controller-Pulse den URDF-Gelenken zuordnen'));
   const text=el('textarea');text.rows=12;text.setAttribute('aria-label','Pulszuordnung');const template=model.mapping.joints.length?model.mapping:{confirmed:false,group:1,joints:model.joints.filter(j=>j.type!=='fixed'&&!j.mimic).map(j=>({name:j.name,scales:[0,0,0,0,0,0,0,0],offset:0}))};text.value=JSON.stringify(template,null,2);
   const message=el('p');mapping.append(hint('q = Offset + Σ(Faktor × Achspuls). Acht Faktoren je Gelenk in rad/Puls bzw. m/Puls; Offset in rad bzw. m. Werte aus den Roboterdaten übernehmen und Achsreihenfolge/Nullstellung prüfen. confirmed erst danach auf true setzen. Die Matrix unterstützt gekoppelte Achsen.'),text,button('Zuordnung speichern',()=>{try{send('robotMapping',{mapping:JSON.parse(text.value)});}catch(e){message.textContent=e.message;}}),message);
-    offline.append(mapping);panel.append(offline);
+    offline.append(mapping);content.append(offline);
   }
   return panel;
 }
@@ -144,11 +176,12 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
     robotRoot=el('div');pulseView=livePulses();
     const stage=el('div',undefined,'live-robot-layout'),liveHost=el('section',undefined,'live-diagnostics'),liveContent=el('div');liveContent.dataset.robotLive='true';liveHost.append(el('h3','Live-Diagnose'),liveContent);stage.append(liveHost);robotRoot.append(stage);
     const jogFallback=el('div');jogFallback.dataset.robotJogFallback='true';stage.append(jogFallback);
-    try{modelPanel=scenePanel();stage.append(modelPanel);}catch(e){viewer?.dispose();viewer=undefined;robotRoot.append(hint('3D-Ansicht nicht verfügbar: '+e.message));}
+    try{modelPanel=scenePanel();stage.append(modelPanel);modelPanel.querySelector('.viewer-settings-content')?.append(fold('Live-Diagnose und Modellsteuerung',liveHost,jogFallback));}catch(e){viewer?.dispose();viewer=undefined;robotRoot.append(hint('3D-Ansicht nicht verfügbar: '+e.message));}
   }
   robotRoot.className=c.tab==='robot'?'live-robot-view':'robot-scene-view';const host=robotRoot.querySelector('[data-robot-live]');if(host)host.parentNode.hidden=c.tab!=='robot';
-  if(!pulseView.root.parentNode){const toggle=robotAction('Live-Achsen lesen','robotLive');toggle.dataset.liveToggle='true';robotRoot.append(fold('Live-Achsen · Messwerte',hint('Verbundene Roboter werden automatisch gelesen, solange der 3D-Viewer aktiv ist.'),pulseView.root,toggle,robotAction('Pose einmal lesen','robotRead')));}
+  if(!pulseView.root.parentNode){const toggle=robotAction('Live-Achsen lesen','robotLive');toggle.dataset.liveToggle='true';(modelPanel?.querySelector('.viewer-settings-content')||robotRoot).append(fold('Live-Achsen · Messwerte',hint('Verbundene Roboter werden automatisch gelesen, solange der 3D-Viewer aktiv ist.'),pulseView.root,toggle,robotAction('Pose einmal lesen','robotRead')));}
   if(robotRoot.parentNode!==target)target.replaceChildren(robotRoot);
+  updateJobStatus();
   viewer?.project?.(projectSceneData);
   viewer?.scene(sceneData,c.state.engineering?.projection);
   robotRoot.querySelectorAll('[data-robot-action]').forEach(b=>{if(b.dataset.liveToggle){b.dataset.robotAction=c.state.robot?.enabled?'robotStop':'robotLive';b.textContent=c.state.robot?.enabled?'Live anhalten':'Live-Achsen lesen';b.onclick=()=>send(b.dataset.robotAction);}const action=b.dataset.robotAction;b.disabled=action==='robotStop'?!c.state.robot?.enabled:!!c.state.busy||(['robotRead','robotLive','robotGeometryRead'].includes(action)&&c.state.connection?.state!=='online');});
@@ -160,7 +193,7 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
   if(!requestKey&&!c.state.busy){requestKey=key;send('robotLoad');}
 }
 window.addEventListener('message',event=>{const m=event.data;if(m.type==='robotPositionConverted'){const pending=conversions.get(m.requestId);if(pending){clearTimeout(pending.timer);conversions.delete(m.requestId);if(m.deviceId!==context?.state.activeId||m.root!==context?.state.root)pending.reject(new Error('Geräteauswahl geändert.'));else if(m.error)pending.reject(new Error(m.error));else pending.resolve(m.item);}return;}if(m.type==='robotPositions'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){positionsData={items:m.positions,error:m.error};render(context);return;}if(m.type==='robotProjectScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){projectSceneData=m.scene;render(context);return;}if(m.type==='robotGeometry'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){geometryData=m.geometry;const item=projectSceneData?.robots.find(r=>r.id===m.deviceId);if(item)item.geometry=m.geometry;render(context);return;}if(m.type==='robotScene'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){sceneData=m.scene;render(context);return;}if(m.type==='robotModel'&&context&&m.deviceId===context.state.activeId&&m.root===context.state.root){dispose();model=m.model;values=savedPose(model);render(context);}});
-setInterval(()=>{if(['robot','positions'].includes(context?.tab)){const sample=context.state.robot?.live||{quality:'unknown'};viewer?.live(sample);viewer?.geometry(geometryData,sample);pulseView?.update(sample,context.state.robot?.enabled);updateLivePositions();}},1000);
+setInterval(()=>{if(['robot','positions'].includes(context?.tab)){updateJobStatus();const sample=context.state.robot?.live||{quality:'unknown'};viewer?.live(sample);viewer?.geometry(geometryData,sample);pulseView?.update(sample,context.state.robot?.enabled);updateLivePositions();}},1000);
 window.addEventListener('beforeunload',dispose);
 window.addEventListener('message',event=>{
   const m=event.data;if(m?.type!=='viewerRequest')return;

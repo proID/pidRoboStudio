@@ -241,3 +241,16 @@ test('signal reads map bits and groups while preserving read-only boundaries',as
  assert.throws(()=>symbolWrite('OT#(1)','1'),/lesbar/);assert.throws(()=>symbolWrite('IO[2957]','1'),/Bereich/);
  assert.equal(symbolCapabilities('EXIN#(1)').readable,false);
 });
+
+test('viewer loads the whole robot-local job and refreshes changed files without cross-robot fallback',async t=>{
+ const {readViewerJob}=require('../src/viewer-job');const {root,project,service}=await fixture(t);
+ const text="/JOB\r\n//NAME MAIN\r\n//INST\r\nNOP\r\n'Comment\r\n\r\nSET I000 42\r\nEND\r\n";
+ const file=(await localFiles(project.folder())).get('MAIN.JBI');await fs.writeFile(file,text);
+ const first=await readViewerJob(project.folder(),'MAIN');assert.equal(first.text,text);assert.deepEqual(first.instructions,[{line:4,controllerLine:0},{line:7,controllerLine:1},{line:8,controllerLine:2}]);
+ assert.equal(await readViewerJob(project.folder(),'MAIN',first),first);
+ await fs.writeFile(file,text.replace('42','123'));assert.match((await readViewerJob(project.folder(),'MAIN',first)).text,/123/);
+ const other=path.join(root,'other');await fs.mkdir(other);assert.match((await readViewerJob(other,'MAIN',first)).error,/nicht vorhanden/);
+ assert.equal((await readViewerJob(project.folder(),'../MAIN')).text,undefined);
+ const engine=createEngineering({project,vscode:{window:{}},service:()=>service,session:()=>({connected:true,run:async(_,task)=>task({})}),publish(){},busy:()=>true,requireOnline(){},monitorFactory:()=>({sample:async()=>({quality:'good',at:new Date().toISOString(),values:[],job:{name:'MAIN',line:1,step:2}})})});t.after(()=>engine.dispose());
+ await engine.handle({action:'monitorRead'},project.device());assert.match(engine.view(project.device()).activeJob.text,/123/);
+});

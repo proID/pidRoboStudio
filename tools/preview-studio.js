@@ -79,6 +79,12 @@ function readDemoSymbols() {
   window.dispatchEvent(new MessageEvent('message',{data:{type:'state',state:structuredClone(demo)}}));
 }
 setInterval(readDemoSymbols,1000);
+if (${process.argv.includes('--job-text')}) setInterval(()=>{
+  const sources=${JSON.stringify(Object.fromEntries(['MAIN','PATH'].map(name=>{const text=demoFiles().get(name+'.JBI').toString();return [name,{name,filename:name+'.JBI',key:name,text,instructions:parseJob(text,name+'.JBI').instructions}];})))};
+  for(const item of demo.liveDevices){const name=item.id==='r1'?'MAIN':'PATH';item.engineering.activeJob=sources[name];item.engineering.sample={quality:'good',at:new Date().toISOString(),job:{name,line:2,step:2},values:[]};}
+  demo.engineering=demo.liveDevices.find(item=>item.id===demo.activeId).engineering;
+  window.dispatchEvent(new MessageEvent('message',{data:{type:'state',state:JSON.parse(JSON.stringify(demo))}}));
+},1000);
 window.previewMessages = []; function acquireVsCodeApi() { return { getState: () => JSON.parse(sessionStorage.getItem('studioUiState') || '{}'), setState: state => sessionStorage.setItem('studioUiState', JSON.stringify(state)), postMessage: message => {
   window.previewMessages.push(message);
   if(message.action==='robotCubeVisibility')demoProjectScene.robots.find(r=>r.id===message.id).geometry.settings.cubes=message.visible;

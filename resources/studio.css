@@ -317,3 +317,25 @@ footer{min-height:26px;padding:5px 12px;font-size:11px;color:var(--muted);positi
 .signal-lamp.on { background:#48df80; border-color:#48df80; box-shadow:0 0 4px #48df8070; }
 .signal-lamp.off { background:#303b45; }
 .signal-lamp.unknown { background:transparent; border-style:dotted; color:var(--muted); font-size:8px; text-align:center; line-height:8px; }
+
+/* Viewer settings stay together below the active controller's job. */
+.viewer-job-status { display:flex; flex-wrap:wrap; gap:12px 28px; padding:12px 14px; margin:0 0 12px; background:var(--panel); border:1px solid var(--border); border-radius:8px; }
+.viewer-job-status>div { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.viewer-job-status span { color:var(--muted); font-size:11px; }
+.viewer-job-status strong { font-size:13px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.viewer-settings { border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.viewer-settings>summary { padding:12px 14px; cursor:pointer; font-weight:600; }
+.viewer-settings[open]>summary { border-bottom:1px solid var(--border); }
+.viewer-settings-content { padding:12px 14px; max-height:45vh; overflow:auto; scrollbar-gutter:stable; }
+.viewer-settings-content>.scene-section { margin:8px 0; }
+
+.viewer-job-panel { margin:0 0 12px; border:1px solid var(--border); border-radius:8px; padding:12px; min-width:0; }
+.viewer-job-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.viewer-job-heading h3 { margin:0; }
+.viewer-job-heading label { font-size:12px; display:flex; align-items:center; gap:6px; }
+.viewer-job-code { position:relative; max-height:340px; overflow:auto; background:var(--bg); border:1px solid var(--border); border-radius:4px; padding:6px 0; font:12px/1.7 Consolas,monospace; }
+.viewer-job-line { display:flex; min-width:100%; width:max-content; border-left:3px solid transparent; }
+.viewer-job-line code { white-space:pre; padding-right:16px; font:inherit; }
+.viewer-job-number { display:inline-block; width:5em; flex:none; text-align:right; padding-right:14px; color:var(--muted); user-select:none; }
+.viewer-job-line.active { background:var(--selection); border-left-color:var(--accent); color:var(--fg); font-weight:bold; }
+.viewer-job-line.active .viewer-job-number { color:var(--accent); }
