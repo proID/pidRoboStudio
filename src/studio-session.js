@@ -5,14 +5,43 @@ const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { HsesClient } = require('./hses-client');
 
-async function endpointLock(host, port) {
-  const lockPort = 49152 + crypto.createHash('sha256').update(`${host}:${port}`).digest().readUInt16LE(0) % 16384;
+async function listenLock(address) {
   const server = net.createServer(socket => socket.destroy());
   await new Promise((resolve, reject) => {
-    server.once('error', () => reject(new Error('Dieses Roboterziel wird bereits in einem anderen Fenster verwendet oder sein lokaler Sperrport ist belegt.')));
-    server.listen({ host: '127.0.0.1', port: lockPort, exclusive: true }, resolve);
+    server.once('error', reject);
+    server.listen(address, resolve);
   });
   return () => new Promise(resolve => server.close(resolve));
+}
+
+async function endpointLock(host, port) {
+  const hash = crypto.createHash('sha256').update(`${host}:${port}`).digest();
+  const lockPort = 49152 + hash.readUInt16LE(0) % 16384;
+  let unlockPipe;
+  try {
+    // Named pipes are independent of Windows' excluded TCP port ranges and
+    // are released by the OS even when the owning process crashes.
+    if (process.platform === 'win32') {
+      unlockPipe = await listenLock({ path: `\\\\.\\pipe\\pidrobostudio-endpoint-${hash.toString('hex')}`, exclusive: true });
+    }
+    let unlockTcp;
+    try {
+      // Retain coordination with older app versions where TCP is available.
+      unlockTcp = await listenLock({ host: '127.0.0.1', port: lockPort, exclusive: true });
+    } catch (error) {
+      if (!unlockPipe || error.code !== 'EACCES') throw error;
+    }
+    return async () => {
+      try { if (unlockTcp) await unlockTcp(); }
+      finally { if (unlockPipe) await unlockPipe(); }
+    };
+  } catch (error) {
+    if (unlockPipe) await unlockPipe();
+    const message = error.code === 'EADDRINUSE'
+      ? 'Dieses Roboterziel wird bereits in einem anderen Fenster verwendet oder sein lokaler Sperrport ist belegt.'
+      : `Lokale Verbindungssperre konnte nicht eingerichtet werden (${error.code || error.message}).`;
+    throw new Error(message, { cause: error });
+  }
 }
 
 class RobotSession extends EventEmitter {

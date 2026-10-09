@@ -630,6 +630,45 @@ test('session cancellation, stale status, disconnect and window endpoint locks',
   const again = await endpointLock('127.0.0.2', 10441); await again(); session.dispose();
 });
 
+test('Windows endpoint lock survives excluded TCP ports while excluding other windows', { skip: process.platform !== 'win32' }, async t => {
+  const net = require('node:net');
+  const listen = net.Server.prototype.listen;
+  t.mock.method(net.Server.prototype, 'listen', function (options, ...args) {
+    if (options.port) {
+      process.nextTick(() => this.emit('error', Object.assign(new Error('Excluded port'), { code: 'EACCES' })));
+      return this;
+    }
+    return listen.call(this, options, ...args);
+  });
+  const unlock = await endpointLock('192.0.2.82', 10041);
+  try {
+    await assert.rejects(endpointLock('192.0.2.82', 10041), /anderen Fenster/);
+    const other = await endpointLock('192.0.2.90', 10041);
+    await other();
+  } finally { await unlock(); }
+  const again = await endpointLock('192.0.2.82', 10041);
+  await again();
+});
+
+test('Windows endpoint lock preserves legacy TCP conflicts and releases its pipe on failure', { skip: process.platform !== 'win32' }, async t => {
+  const net = require('node:net');
+  const listen = net.Server.prototype.listen;
+  let tcpError = 'EADDRINUSE';
+  t.mock.method(net.Server.prototype, 'listen', function (options, ...args) {
+    if (options.port) {
+      process.nextTick(() => this.emit('error', Object.assign(new Error(tcpError), { code: tcpError })));
+      return this;
+    }
+    return listen.call(this, options, ...args);
+  });
+  await assert.rejects(endpointLock('192.0.2.83', 10041), /anderen Fenster/);
+  tcpError = 'EMFILE';
+  await assert.rejects(endpointLock('192.0.2.83', 10041), /EMFILE/);
+  tcpError = 'EACCES';
+  const unlock = await endpointLock('192.0.2.83', 10041);
+  await unlock();
+});
+
 test('cancelled transfers preserve reachability without refreshing stale evidence', async t => {
   const session = new RobotSession(device, () => ({ list: async () => [] }), async () => async () => {});
   t.after(() => session.dispose());
