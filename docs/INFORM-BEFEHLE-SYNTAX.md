@@ -1510,3 +1510,17 @@ Für konkrete Jobs sind Controllerprofil, Sprachstufe, Jobgruppen und installier
 [p354]: https://www.motoman.com/getmedia/786c64c3-7824-4153-8f51-343e07f8a549/181276-1CD#page=354
 [p356]: https://www.motoman.com/getmedia/786c64c3-7824-4153-8f51-343e07f8a549/181276-1CD#page=356
 [p357]: https://www.motoman.com/getmedia/786c64c3-7824-4153-8f51-343e07f8a549/181276-1CD#page=357
+
+## Ergänzung: Interrupt und Stoßerkennung
+
+Diese Befehle stammen aus ergänzenden Yaskawa-Handbüchern, nicht aus dem Grundkatalog 181276-1CD.
+
+| Befehl | Geprüfte Syntax |
+| --- | --- |
+| EI / DI | `EI [LEVEL=0..255\|Bnnn\|LBnnn]`, entsprechend `DI`; auch `LEVEL= 1` |
+| SHCKSET | `SHCKSET [Rn\|STn] SSL#(1..7) [AXIS1=1..500 ... AXIS8=1..500]` |
+| SHCKRST | `SHCKRST [Rn\|STn]` |
+
+LEVEL ist eine Bitmaske für die Interrupt-Ebenen 0 bis 7. Ohne LEVEL werden alle Ebenen angesprochen; 0 ändert nichts. Quelle: [178676-1CD, Abschnitt 7, PDF-Seite 26](https://www.motoman.com/getmedia/7776BFA3-CE1D-485D-A83E-125660006438/178676-1CD#page=26).
+
+SHCKSET wählt eine Stoßerkennungsdatei und optional einzelne Achswerte; SHCKRST stellt den Standard wieder her. Gruppen und vorhandene Achsen hängen von der Konfiguration ab. Quelle: [Yaskawa Instructions, Abschnitt 8.7.2.5](https://knowledge.motoman.com/hc/en-us/articles/38146134421010-YRC1000-INSTRUCTIONS-R39). R1 bezeichnet hier eine Gruppe und wird nicht als R-Variable formatiert oder umverdrahtet. Die vom Nutzer gelieferten Beispiele werden unverändert als Regressionen geprüft.

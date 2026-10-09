@@ -31,6 +31,9 @@ for (const test of comparisons.cases) {
 // Independent manual examples and boundary forms: exercise every operand grammar,
 // including alternatives not present in the original failure-oriented comparison.
 const valid = [
+  'EI', 'DI', 'EI LEVEL= 1', 'DI LEVEL=1', 'EI LEVEL=0', 'DI LEVEL=255',
+  'EI LEVEL=B001', 'DI LEVEL=LB001', 'SHCKSET SSL#(1)', 'SHCKRST',
+  'SHCKSET R1 SSL#(7) AXIS1=1 AXIS8=500', 'SHCKSET ST3 SSL#(2) AXIS2= 100', 'SHCKRST R1', 'SHCKRST ST3',
   'DOUT OT#(4096) INVERT', 'DOUT OGH#(2) 15', 'DOUT OGU#(1) LD000',
   'DIN LB000 SOUT#(1)', 'DIN D000 IGU#(1)', 'PULSE OT#(1)', 'PULSE OG#(1) 255 T=LI000',
   'ANTOUT AT#(1) ON ANT=-0.100', 'ANTOUT AG#(1) LB000 ANTDIS=LI000',
@@ -84,6 +87,10 @@ const valid = [
   'NOP', 'ADVINIT', 'ADVSTOP', 'CLS', 'CWAIT'
 ];
 const covered = new Set();
+assert.equal(format('SHCKSET R1 SSL#(1)\nSHCKRST R1\n'), 'SHCKSET R1 SSL#(1)\r\nSHCKRST R1\r\n');
+assert.deepEqual(require('../src/symbol-map').findVariables('SHCKSET R1 SSL#(1)'), []);
+assert.deepEqual(require('../src/symbol-map').findVariables('SHCKRST R1'), []);
+assert.equal(require('../src/symbol-map').findVariables('SET R1 1')[0].variable, 'R1');
 for (const body of valid) {
   const text = job(body);
   assert.deepEqual(errors(text), [], body);
@@ -94,6 +101,11 @@ for (const body of valid) {
 for (const command of Object.keys(rules)) assert.ok(covered.has(command), `Missing independent positive example: ${command}`);
 
 const invalid = [
+  'EI LEVEL 1', 'DI LEVEL=', 'EI LEVEL=256', 'DI LEVEL=-1', 'EI LEVEL=1.5',
+  'EI LEVEL=I001', 'DI LEVEL=ON', 'EI LEVEL=1 LEVEL=2', 'DI EXTRA',
+  'SHCKSET', 'SHCKSET SSL#(0)', 'SHCKSET SSL#(8)', 'SHCKSET SSL(1)',
+  'SHCKSET SSL#(1) AXIS1=0', 'SHCKSET SSL#(1) AXIS8=501', 'SHCKSET SSL#(1) AXIS9=100',
+  'SHCKSET SSL#(1) AXIS1=50 AXIS1=60', 'SHCKRST SSL#(1)', 'SHCKRST R0', 'SHCKRST R1 R2',
   'SET B000 256', 'SET I000 32768', 'SET D000 1.5', 'SET S000 I000', 'SET P000 BP000',
   'SET D000 (D001+)2', 'SET D000 BANANE', 'SET D000 D001 D002',
   'DOUT OT#(0) ON', 'DOUT OT#(1) 2', 'DOUT OG#(1) 256', 'DIN D000 IN#(1)',
@@ -158,7 +170,7 @@ for (const body of ['DOUT', 'PAUSE IF B000 1', 'NOT B000', 'MOVJ P001 VJ=20 TRAP
   assert.ok(buildDocumentationProject(files, new Map()).diagnostics.some(d => d.severity === 'error'), body);
   for (const profile of ['yrc1000', 'yrc1000micro']) assert.throws(() => preflight('CHECK.JBI', Buffer.from(text), { ...options, profile }));
 }
-for (const word of ['LOW', 'HIGH', 'IGH#', 'SOUT#', 'DIALSB', 'KIND', 'FREQ', 'FUNC', 'PRM1']) {
+for (const word of ['LOW', 'HIGH', 'IGH#', 'SOUT#', 'DIALSB', 'KIND', 'FREQ', 'FUNC', 'PRM1', 'LEVEL', 'SSL#']) {
   assert.ok(completionEntries('SETREG ').some(entry => entry.word === word));
   assert.ok(!completionEntries('').some(entry => entry.word === word));
 }

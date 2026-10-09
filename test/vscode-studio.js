@@ -101,6 +101,29 @@ async function run() {
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     await fs.unlink(kbUri.fsPath);
     checks.push('Knowledge Base commands, version-aware help and inert COMM comments work in the editor');
+    const interruptUri = vscode.Uri.file(path.join(robotOne, 'INTERRUPT.JBI'));
+    await fs.writeFile(interruptUri.fsPath, '/JOB\n//NAME INTERRUPT\n//INST\nNOP\nEI LEVEL= 1\nDI LEVEL= 1\nSHCKSET SSL#(1)\nSHCKRST\nEND\n');
+    const interruptDocument = await vscode.workspace.openTextDocument(interruptUri);
+    await vscode.window.showTextDocument(interruptDocument);
+    const interruptCompletions = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', interruptUri, new vscode.Position(4, 0));
+    for (const word of ['EI', 'DI', 'SHCKSET', 'SHCKRST']) {
+      const item = interruptCompletions.items.find(entry => entry.label === word);
+      assert.ok(item, word);
+      assert.match(item.documentation.value, /knowledge\.motoman\.com/);
+    }
+    assert.deepEqual(vscode.languages.getDiagnostics(interruptUri), []);
+    const invalidLevel = new vscode.WorkspaceEdit();
+    invalidLevel.replace(interruptUri, new vscode.Range(4, 0, 4, interruptDocument.lineAt(4).text.length), 'EI LEVEL=256');
+    assert.ok(await vscode.workspace.applyEdit(invalidLevel));
+    const interruptDeadline = Date.now() + 5000;
+    const interruptErrors = () => vscode.languages.getDiagnostics(interruptUri).filter(item => item.code === 'inform-operand-syntax');
+    while (!interruptErrors().length && Date.now() < interruptDeadline) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(interruptErrors().length, 1);
+    assert.match(interruptErrors()[0].message, /178676-1CD/);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await fs.unlink(interruptUri.fsPath);
+    checks.push('EI, DI, SHCKSET and SHCKRST support documented operands, completions and source help');
     const systemUri = vscode.Uri.file(path.join(robotOne, 'BACKGROUND.JBI'));
     await fs.writeFile(systemUri.fsPath, '/JOB\n//NAME BACKGROUND\n//INST\n///ATTR SC,RW,SY\nNOP\nDELAY 50\nEND\n');
     const systemDocument = await vscode.workspace.openTextDocument(systemUri);
@@ -228,6 +251,7 @@ async function run() {
       assert.ok(item.documentation.value.includes('Yaskawa-Job'), name);
       assert.ok(!item.documentation.value.includes('undefined'), name);
     }
+    await replaceSyntax('OPTON FUNC=203 PRM1=1');
     const optionHover = await vscode.commands.executeCommand('vscode.executeHoverProvider', syntaxUri, new vscode.Position(4, 2));
     assert.ok(optionHover.some(hover => hover.contents.some(content => content.value.includes('FUNC=203 PRM1=1'))));
     checks.push('controller CALL constants, SET spacing and OPTON/OPTOF exports have no editor errors or warnings; option completion and hover show job evidence');

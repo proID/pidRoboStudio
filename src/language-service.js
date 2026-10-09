@@ -51,9 +51,12 @@ function formatControllerVariables(line) {
   }
   masked = masked.padEnd(line.length, ' ');
   const replacements = [];
+  const shockGroup = /^\s*SHCK(?:SET|RST)\s+(R\d+)(?=\s|$)/i.exec(masked);
+  const shockGroupStart = shockGroup ? shockGroup[0].length - shockGroup[1].length : -1;
   DIRECT_VARIABLE.lastIndex = 0;
   for (const match of masked.matchAll(DIRECT_VARIABLE)) {
     const start = match.index;
+    if (start === shockGroupStart) continue;
     const prefix = match[1];
     if (masked.slice(Math.max(0, start - 4), start).toUpperCase() === 'JOB:' || masked[start - 1] === '*') continue;
     const width = 3;

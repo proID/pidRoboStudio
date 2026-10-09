@@ -171,7 +171,7 @@ for (const word of commandWords) {
 // Explicit regressions for the broad UDL's option commands and plausible typos.
 const unsupported = ['ARCON', 'ARCOF', 'SETTOOL', 'GETTOOL', 'MAKEPOS', 'PSTART', 'PWAIT',
   'SPEEDON', 'SPEEDOF', 'FLOATON', 'TCPON', 'LOADJ', 'SAVEJ', 'INPUTB', 'ANDIF', 'ORIF',
-  'EI', 'DI', 'SHCKSET', 'SHCKRST', 'OPTONX', 'OPTOFX', 'DELAY', 'COMM_EXTRA', 'COMMON', 'COMM#', 'SETLOADX',
+  'EIX', 'DIX', 'SHCKSETX', 'SHCKRSTX', 'OPTONX', 'OPTOFX', 'DELAY', 'COMM_EXTRA', 'COMMON', 'COMM#', 'SETLOADX',
   'MOVX', '+MOVX', '+REFP', 'CHR', 'MID', 'CAT', 'MOVJ_EXTRA', 'MOVJ#', 'MOVJ$', '123BAD'];
 for (const word of unsupported) {
   for (const prefix of ['', '  ', '  MO', 'MOVJ P000 ', 'SET I000 ']) {

@@ -114,9 +114,12 @@ function maskStringsAndComment(line) {
 
 function findVariables(line) {
   const code = maskStringsAndComment(line);
+  const shockGroup = /^\s*SHCK(?:SET|RST)\s+(R\d+)(?=\s|$)/i.exec(code);
+  const shockGroupStart = shockGroup ? shockGroup[0].length - shockGroup[1].length : -1;
   const results = [];
   VARIABLE_SCAN.lastIndex = 0;
   for (const match of code.matchAll(VARIABLE_SCAN)) {
+    if (match.index === shockGroupStart) continue;
     results.push({ text: line.slice(match.index, match.index + match[0].length), variable: canonicalVariable(match[0]), start: match.index, end: match.index + match[0].length });
   }
   return results;

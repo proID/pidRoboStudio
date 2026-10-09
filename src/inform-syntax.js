@@ -2,7 +2,7 @@
 
 const t = require('./inform-operands');
 const { validateCondition } = require('./inform-condition');
-const { manualPages } = require('../resources/inform-keywords.json');
+const { manualPages, supplementalSources } = require('../resources/inform-keywords.json');
 const literal = words => value => words.split(' ').includes(t.upper(value));
 const addr = names => value => t.address(value, names);
 const tag = (name, predicate) => value => t.tag(value, name, predicate);
@@ -62,6 +62,22 @@ rule('ANTOUT', 'ANTOUT AT#(...) ON|OFF [ANT=Zeit|ANTDIS=Abstand] / ANTOUT AG#(..
   return sequence(a, addr('AT'), literal('ON OFF'), ant) || sequence(a, addr('AG'), t.byte, ant);
 });
 rule('TIMER', 'TIMER T=0.001..65.535|I|LI', a => sequence(a, timetag));
+rule('EI DI', '$CMD [LEVEL=0..255|Bnnn|LBnnn]', a =>
+  sequence(a, optional(tag('LEVEL', v => t.integer(v, 0, 255) || /^(?:B|LB)\d+$/i.test(v)))));
+// Group availability depends on the controller configuration; only check shape.
+const shockGroup = v => /^(?:R|ST)[1-9]\d*$/i.test(v);
+rule('SHCKRST', 'SHCKRST [Rn|STn]', a => sequence(a, optional(shockGroup)));
+rule('SHCKSET', 'SHCKSET [Rn|STn] SSL#(1..7) [AXIS1=1..500 ... AXIS8=1..500]', a => {
+  let i = shockGroup(a[0] || '') ? 1 : 0;
+  if (!/^SSL#\([1-7]\)$/i.test(t.compact(a[i++]))) return false;
+  const seen = new Set();
+  for (; i < a.length; i++) {
+    const axis = /^AXIS([1-8])=(.+)$/i.exec(a[i]);
+    if (!axis || seen.has(axis[1]) || !t.integer(axis[2], 1, 500)) return false;
+    seen.add(axis[1]);
+  }
+  return true;
+});
 rule('MSG', 'MSG "Text"|S|LS', a => sequence(a, t.text));
 rule('INPUT', 'INPUT B|I|D|R', a => sequence(a, v => t.variable(v, 'B I D R')));
 rule('PRINT', 'PRINT ["Formattext"] [numerische oder Zeichenkettenvariable]', a => sequence(a, optional(t.string), optional(either(t.nvar, t.svar))));
@@ -258,8 +274,9 @@ function instructionSyntax(line) {
   // Do not impose guessed grammars on custom or supplemental command names.
   if (!rules[command]) return null;
   const parsed = t.tokenize(line);
+  const source = supplementalSources[command]?.syntaxReference || `181276-1CD, PDF-S. ${manualPages[command]}`;
   const fail = (message, token) => ({ start: token?.start ?? parsed.tokens[0]?.start ?? 0,
-    end: token?.end ?? Math.max(1, line.length), message: `${command}: ${message} (181276-1CD, PDF-S. ${manualPages[command]})`,
+    end: token?.end ?? Math.max(1, line.length), message: `${command}: ${message} (${source})`,
     severity: 'error', code: 'inform-operand-syntax', manualPage: manualPages[command] });
   if (parsed.error) return fail(parsed.error.message, parsed.error);
   let args = parsed.tokens.slice(1);
