@@ -109,9 +109,9 @@ function controllerLayout(lines) {
 // not invent operand grammar or insert/remove separators around operators.
 function codeSpacingEdits(content) {
   if (isCommentOut(content)) return [];
-  // Preserve confirmed export padding after SET/DIV destinations, after DIV,
+  // Preserve confirmed export padding after SET/MUL/DIV destinations, after DIV,
   // and before scientific constants in SET EXPRESS calculations.
-  const tokens = /^(?:SET|DIV)\s/i.test(content) ? tokenize(content).tokens : [];
+  const tokens = /^(?:SET|MUL|DIV)\s/i.test(content) ? tokenize(content).tokens : [];
   const target = tokens[1];
   const targetEnd = target && variable(target.value) ? target.end : -1;
   const divEnd = /^DIV$/i.test(tokens[0]?.value || '') ? tokens[0].end : -1;
@@ -153,7 +153,7 @@ function formattingDiagnostics(lines) {
       diagnostics.push({ line, start: layout.prefix.length + edit.start, end: layout.prefix.length + edit.end,
         severity: 'warning', code: 'inform-spacing', message: edit.value === '' ?
           'JBI-Formatkonvention: Leerzeichen oder Tabulatoren am Befehlsende entfernen. Mit „Dokument formatieren“ korrigieren.' :
-          'JBI-Formatkonvention: Ein Leerzeichen verwenden; zwei sind nach DIV, nach SET-/DIV-Zielvariablen und vor Exponentialkonstanten in SET EXPRESS zulässig. Keine Tabulatoren zwischen Argumenten. Mit „Dokument formatieren“ korrigieren.' });
+          'JBI-Formatkonvention: Ein Leerzeichen verwenden; zwei sind nach DIV, nach SET-/MUL-/DIV-Zielvariablen und vor Exponentialkonstanten in SET EXPRESS zulässig. Keine Tabulatoren zwischen Argumenten. Mit „Dokument formatieren“ korrigieren.' });
     }
   });
   return diagnostics;

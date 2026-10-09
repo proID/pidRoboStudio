@@ -399,7 +399,8 @@ for (const eol of ['\n', '\r\n']) {
   for (const line of ['SET D140  EXPRESS D140 * 1000', 'SET D140 EXPRESS D140 * 1000',
     'SET D140  1', 'SET LD000  1', 'SET D[I000]  1', 'SET S000  "two  spaces"', 'set d140  1',
     'SET LI020  EXPRESS ( LI020 - 10000 ) *  1.000000E-01',
-    'DIV  LI020 10', 'DIV LI020  10', 'DIV  LI020  10', 'div  li020  10']) {
+    'DIV  LI020 10', 'DIV LI020  10', 'DIV  LI020  10', 'div  li020  10',
+    'MUL LR000  1.000000E+03', 'MUL LR000 1.000000E+03', 'mul lr000  1.000000e+03']) {
     assert.deepEqual(formatWarnings(line + eol), [], line);
     assert.equal(format(line + eol), line + '\r\n', line);
   }
@@ -407,6 +408,7 @@ for (const eol of ['\n', '\r\n']) {
 for (const line of ['SET  D140  1', 'SET D140   1', 'SET D140\t1', 'SET D140  1  ',
   'ADD D140  1', 'SETX D140  1', 'SET D140  EXPRESS D140  * 1000',
   'DIV   LI020 10', 'DIV\tLI020 10', 'DIV LI020   10', 'DIVX  LI020 10',
+  'MUL  LR000 1.000000E+03', 'MUL LR000   1.000000E+03', 'MUL LR000\t1.000000E+03', 'MULX LR000  1.000000E+03',
   'SET LI020  EXPRESS LI020 *   1.000000E-01', 'SET LI020  EXPRESS LI020 *\t1.000000E-01']) {
   assert.ok(formatWarnings(line + '\n').length, line);
   assert.deepEqual(formatWarnings(format(line + '\n')), [], line);
