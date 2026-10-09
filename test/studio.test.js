@@ -630,6 +630,50 @@ test('session cancellation, stale status, disconnect and window endpoint locks',
   const again = await endpointLock('127.0.0.2', 10441); await again(); session.dispose();
 });
 
+test('cancelled transfers preserve reachability without refreshing stale evidence', async t => {
+  const session = new RobotSession(device, () => ({ list: async () => [] }), async () => async () => {});
+  t.after(() => session.dispose());
+  await session.connect();
+  for (const stale of [false, true]) {
+    if (stale) session.lastSeen = '2000-01-01T00:00:00Z';
+    const lastSeen = session.lastSeen;
+    let started;
+    const ready = new Promise(resolve => { started = resolve; });
+    const transfer = session.run('Datei senden', (_, signal) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('Aktion abgebrochen.')), { once: true });
+      started();
+    }));
+    await ready;
+    session.cancel();
+    await assert.rejects(transfer, /abgebrochen/);
+    assert.equal(session.snapshot().state, stale ? 'unknown' : 'online');
+    assert.equal(session.lastSeen, lastSeen);
+    assert.equal(session.connected, true);
+    assert.equal(session.busy, false);
+    assert.equal(session.operation, '');
+    assert.match(session.error, /abgebrochen/);
+  }
+});
+
+test('controller rejections confirm reachability but transport errors do not', async t => {
+  const rejection = Object.assign(new Error('Dateitransfer abgewiesen'), { controller: true });
+  const session = new RobotSession(device, () => ({ list: async () => { throw rejection; } }), async () => async () => {});
+  t.after(() => session.dispose());
+  await assert.rejects(session.connect(), error => error === rejection);
+  assert.equal(session.snapshot().state, 'online');
+  session.lastSeen = '2000-01-01T00:00:00Z';
+  await assert.rejects(session.run('Datei senden', async () => { throw rejection; }), error => error === rejection);
+  assert.equal(session.snapshot().state, 'online');
+  assert.equal(session.error, rejection.message);
+  const lastSeen = session.lastSeen;
+  await assert.rejects(session.run('Datei senden', async () => { throw new Error('HSES-Zeitüberschreitung'); }), /Zeitüberschreitung/);
+  assert.equal(session.snapshot().state, 'unknown');
+  assert.equal(session.lastSeen, lastSeen);
+  await assert.rejects(session.run('Datei senden', async () => { session.disconnect(); throw rejection; }), error => error === rejection);
+  assert.equal(session.snapshot().state, 'offline');
+  assert.equal(session.connected, false);
+});
+
 test('comparison preserves raw bytes and originals, records one-sided files', async t => {
   const { project, service, client, remote, writes } = await fixture(t);
   const local = path.join(project.folder(), 'TEST.JBI'); await fs.writeFile(local, job(2));

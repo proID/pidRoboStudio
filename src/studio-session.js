@@ -38,7 +38,13 @@ class RobotSession extends EventEmitter {
       return result;
     } catch (error) {
       this.error = error.message;
-      this.state = this.connected ? 'unknown' : 'offline';
+      // Cancelling an operation says nothing about reachability; a controller
+      // rejection is still a response from the connected endpoint.
+      if (!this.connected) this.state = 'offline';
+      else if (!controller.signal.aborted) {
+        if (error.controller) { this.lastSeen = new Date().toISOString(); this.state = 'online'; }
+        else this.state = 'unknown';
+      }
       throw error;
     } finally {
       if (unlock) await unlock();
@@ -52,7 +58,7 @@ class RobotSession extends EventEmitter {
     try {
       await this.run('Verbindung prüfen', (client, signal) => client.list('JBI', signal), { background });
       if (this.connected) { this.lastSeen = new Date().toISOString(); this.state = 'online'; this.emitState(); }
-    } catch (error) { this.state = this.connected ? 'unknown' : 'offline'; this.emitState(); throw error; }
+    } catch (error) { if (!this.connected) this.state = 'offline'; else if (this.state === 'checking') this.state = 'unknown'; this.emitState(); throw error; }
   }
   async poll() { if (this.connected && !this.busy) await this.connect({ background: true }); }
   async waitForIdle() {
