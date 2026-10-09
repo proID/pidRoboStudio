@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { completePositionHeader, positionData, referencedPositions } = require('../src/position-header');
-const { positionHeaderOnSave } = require('../src/position-header-save');
+const { generatePositionHeader } = require('../src/position-header-command');
 const { onlinePositionSource } = require('../src/position-header-online');
 
 const rect = ['///USER 2', '///TOOL 1', '///POSTYPE USER', '///RECTAN', '///RCONF 0,0,0,0,0,0,0,0'];
@@ -95,7 +95,7 @@ test('rejects incomplete source context and preserves existing local values over
   assert.deepEqual(result.added, []);
 });
 
-test('save uses live source text and only sources in the current device folder', async () => {
+test('explicit generation uses live source text and only sources in the current device folder', async () => {
   const path = require('node:path');
   const root = path.resolve('test-robot');
   const uri = file => ({ scheme: 'file', fsPath: file, toString: () => file });
@@ -109,10 +109,10 @@ test('save uses live source text and only sources in the current device folder',
     fs: { readFile: () => { throw new Error('must use live source'); } }
   }, window: { showWarningMessage: message => warnings.push(message) } };
   const scope = { sourceFolder: () => ({ uri: uri(root) }), findJobFiles: async () => [target, source, uri(path.resolve('other-robot', 'OTHER.JBI'))] };
-  assert.ok((await positionHeaderOnSave(vscode, document, job(), scope)).includes(record));
+  assert.ok((await generatePositionHeader(vscode, document, job(), scope)).includes(record));
   assert.deepEqual(warnings, []);
   vscode.workspace.getConfiguration = () => ({ get: () => false });
-  assert.equal(await positionHeaderOnSave(vscode, document, job(), scope), job());
+  assert.ok((await generatePositionHeader(vscode, document, job(), scope)).includes(record));
 });
 
 test('online P040 reproduces screenshot units, tool, user and configuration', () => {
@@ -145,7 +145,7 @@ test('unsupported online metadata, unknown samples and nonzero extra axes are no
   assert.ok(source.includes('///POSTYPE PULSE\r\n///PULSE\r\nP00000=1,-2,3,4,5,6'));
 });
 
-test('save resolves online-only points without a JBI point record', async () => {
+test('explicit generation resolves online-only points without a JBI point record', async () => {
   const path = require('node:path'), root = path.resolve('online-robot');
   const uri = { scheme: 'file', fsPath: path.join(root, 'MAIN.JBI'), toString: () => 'main' };
   const warnings = [];
@@ -153,15 +153,15 @@ test('save resolves online-only points without a JBI point record', async () => 
   const scope = { sourceFolder: () => ({ uri: { fsPath: root } }), findJobFiles: async () => [] };
   const text = job([], ['MOVL P040 V=50']);
   const values = { P40: { quality: 'good', value: { type: 18, tool: 1, user: 1, figure: 0, extended: 0, axes: [400000, 296000, 140000, 1800000, 0, -900000, 0, 0] } } };
-  const output = await positionHeaderOnSave(vscode, { uri, languageId: 'yaskawa-inform' }, text, scope, values);
+  const output = await generatePositionHeader(vscode, { uri, languageId: 'yaskawa-inform' }, text, scope, values);
   assert.ok(output.includes('P00040=400.000,296.000,140.000'));
   assert.deepEqual(warnings, []);
   let requested;
-  const provided = await positionHeaderOnSave(vscode, { uri, languageId: 'yaskawa-inform' }, text, scope, async keys => { requested = keys; return values; });
+  const provided = await generatePositionHeader(vscode, { uri, languageId: 'yaskawa-inform' }, text, scope, async keys => { requested = keys; return values; });
   assert.deepEqual(requested, ['P40']);
   assert.equal(provided, output);
   const otherGroup = text.replace('///GROUP1 RB1', '///GROUP1 RB2');
-  assert.equal(await positionHeaderOnSave(vscode, { uri, languageId: 'yaskawa-inform' }, otherGroup, scope, values), otherGroup);
+  assert.equal(await generatePositionHeader(vscode, { uri, languageId: 'yaskawa-inform' }, otherGroup, scope, values), otherGroup);
 });
 
 test('complete repeated ten-point header is never reordered, compacted or repaired', () => {
@@ -190,11 +190,11 @@ test('only a missing point is appended, preserving existing order, repeated cont
   assert.equal(completePositionHeader(result.text).text, result.text);
 });
 
-test('complete job save does not read positions, inspect other files or show warnings', async () => {
+test('complete job generation does not read positions, inspect other files or show warnings', async () => {
   const text = job([...rect, record]);
   const fail = () => { throw new Error('complete header must not perform reads'); };
   const vscode = { workspace: { getConfiguration: () => ({ get: (_, fallback) => fallback }) }, window: { showWarningMessage: fail } };
-  assert.equal(await positionHeaderOnSave(vscode, { uri: { scheme: 'file' }, languageId: 'yaskawa-inform' }, text, { sourceFolder: fail }, fail), text);
+  assert.equal(await generatePositionHeader(vscode, { uri: { scheme: 'file' }, languageId: 'yaskawa-inform' }, text, { sourceFolder: fail }, fail), text);
 });
 
 test('new points share a context and are sorted; tool and frame changes are emitted only when needed', () => {

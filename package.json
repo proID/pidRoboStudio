@@ -196,8 +196,9 @@
         },
         "inform.positions.updateHeaderOnSave": {
           "type": "boolean",
-          "default": true,
-          "description": "Beim Speichern Positionsheader und NPOS ergänzen. Fehlende P-Punkte werden mit Tool, Frame und Konfiguration aus eindeutigen Positionsdaten desselben Geräteprojekts übernommen. Vorhandene Punkte bleiben erhalten; unbekannte oder widersprüchliche Punkte werden gemeldet."
+          "default": false,
+          "deprecationMessage": "Ohne Wirkung. Verwenden Sie im JBI-Editor den Kontextmenübefehl INFORM: Job-Header generieren.",
+          "description": "Veraltete Einstellung; Positionsheader werden ausschließlich auf ausdrücklichen Aufruf generiert."
         },
         "inform.metadata.updateCommOnSave": {
           "type": "boolean",
@@ -387,6 +388,11 @@
       {
         "command": "inform.rewire",
         "title": "INFORM: Umverdrahten – Variable oder I/O-Adresse verschieben"
+      },
+      {
+        "command": "inform.generateJobHeader",
+        "title": "INFORM: Job-Header generieren",
+        "enablement": "editorLangId == yaskawa-inform && resourceScheme == file && !editorReadonly"
       }
     ],
     "menus": {
@@ -413,6 +419,10 @@
         {
           "command": "inform.rewire",
           "when": "isWorkspaceTrusted"
+        },
+        {
+          "command": "inform.generateJobHeader",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -482,6 +492,11 @@
           "command": "inform.rewire",
           "when": "editorLangId == yaskawa-inform && isWorkspaceTrusted",
           "group": "navigation@21"
+        },
+        {
+          "command": "inform.generateJobHeader",
+          "when": "editorLangId == yaskawa-inform && resourceScheme == file && !editorReadonly",
+          "group": "navigation@24"
         }
       ]
     },

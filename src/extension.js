@@ -14,7 +14,7 @@ const storageCard = require('./storage-card');
 const { registerProjectFeatures } = require('./project-features');
 const controllerDiagnostics = require('./controller-diagnostics');
 const { updatedCommLine } = require('./comm-metadata');
-const { positionHeaderOnSave } = require('./position-header-save');
+const { generatePositionHeader } = require('./position-header-command');
 const studioScope = require('./studio-scope');
 const nameSync = require('./name-sync');
 const { currentProject } = require('./studio-project');
@@ -203,10 +203,27 @@ function activate(context) {
     timers.set(key, setTimeout(() => { timers.delete(key); refresh(document); }, 200));
   }
 
+  context.subscriptions.push(vscode.commands.registerCommand('inform.generateJobHeader', async () => {
+    const editor = vscode.window.activeTextEditor;
+    const document = editor?.document;
+    if (!document || document.languageId !== 'yaskawa-inform' || document.uri.scheme !== 'file' || document.isUntitled) return;
+    const version = document.version, original = document.getText();
+    try {
+      const text = await generatePositionHeader(vscode, document, original, studioScope, keys => studio.positionHeaderValues(document.uri, keys));
+      if (document.isClosed || document.version !== version) {
+        vscode.window.showWarningMessage('Job wurde während der Header-Erstellung geändert. Bitte den Kontextmenübefehl erneut ausführen.');
+        return;
+      }
+      if (text !== original) await editor.edit(builder => builder.replace(new vscode.Range(document.positionAt(0), document.positionAt(original.length)), text));
+    } catch (error) {
+      vscode.window.showErrorMessage(`Job-Header konnte nicht generiert werden: ${error.message}`);
+    }
+  }));
+
   async function jobSaveEdits(document) {
     if (document.languageId !== 'yaskawa-inform' || !document.isDirty || document.isUntitled) return [];
     const version = document.version, original = document.getText();
-    let text = await positionHeaderOnSave(vscode, document, original, studioScope, keys => studio.positionHeaderValues(document.uri, keys));
+    let text = original;
     if (vscode.workspace.getConfiguration('inform', document.uri).get('metadata.updateCommOnSave', true)) {
       let savedText;
       try {

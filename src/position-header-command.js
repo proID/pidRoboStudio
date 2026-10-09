@@ -6,9 +6,8 @@ const { decodeVarname } = require('./varname-import');
 const scope = require('./studio-scope');
 const { onlinePositionSource } = require('./position-header-online');
 
-async function positionHeaderOnSave(vscode, document, text, jobScope = scope, onlineValues = {}) {
+async function generatePositionHeader(vscode, document, text, jobScope = scope, onlineValues = {}) {
   if (document.languageId !== 'yaskawa-inform' || document.uri.scheme !== 'file' || document.isUntitled) return text;
-  if (!vscode.workspace.getConfiguration('inform', document.uri).get('positions.updateHeaderOnSave', true)) return text;
   if (!/^\/JOB\s*$/m.test(text)) return text;
   const existing = new Set(positionData(text).records.map(record => record.id));
   const missing = referencedPositions(text).filter(id => !existing.has(id));
@@ -44,4 +43,4 @@ async function positionHeaderOnSave(vscode, document, text, jobScope = scope, on
   return result.text;
 }
 
-module.exports = { positionHeaderOnSave };
+module.exports = { generatePositionHeader };
