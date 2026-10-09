@@ -176,7 +176,7 @@ function render(c){context=c;if(!['robot','control','positions'].includes(c.tab)
     robotRoot=el('div');pulseView=livePulses();
     const stage=el('div',undefined,'live-robot-layout'),liveHost=el('section',undefined,'live-diagnostics'),liveContent=el('div');liveContent.dataset.robotLive='true';liveHost.append(el('h3','Live-Diagnose'),liveContent);stage.append(liveHost);robotRoot.append(stage);
     const jogFallback=el('div');jogFallback.dataset.robotJogFallback='true';stage.append(jogFallback);
-    try{modelPanel=scenePanel();stage.append(modelPanel);modelPanel.querySelector('.viewer-settings-content')?.append(fold('Live-Diagnose und Modellsteuerung',liveHost,jogFallback));}catch(e){viewer?.dispose();viewer=undefined;robotRoot.append(hint('3D-Ansicht nicht verfügbar: '+e.message));}
+    try{modelPanel=scenePanel();stage.append(modelPanel);}catch(e){viewer?.dispose();viewer=undefined;robotRoot.append(hint('3D-Ansicht nicht verfügbar: '+e.message));}
   }
   robotRoot.className=c.tab==='robot'?'live-robot-view':'robot-scene-view';const host=robotRoot.querySelector('[data-robot-live]');if(host)host.parentNode.hidden=c.tab!=='robot';
   if(!pulseView.root.parentNode){const toggle=robotAction('Live-Achsen lesen','robotLive');toggle.dataset.liveToggle='true';(modelPanel?.querySelector('.viewer-settings-content')||robotRoot).append(fold('Live-Achsen · Messwerte',hint('Verbundene Roboter werden automatisch gelesen, solange der 3D-Viewer aktiv ist.'),pulseView.root,toggle,robotAction('Pose einmal lesen','robotRead')));}
