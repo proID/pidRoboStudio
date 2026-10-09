@@ -2,7 +2,7 @@
 
 const path = require('node:path');
 const vscode = require('vscode');
-const { completionEntries, instructionSource } = require('./inform-catalog');
+const { completionEntries, instructionSource, isInstruction } = require('./inform-catalog');
 const { systemJobFlags } = require('./job-context');
 const { computeFoldingRanges } = require('./folding');
 const service = require('./language-service');
@@ -15,6 +15,7 @@ const { registerProjectFeatures } = require('./project-features');
 const controllerDiagnostics = require('./controller-diagnostics');
 const { updatedCommLine } = require('./comm-metadata');
 const { generatePositionHeader } = require('./position-header-command');
+const { syntaxHelp } = require('./inform-syntax-help');
 const studioScope = require('./studio-scope');
 const nameSync = require('./name-sync');
 const { currentProject } = require('./studio-project');
@@ -335,10 +336,22 @@ function activate(context) {
       const found = wordAt(document, position);
       if (!found) return undefined;
       const source = instructionSource(found.word);
-      if (source) return new vscode.Hover(new vscode.MarkdownString(`### ${found.word.toUpperCase()} — ${source.title}\n\n${source.description}\n\n${source.url ? `[Quelle: Yaskawa](${source.url})` : source.evidence}${source.syntaxSource ? ` · [Syntax-Handbuch](${source.syntaxSource})` : ''}`), found.range);
       const entry = reference[found.word.toUpperCase()];
-      if (!entry) return undefined;
-      const markdown = new vscode.MarkdownString(`### ${found.word.toUpperCase()} — ${entry[0]}\n\n${entry[1]}\n\n_Quelle für Sprachformen: Yaskawa 181276-1CD._`);
+      const help = syntaxHelp(found.word);
+      const custom = optionsFromConfig(document).customInstructions?.includes(found.word.toUpperCase());
+      if (!source && !entry && !help && !custom && !isInstruction(found.word)) return undefined;
+      const title = source?.title || entry?.[0];
+      const markdown = new vscode.MarkdownString(`### ${found.word.toUpperCase()}${title ? ` — ${title}` : ''}\n\n`);
+      if (help) {
+        markdown.appendMarkdown(`**${help.title}**\n\n`);
+        markdown.appendCodeblock(help.syntax, 'yaskawa-inform');
+        markdown.appendMarkdown('\n\n`[...]` = optional, `|` = Alternative; Variablenfamilien und Platzhalter durch passende Werte ersetzen.\n\n');
+      } else {
+        markdown.appendMarkdown('Keine vollständige Parametersyntax hinterlegt.\n\n');
+      }
+      markdown.appendMarkdown(source?.description || entry?.[1] || '');
+      if (source) markdown.appendMarkdown(`\n\n${source.url ? `[Quelle: Yaskawa](${source.url})` : source.evidence}${source.syntaxSource ? ` · [Syntax-Handbuch](${source.syntaxSource})` : ''}`);
+      else if (!custom) markdown.appendMarkdown('\n\n_Quelle für Sprachformen: Yaskawa 181276-1CD._');
       return new vscode.Hover(markdown, found.range);
     }
   }));

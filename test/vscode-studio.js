@@ -26,6 +26,22 @@ async function run() {
     assert.ok(extensionModule);
     const { currentProject } = extensionModule.require('./studio-project'); await currentProject.open(root);
     const robotOne = currentProject.folder(currentProject.device('r1')), robotTwo = currentProject.folder(currentProject.device('r2'));
+    const hoverUri = vscode.Uri.file(path.join(robotOne, 'HOVER.JBI'));
+    const hoverLines = ['SET LI020  EXPRESS ( LI020 - 10000 ) *  1.000000E-01', 'DIV LI020 10', 'WAIT IN#(148)=ON', 'WHILEEXP IN#(137)=OFF', 'ENDWHILE', 'SHCKSET SSL#(1)', 'EI LEVEL= 1', 'SETLOAD TL#(1) TOOLW=8.000', 'OPTON FUNC=203 PRM1=1'];
+    await fs.writeFile(hoverUri.fsPath, hoverLines.join('\n') + '\n');
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(hoverUri));
+    for (let line = 0; line < hoverLines.length; line++) {
+      const hovers = await vscode.commands.executeCommand('vscode.executeHoverProvider', hoverUri, new vscode.Position(line, 1));
+      const text = hovers.flatMap(item => item.contents.map(content => content.value)).join('\n');
+      assert.match(text, line === 8 ? /Bestätigtes Beispiel/ : /Erwartete Syntax/, hoverLines[line]);
+      assert.match(text, /```yaskawa-inform\s/, hoverLines[line]);
+      assert.ok(text.includes(hoverLines[line].split(' ')[0]), hoverLines[line]);
+      if (line === 0) assert.match(text, /SET Ziel EXPRESS/);
+      if (line === 5) assert.match(text, /SSL#\(1\.\.7\)/);
+    }
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await fs.unlink(hoverUri.fsPath);
+    checks.push('command hover shows expected syntax, expression forms and optional operands; incomplete option grammars remain labeled examples');
     const headerUri = vscode.Uri.file(path.join(robotOne, 'HEADER.JBI'));
     const sourceUri = vscode.Uri.file(path.join(robotOne, 'HEADER_SOURCE.JBI'));
     const headerText = '/JOB\n//NAME HEADER\n//INST\n///GROUP1 RB1\nNOP\nMOVL P030 V=50.0\nEND\n';
