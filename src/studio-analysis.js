@@ -13,7 +13,7 @@ const canonicalPosition = name => name.replace(/^(C|P|BC|EC|BP)(\d+)$/, (_, type
 function parseJob(text, name = '') {
   const result = { name: jobNameFromText(text, name), groups: Object.fromEntries(Object.keys(CATEGORIES).map(key => [key, []])), positions: [], calls: [], unresolved: [], instructions: [], controllerLines: [], tools: [], frames: [] };
   const context = { type: 'UNKNOWN', frame: 'UNKNOWN', tool: null, user: null, configuration: '' };
-  let section = '', instructionNumber = 0;
+  let section = '', instructionNumber = -1;
   for (const [index, raw] of text.split(/\r\n|\n|\r/).entries()) {
     const line = raw.trim(); if (!line) continue;
     const add = (category, value = normalize(line)) => result.groups[category].push(value);
