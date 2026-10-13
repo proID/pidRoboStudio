@@ -12,7 +12,7 @@ const comparisons = require('./fixtures/inform-syntax-comparison.json');
 const options = { profile: 'yrc1000micro', languageLevel: 'expanded', installedOptions: [
   'servo-float', 'axis-endless', 'conditional-nwait', 'search-in-motion', 'coordinated-control'
 ] };
-function job(body) { return format(`/JOB\n//NAME CHECK\n//INST\n///ATTR SC,RW\nNOP\n${body}\nEND\n`); }
+function job(body) { return format(`/JOB\n//NAME CHECK\n//INST\n///ATTR SC,RW\n///LVARS 1000,1000,1000,1000,1000,1000,1000,1000\nNOP\n${body}\nEND\n`); }
 const errors = (text, opts = options) => [...analyze(text, opts).diagnostics, ...analyzeController(text, opts).diagnostics].filter(d => d.severity === 'error');
 let checked = 0;
 for (const test of comparisons.cases) {

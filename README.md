@@ -40,6 +40,8 @@ Neu in 0.4.0: lesende Live-Diagnose und Watchlisten, Signalaufzeichnung mit Offl
 
 ## Features
 
+- Lokale Variablen werden je Job gegen `///LVARS LB,LI,LD,LR,LS,LP,LBP,LEX` geprüft: Anzahl 1 erlaubt Index 0. Fehlende Reservierungen und direkte Indexüberschreitungen sind Fehler am Zugriff; fehlerhafte oder mehrfache Header werden am Header gemeldet. Dynamische Indizes werden nicht geschätzt, direkt verwendete lokale Indexvariablen aber geprüft. Kommentare, Strings, ARGINFO-Texte und COMM sind ausgenommen. LPX wird ohne belegte Gruppenzuordnung nicht auf eine Reservierungsfamilie abgebildet. Die Prüfung verändert keine Reservierungen und gilt für Editor, Projektanalyse und Upload. Quelle: [Yaskawa INFORM Header Fields, Abschnitt 2.17](https://knowledge.motoman.com/hc/en-us/articles/21577951275031-INFORM-Header-Fields).
+
 - Befehls-Hover zeigt die erwartete Syntax als Codeblock, einschließlich optionaler Parameter und Alternativen. Die Angaben verwenden die Regeln der Syntaxprüfung. Unvollständig dokumentierte Optionsbefehle zeigen bestätigte Beispiele oder einen Hinweis auf fehlende Parametersyntax; vorhandene Beschreibungen und Quellen bleiben erhalten.
 
 Positionsheader werden ausschließlich über **Rechtsklick im JBI-Editor → INFORM: Job-Header generieren** ergänzt. Öffnen, Bearbeiten und Speichern starten keine Header-Erzeugung. Der Befehl ändert den Editorinhalt und kann rückgängig gemacht werden; gespeichert wird anschließend wie gewohnt. Vorhandene Punkte bleiben erhalten; nur fehlende direkt verwendete Positionen werden ergänzt und NPOS angepasst.

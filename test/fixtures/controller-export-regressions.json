@@ -25,6 +25,6 @@
   },
   {
     "name": "MUL_EXPORT",
-    "text": "/JOB\n//NAME MUL_EXPORT\n//INST\n///ATTR SC,RW\nNOP\nMUL LR000  1.000000E+03\nEND\n"
+    "text": "/JOB\n//NAME MUL_EXPORT\n//INST\n///ATTR SC,RW\n///LVARS 0,0,0,1,0,0,0,0\nNOP\nMUL LR000  1.000000E+03\nEND\n"
   }
 ]

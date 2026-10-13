@@ -5,6 +5,7 @@ const { conditionSyntax } = require('./inform-condition');
 const { instructionSyntax } = require('./inform-syntax');
 const { tokenize, variable } = require('./inform-operands');
 const { systemJobFlags } = require('./job-context');
+const { localVariableDiagnostics } = require('./local-variable-diagnostics');
 
 const OPENERS = new Map([
   ['IFTHEN', 'ENDIF'], ['IFTHENEXP', 'ENDIF'],
@@ -290,6 +291,7 @@ function analyze(text, options = {}) {
     if (!labels.has(reference.name)) diagnostics.push({ ...reference, message: `Label *${reference.name} ist in diesem Job nicht definiert.`, severity: 'error', code: 'unknown-label' });
   }
   diagnostics.push(...formattingDiagnostics(lines));
+  diagnostics.push(...localVariableDiagnostics(lines, stripComment));
   return { diagnostics, labels, labelReferences, jobReferences, lines };
 }
 

@@ -26,6 +26,27 @@ async function run() {
     assert.ok(extensionModule);
     const { currentProject } = extensionModule.require('./studio-project'); await currentProject.open(root);
     const robotOne = currentProject.folder(currentProject.device('r1')), robotTwo = currentProject.folder(currentProject.device('r2'));
+    const localsUri = vscode.Uri.file(path.join(robotOne, 'M_DROP_MAG.JBI'));
+    const localsText = '/JOB\n//NAME M_DROP_MAG\n//INST\n///LVARS 1,0,0,0,0,0,0,1\nNOP\nGETARG LP000 IARG#(1)\nSET P100 LP000\nEND\n';
+    await fs.writeFile(localsUri.fsPath, localsText);
+    const localsDocument = await vscode.workspace.openTextDocument(localsUri);
+    const localsEditor = await vscode.window.showTextDocument(localsDocument);
+    async function waitForLocalErrors(count) {
+      const deadline = Date.now() + 5000;
+      const get = () => vscode.languages.getDiagnostics(localsUri).filter(d => String(d.code).startsWith('local-variable-'));
+      while (get().length !== count && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+      assert.equal(get().length, count);
+      return get();
+    }
+    const localErrors = await waitForLocalErrors(2);
+    assert.ok(localErrors.every(d => d.severity === vscode.DiagnosticSeverity.Error && localsDocument.getText(d.range) === 'LP000'));
+    await localsEditor.edit(builder => builder.replace(localsDocument.lineAt(3).range, '///LVARS 1,0,0,0,0,1,0,0'));
+    await waitForLocalErrors(0);
+    await localsEditor.edit(builder => builder.replace(localsDocument.lineAt(3).range, '///LVARS 1,0'));
+    assert.equal((await waitForLocalErrors(1))[0].code, 'local-variable-header');
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    await fs.unlink(localsUri.fsPath);
+    checks.push('LVARS diagnostics mark both LP000 accesses and refresh from unsaved headers; malformed counts suppress misleading follow-up errors');
     const hoverUri = vscode.Uri.file(path.join(robotOne, 'HOVER.JBI'));
     const hoverLines = ['SET LI020  EXPRESS ( LI020 - 10000 ) *  1.000000E-01', 'DIV LI020 10', 'WAIT IN#(148)=ON', 'WHILEEXP IN#(137)=OFF', 'ENDWHILE', 'SHCKSET SSL#(1)', 'EI LEVEL= 1', 'SETLOAD TL#(1) TOOLW=8.000', 'OPTON FUNC=203 PRM1=1'];
     await fs.writeFile(hoverUri.fsPath, hoverLines.join('\n') + '\n');
@@ -252,9 +273,10 @@ async function run() {
     const syntaxDocument = await vscode.workspace.openTextDocument(syntaxUri);
     await vscode.window.showTextDocument(syntaxDocument);
     const syntaxErrors = () => vscode.languages.getDiagnostics(syntaxUri).filter(item => item.severity === vscode.DiagnosticSeverity.Error);
-    const replaceSyntax = async body => {
+    const replaceSyntax = async (body, localHeader) => {
       const edit = new vscode.WorkspaceEdit();
-      edit.replace(syntaxUri, new vscode.Range(syntaxDocument.positionAt(0), syntaxDocument.positionAt(syntaxDocument.getText().length)), syntaxJob(body));
+      const text = localHeader ? syntaxJob(body).replace('NOP\n', localHeader + '\nNOP\n') : syntaxJob(body);
+      edit.replace(syntaxUri, new vscode.Range(syntaxDocument.positionAt(0), syntaxDocument.positionAt(syntaxDocument.getText().length)), text);
       assert.ok(await vscode.workspace.applyEdit(edit));
     };
     for (const [broken, corrected] of [
@@ -282,7 +304,7 @@ async function run() {
       let deadline = Date.now() + 5000;
       while (!syntaxErrors().length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
       assert.ok(syntaxErrors().length);
-      await replaceSyntax(body.trimEnd());
+      await replaceSyntax(body.trimEnd(), sample.text.match(/^\/\/\/LVARS[^\n]*/m)?.[0]);
       deadline = Date.now() + 5000;
       const issues = () => vscode.languages.getDiagnostics(syntaxUri).filter(item => item.severity <= vscode.DiagnosticSeverity.Warning);
       while (issues().length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
