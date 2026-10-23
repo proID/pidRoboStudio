@@ -136,6 +136,8 @@ function render() {
   $('summary').textContent = tab === 'compare' ? `${data.length} angezeigt · ${skippedCount} vom Vergleich ausgenommen · ${state.comparison?.finished ? new Date(state.comparison.finished).toLocaleString() : 'Noch kein Vergleich'} · Bytevergleich` : tab === 'plan' ? (state.plan ? `${state.plan.device.name} · ${state.plan.device.host}:${state.plan.device.port} · ${labels[state.plan.state] || state.plan.state}` : 'Dateien auswählen und „Upload prüfen“ aufrufen.') : `${data.length} Einträge`;
   const nextTableKey=JSON.stringify([tab,state.root,state.activeId,data,state.busy,state.connection?.state,device?.readOnly,state.comparison?.id,[...selected]]);
   if(tableKey===nextTableKey)return;tableKey=nextTableKey;
+  const scrollContainers = [document.querySelector('.workspace > main'), $('fileTable')];
+  const scrollPositions = scrollContainers.map(node => ({ node, top: node.scrollTop, left: node.scrollLeft }));
   $('tableHead').replaceChildren(); const head = element('tr');
   (tab === 'history' ? ['Zeitpunkt', 'Aktion', 'Ergebnis', ''] : ['', 'Datei', 'Status', '']).forEach(title => head.append(element('th', title))); $('tableHead').append(head);
   const nextTableScope = JSON.stringify([tab, state.root, state.activeId]);
@@ -245,7 +247,11 @@ function render() {
   for (const [key, cached] of tableRows) if (!retained.has(cached.row)) tableRows.delete(key);
   if (!data.length) { const row = element('tr'); const cell = element('td', 'Keine Einträge'); cell.colSpan = 4; row.append(cell); $('rows').append(row); }
   $('tableHint').textContent = tab === 'files' ? 'Dateien markieren, um nur die Auswahl zu vergleichen oder zu laden. Die Zeilenaktionen gelten nur für die jeweilige Datei. „Einzelne Dateien laden …“ zeigt die Online-Dateien der markierten Typen, auch ohne lokale Kopie. Ohne Auswahl gelten die Dateitypen.' : tab === 'compare' ? 'Mit Auswahl werden nur markierte Dateien verglichen oder geladen, sonst die gewählten Dateitypen. „Unterschied“ zeigt Abweichungen. Transfers aktualisieren nur betroffene Zeilen. Bei geändertem Stand die gewünschte Aktion erneut anklicken.' : tab === 'plan' ? 'Bei Teilfehlern zeigt der Verlauf das Ergebnis jeder Datei. Kein automatisches Zurückrollen.' : 'Berichte und Sicherungen werden lokal im Erweiterungsspeicher aufbewahrt.';
-  if (preserveScroll) window.scrollTo(scrollX, scrollY);
+  if (preserveScroll) {
+    // The workspace and table scroll independently of the fixed-height window.
+    for (const { node, top, left } of scrollPositions) { node.scrollTop = top; node.scrollLeft = left; }
+    window.scrollTo(scrollX, scrollY);
+  }
 }
 for (const type of ['JBI', 'DAT', 'CND', 'PRM', 'SYS', 'LST']) { const label = element('label'); const input = element('input'); input.type = 'checkbox'; input.value = type; input.checked = type === 'JBI'; label.append(input, document.createTextNode(type)); $('types').append(label); }
 function closeMenus() { document.querySelectorAll('.studio-menu[open]').forEach(menu => { menu.open = false; }); }
