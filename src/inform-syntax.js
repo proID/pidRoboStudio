@@ -243,8 +243,15 @@ function motion(command, a) {
     } else if (word === 'UNTIL') {
       if (!['MOVJ', 'MOVL', 'IMOV'].includes(command) || seen.has(word)) return false;
       seen.add(word);
-      const condition = a[i++] || '', match = /^(IN#\(.+\))=(.+)$/i.exec(condition);
-      if (!match || !t.address(match[1], 'IN') || !t.bit(match[2])) return false;
+      if (/^LOGICEXP(?=\s|\(|$)/i.test(a[i] || '')) {
+        // Logical UNTIL: Yaskawa Knowledge Center, MOV UNTIL Instruction (YAS4.41+).
+        const expression = [a[i++].slice('LOGICEXP'.length)];
+        while (i < a.length && !/^(?:[A-Z]+=|CHK$|NWAIT$|FPT$|ENWAIT$|UNTIL$|TRAP$|[A-Z]*SRCH$|\+MOV|\+IMOV)/i.test(a[i]) && !t.frame(a[i])) expression.push(a[i++]);
+        if (validateCondition(expression.join(' '), { forced: false, joins: ['AND', 'OR', 'ANDEXP', 'OREXP'] })) return false;
+      } else {
+        const condition = a[i++] || '', match = /^(IN#\(.+\))=(.+)$/i.exec(condition);
+        if (!match || !t.address(match[1], 'IN') || !t.bit(match[2])) return false;
+      }
     } else if (word === 'TRAP') {
       if (command === 'SPEED' || seen.has(word) || !/^\*[A-Z0-9_$-]+$/i.test(a[i++] || '')) return false;
       seen.add(word);

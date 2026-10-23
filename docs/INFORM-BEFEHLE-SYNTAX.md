@@ -1093,6 +1093,8 @@ Einzelbedingung für unter anderem `JUMP`, `CALL`, `RET`, `PAUSE`, `ABORT`. Die 
 
 Prüft den Eingang während der Bewegung und beendet den aktuellen Bewegungsschritt vorzeitig, sobald die Bedingung erfüllt ist. Im vorliegenden Handbuch bei `MOVJ`, `MOVL` und `IMOV` aufgeführt. [PDF-S. 325-326][p325]
 
+Neuere Controller unterstützen außerdem `UNTIL LOGICEXP <bedingung>`, beispielsweise `MOVL P033 V=250.0 PL=0 UNTIL LOGICEXP IGU#(9)>0`. Der gemeinsame Bedingungsprüfer validiert dabei Operanden und logische Verknüpfungen; nachfolgende Bewegungstags werden weiterhin geprüft. Yaskawa dokumentiert logische UNTIL-Ausdrücke für YRC1000 ab YAS4.41.00-00. Die statische Prüfung ermittelt keinen Firmwarestand. Quelle: [MOV UNTIL Instruction](https://knowledge.motoman.com/hc/en-us/articles/20895894514455-MOV-UNTIL-Instruction).
+
 <a id="cmd-enwait"></a>
 ### ENWAIT
 
