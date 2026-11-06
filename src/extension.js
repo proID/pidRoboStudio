@@ -4,7 +4,6 @@ const path = require('node:path');
 const vscode = require('vscode');
 const { completionEntries, instructionSource, isInstruction } = require('./inform-catalog');
 const { systemJobFlags } = require('./job-context');
-const { computeFoldingRanges } = require('./folding');
 const service = require('./language-service');
 const symbolMap = require('./symbol-map');
 const varnameImport = require('./varname-import');
@@ -267,12 +266,7 @@ function activate(context) {
   const symbolsChanged = () => inlayChangeEmitter.fire();
   context.subscriptions.push(symbolWatcher, symbolWatcher.onDidCreate(symbolsChanged), symbolWatcher.onDidChange(symbolsChanged), symbolWatcher.onDidDelete(symbolsChanged));
 
-  context.subscriptions.push(vscode.languages.registerFoldingRangeProvider(selector, {
-    provideFoldingRanges(document) {
-      const lines = Array.from({ length: document.lineCount }, (_, index) => document.lineAt(index).text);
-      return computeFoldingRanges(lines).map(range => new vscode.FoldingRange(range.start, range.end));
-    }
-  }));
+  require('./region-editor').registerRegions(context, vscode, selector);
 
   const completionItem = ({ word, kind }) => {
     const item = new vscode.CompletionItem(word, ['instruction', 'custom'].includes(kind) ? vscode.CompletionItemKind.Function : vscode.CompletionItemKind.Keyword);

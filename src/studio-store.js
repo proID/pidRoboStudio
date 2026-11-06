@@ -133,6 +133,14 @@ async function exportArchive(project, destination, dirty = () => false, storeFor
     for (const file of await require('./controller-geometry').geometryFiles(project.folder(device))) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     for (const file of await require('./robot-model').modelFiles(project.folder(device))) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
     for (const file of (await localFiles(project.folder(device))).values()) list.set(path.relative(project.root, file).replace(/\\/g, '/'), file);
+    for (const job of (await localFiles(project.folder(device), ['JBI'])).values()) {
+      const metadata = require('./regions').sidecar(job);
+      const stat = await fs.lstat(metadata).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (stat) {
+        if (!stat.isFile() || stat.isSymbolicLink() || !inside(project.root, await fs.realpath(metadata))) throw new Error('Ungültige Regionsdatei.');
+        list.set(path.relative(project.root, metadata).replace(/\\/g, '/'), metadata);
+      }
+    }
     const aliases = path.join(project.folder(device), '.inform-symbols.json');
     if (await fs.stat(aliases).then(() => true, error => error.code === 'ENOENT' ? false : Promise.reject(error))) {
       if (!inside(project.root, await fs.realpath(aliases))) throw new Error('Namensdatei außerhalb des Projekts.');

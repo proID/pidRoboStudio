@@ -393,6 +393,22 @@
         "command": "inform.generateJobHeader",
         "title": "INFORM: Job-Header generieren",
         "enablement": "editorLangId == yaskawa-inform && resourceScheme == file && !editorReadonly"
+      },
+      {
+        "command": "inform.regions.add",
+        "title": "INFORM: Region anlegen"
+      },
+      {
+        "command": "inform.regions.rename",
+        "title": "INFORM: Region umbenennen"
+      },
+      {
+        "command": "inform.regions.remove",
+        "title": "INFORM: Region entfernen"
+      },
+      {
+        "command": "inform.regions.reassign",
+        "title": "INFORM: Region neu zuordnen"
       }
     ],
     "menus": {
@@ -497,6 +513,26 @@
           "command": "inform.generateJobHeader",
           "when": "editorLangId == yaskawa-inform && resourceScheme == file && !editorReadonly",
           "group": "navigation@24"
+        },
+        {
+          "command": "inform.regions.add",
+          "when": "editorLangId == yaskawa-inform && resourceScheme == file && isWorkspaceTrusted",
+          "group": "informRegions@add"
+        },
+        {
+          "command": "inform.regions.rename",
+          "when": "editorLangId == yaskawa-inform && resourceScheme == file && isWorkspaceTrusted",
+          "group": "informRegions@rename"
+        },
+        {
+          "command": "inform.regions.remove",
+          "when": "editorLangId == yaskawa-inform && resourceScheme == file && isWorkspaceTrusted",
+          "group": "informRegions@remove"
+        },
+        {
+          "command": "inform.regions.reassign",
+          "when": "editorLangId == yaskawa-inform && resourceScheme == file && isWorkspaceTrusted",
+          "group": "informRegions@reassign"
         }
       ]
     },
@@ -512,13 +548,17 @@
       {
         "fileMatch": ".inform-symbols.json",
         "url": "./schemas/inform-symbols.schema.json"
+      },
+      {
+        "fileMatch": "*.{JBI,jbi}.regions.json",
+        "url": "./schemas/inform-regions.schema.json"
       }
     ]
   },
   "scripts": {
     "pretest": "node --test ./test/windows-branding.test.js ./test/job-navigation.test.js ./test/ladder.test.js ./test/ladder-online.test.js ./test/position-header.test.js ./test/viewer-mcp.test.js",
     "setup:worktree": "node tools/setup-worktree.js",
-    "test": "node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/controller-diagnostics.test.js && node ./test/inform-syntax.test.js && node ./test/local-variable-diagnostics.test.js && node ./test/documentation.test.js && node ./test/job-graph-view.test.js && node ./test/comm-metadata.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js && node --test ./test/hses.test.js ./test/studio.test.js ./test/project-layout.test.js ./test/hses-monitor.test.js ./test/studio-engineering.test.js ./test/hses-robot.test.js ./test/robot-model.test.js ./test/mcp.test.js ./test/live-updates.test.js ./test/ymconnect.test.js ./test/studio-scene.test.js ./test/project-scene-release.test.js ./test/controller-geometry.test.js ./test/name-sync.test.js && node --test ./test/studio-symbols.test.js ./test/file-explorer.test.js && node --test ./test/rewire.test.js",
+    "test": "node --test ./test/regions.test.js && node ./test/folding.test.js && node ./test/language-service.test.js && node ./test/controller-diagnostics.test.js && node ./test/inform-syntax.test.js && node ./test/local-variable-diagnostics.test.js && node ./test/documentation.test.js && node ./test/job-graph-view.test.js && node ./test/comm-metadata.test.js && node ./test/symbol-map.test.js && node ./test/varname-import.test.js && node ./test/name-file-import.test.js && node ./test/name-file-export.test.js && node ./test/storage-card.test.js && node ./test/project-index.test.js && node --test ./test/hses.test.js ./test/studio.test.js ./test/project-layout.test.js ./test/hses-monitor.test.js ./test/studio-engineering.test.js ./test/hses-robot.test.js ./test/robot-model.test.js ./test/mcp.test.js ./test/live-updates.test.js ./test/ymconnect.test.js ./test/studio-scene.test.js ./test/project-scene-release.test.js ./test/controller-geometry.test.js ./test/name-sync.test.js && node --test ./test/studio-symbols.test.js ./test/file-explorer.test.js && node --test ./test/rewire.test.js",
     "package": "npx --yes @vscode/vsce package --allow-missing-repository",
     "test:host": "node tools/test-studio-host.js",
     "studio:simulator": "node tools/studio-simulator.js",

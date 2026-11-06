@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "INFORM Regions (Editor-Metadaten)",
+  "type": "object",
+  "required": ["version", "hash", "regions"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "regions": {
+      "type": "array", "maxItems": 2000,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "name", "start", "end", "anchor", "before", "after", "stale"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "start": { "type": "integer", "minimum": 0 },
+          "end": { "type": "integer", "minimum": 1 },
+          "anchor": { "type": "string" },
+          "before": { "type": "string" },
+          "after": { "type": "string" },
+          "stale": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}
