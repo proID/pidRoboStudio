@@ -55,7 +55,7 @@ function registerStudio(context, vscode) {
     if (!device) throw new Error('Zuerst einen Roboter hinzufügen.');
     if (!sessions.has(device.id)) {
       const item = new RobotSession(device);
-      item.on('change', () => publish()); sessions.set(device.id, item);
+      item.on('change', snapshot => { if (!snapshot.background || !snapshot.connected) publish(); }); sessions.set(device.id, item);
     }
     return sessions.get(device.id);
   }
@@ -229,7 +229,8 @@ function registerStudio(context, vscode) {
     let nextTab;
     const generation = actionEpoch, viewGeneration = viewEpoch;
     try {
-      // Foreground clicks wait for the current background read instead of being dropped.
+      // Stop background reads, then await socket/endpoint-lock cleanup before foreground work.
+      for (const item of sessions.values()) if (item.busy && item.background) item.cancel();
       await Promise.all([...sessions.values()].filter(item => item.busy).map(item => item.waitForIdle()));
       if (generation !== actionEpoch || (!panel && !editorRewire) || !vscode.workspace.isTrusted) return;
       if (['monitorStart','monitorRead','traceStart'].includes(input.action) && ['diagnostics','robot'].includes(input.tab) && (!['diagnostics','robot'].includes(visibleTab) || panel.visible === false)) return;

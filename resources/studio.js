@@ -5,6 +5,12 @@ const saveUiState = change => { Object.assign(uiState, change); api.setState?.(u
 let sidebarOpen = uiState.sidebarOpen === true;
 let state = { devices: [], files: [], history: [] };
 let tab = 'files';
+let renderPending = false;
+function scheduleRender() {
+  if (renderPending) return;
+  renderPending = true;
+  requestAnimationFrame(() => { renderPending = false; render(); });
+}
 const collapsedFileGroups = new Set();
 let notifiedTab;
 let showSkipped = false;
@@ -287,7 +293,7 @@ window.addEventListener('message', event => {
   if (next.root !== state.root) tab = 'files';
   if (next.showTab) { tab = next.showTab === 'diagnostics' && tab !== 'diagnostics' ? 'robot' : next.showTab; selected.clear(); }
   if (next.closeEditor) $('deviceEditor').hidden = true;
-  state = next; render();
+  state = next; scheduleRender();
 });
 send('ready');
 // Expire displayed values even when a long request or host interruption prevents updates.

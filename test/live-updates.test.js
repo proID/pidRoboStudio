@@ -70,10 +70,22 @@ test('Studio waits for a background read before a foreground action and cancels 
  }},{filename:source});
  loaded.exports.registerStudio({subscriptions,workspaceState:{get(){}},extensionUri:'test',globalStorageUri:{fsPath:os.tmpdir()}},vscode);
  t.after(()=>{for(const s of subscriptions)s.dispose?.();});await commands.get('inform.studio.open')();await handle({action:'connect',deviceId:'r'});
+ // A foreground click interrupts an abortable read but waits for its cleanup.
+ let aborted=false,releaseCleanup;
+ const pendingRead=session.run('background',(_,signal)=>new Promise((resolve,reject)=>{
+  signal.addEventListener('abort',()=>{aborted=true;releaseCleanup=()=>reject(new Error('cancelled background'));},{once:true});
+ }),{background:true}).catch(()=>{});
+ await new Promise(resolve=>setImmediate(resolve));
+ const actionCount=actions;
+ const click=handle({action:'robotRead',deviceId:'r'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(aborted,true);assert.equal(actions,actionCount);
+ releaseCleanup();await pendingRead;await click;
+ assert.equal(actions,actionCount+1);assert.equal(session.busy,false);
  for(const cancel of [false,true]){
   let release;const pending=session.run('background',()=>new Promise(resolve=>{release=resolve;}),{background:true});await new Promise(resolve=>setImmediate(resolve));
   assert.equal(states.at(-1).busy,false);const before=actions;const foreground=handle({action:'robotRead',deviceId:'r'});await new Promise(resolve=>setImmediate(resolve));assert.equal(actions,before);
-  if(cancel)await handle({action:'disconnect',deviceId:'r'});
+  if(cancel){await handle({action:'disconnect',deviceId:'r'});assert.equal(states.at(-1).connection.connected,false);}
   release();await pending;await foreground;assert.equal(actions,before+(cancel?0:1));assert.equal(states.at(-1).busy,false);
  }
 });
@@ -343,4 +355,19 @@ test('job window hides headers and retains controller numbers and source-line hi
  state.engineering.sample.job.line=1;assert.equal(viewerJobText(state).activeLine,8);
  state.engineering.sample.job.line=-1;assert.equal(viewerJobText(state).activeLine,undefined);
  assert.deepEqual(viewerProgramLines({text:'/JOB\n//NAME EMPTY'}),[]);
+});
+
+
+test('webview coalesces state bursts into one frame and renders the latest state',async()=>{
+ const vm=require('node:vm');
+ const source=await fs.readFile(path.resolve(__dirname,'../resources/studio.js'),'utf8');
+ const frames=[],rendered=[];
+ const sandbox={acquireVsCodeApi:()=>({}),requestAnimationFrame:callback=>frames.push(callback),capture:value=>rendered.push(value)};
+ vm.createContext(sandbox);
+ vm.runInContext(source.slice(0,source.indexOf('const labels ='))+'\nfunction render(){ capture(state); }',sandbox);
+ vm.runInContext('for(let i=0;i<100;i++){state={sequence:i};scheduleRender();}',sandbox);
+ assert.equal(frames.length,1);assert.equal(rendered.length,0);
+ frames.shift()();assert.equal(rendered[0].sequence,99);
+ vm.runInContext('state={sequence:100};scheduleRender();',sandbox);
+ assert.equal(frames.length,1);frames.shift()();assert.equal(rendered[1].sequence,100);
 });
